@@ -94,6 +94,41 @@ export function formatCode(code: string): string {
 	return `${code.slice(0, 3)}-${code.slice(3)}`;
 }
 
+export interface ExerciseState {
+	id: string;
+	type: Exercise['type'];
+	title: string;
+	state: 'pending' | 'active' | 'closed';
+	answeredCount: number;
+}
+
+export type AnswerPayload =
+	| { type: 'mc'; choice: number }
+	| { type: 'text'; answer: string }
+	| { type: 'parsons'; order: string[] };
+
+export type Distribution =
+	| { kind: 'mc'; options: { text: string; count: number; correct: boolean }[] }
+	| { kind: 'text'; correctCount: number; wrongCount: number; groups: { answer: string; count: number; correct: boolean }[] }
+	| { kind: 'parsons'; correctCount: number; averageScore: number };
+
+export interface CurrentExercise {
+	exerciseId: string;
+	type: Exercise['type'];
+	title: string;
+	phase: 'active' | 'closed';
+	answeredCount: number;
+	distribution: Distribution | null;
+	perStudent: { participantId: number; label: string; payload: AnswerPayload; score: number; submittedAt: string }[];
+}
+
+export interface Dashboard {
+	session: Session;
+	participants: ParticipantView[];
+	exercises: ExerciseState[];
+	current: CurrentExercise | null;
+}
+
 export const TYPE_LABEL: Record<Exercise['type'], string> = {
 	mc: 'Multiple choice',
 	text: 'Text answer',
