@@ -21,5 +21,6 @@ describe('runMigrations', () => {
     expect(names).toContain('teachers');
     expect(names).toContain('login_tokens');
     expect(names).toContain('teacher_sessions');
+    expect(names).toContain('exercise_sets');
   });
 });
