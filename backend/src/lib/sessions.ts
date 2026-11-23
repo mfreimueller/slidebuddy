@@ -15,6 +15,7 @@ export interface Session {
   status: SessionStatus;
   joinLocked: boolean;
   exercises: Exercise[];
+  currentExerciseId: string | null;
   createdAt: string;
   endedAt: string | null;
 }
@@ -39,6 +40,7 @@ interface SessionRow {
   status: SessionStatus;
   // mysql2 parses JSON columns itself; depending on driver/server version a string may arrive.
   exercises: string | Exercise[];
+  currentExerciseId: string | null;
   joinLocked: number;
   createdAt: Date;
   endedAt: Date | null;
@@ -46,6 +48,7 @@ interface SessionRow {
 
 const SELECT = `
   SELECT id, set_id AS setId, title, name_mode AS nameMode, code, status, exercises,
+         current_exercise_id AS currentExerciseId,
          join_locked AS joinLocked, created_at AS createdAt, ended_at AS endedAt
   FROM sessions
 `;
@@ -64,6 +67,7 @@ function toSession(r: SessionRow): Session {
     status: r.status,
     joinLocked: !!r.joinLocked,
     exercises: typeof r.exercises === 'string' ? (JSON.parse(r.exercises) as Exercise[]) : r.exercises,
+    currentExerciseId: r.currentExerciseId,
     createdAt: r.createdAt.toISOString(),
     endedAt: r.endedAt ? r.endedAt.toISOString() : null,
   };
@@ -95,6 +99,7 @@ export async function createSession(
         status: 'lobby',
         joinLocked: false,
         exercises: set.exercises,
+        currentExerciseId: null,
         createdAt: now.toISOString(),
         endedAt: null,
       };
@@ -150,4 +155,35 @@ export async function setStatus(db: SQLInstance, sessionId: number, status: Sess
 
 export async function setJoinLocked(db: SQLInstance, sessionId: number, locked: boolean): Promise<void> {
   await db`UPDATE sessions SET join_locked = ${locked ? 1 : 0} WHERE id = ${sessionId}`;
+}
+
+export interface ExerciseRun {
+  exerciseId: string;
+  openedAt: Date;
+  closedAt: Date | null;
+}
+
+export async function runsForSession(db: SQLInstance, sessionId: number): Promise<Map<string, ExerciseRun>> {
+  const rows = await db<ExerciseRun[]>`
+    SELECT exercise_id AS exerciseId, opened_at AS openedAt, closed_at AS closedAt
+    FROM exercise_runs WHERE session_id = ${sessionId}
+  `;
+  return new Map(rows.map((r) => [r.exerciseId, r]));
+}
+
+/** Opens an exercise: records the run and points the session at it. Caller validates state. */
+export async function openExercise(db: SQLInstance, sessionId: number, exerciseId: string): Promise<void> {
+  await db.begin(async (tx) => {
+    await tx`
+      INSERT INTO exercise_runs (session_id, exercise_id, opened_at) VALUES (${sessionId}, ${exerciseId}, ${new Date()})
+    `;
+    await tx`UPDATE sessions SET current_exercise_id = ${exerciseId} WHERE id = ${sessionId}`;
+  });
+}
+
+export async function closeExercise(db: SQLInstance, sessionId: number, exerciseId: string): Promise<void> {
+  await db`
+    UPDATE exercise_runs SET closed_at = ${new Date()}
+    WHERE session_id = ${sessionId} AND exercise_id = ${exerciseId} AND closed_at IS NULL
+  `;
 }

@@ -1,0 +1,154 @@
+import { z } from 'zod';
+import { AppError } from '../errors.js';
+import {
+  normaliseTextAnswer,
+  type Exercise,
+  type ParsonsExercise,
+} from './exercises.js';
+import { seedFrom, shuffled } from './shuffle.js';
+
+// The grading registry. Adding an exercise type means: a schema in exercises.ts,
+// an answer schema + grade + aggregate + publicView case here, and UI renderers.
+
+const mcAnswer = z.object({ type: z.literal('mc'), choice: z.number().int().min(0) });
+const textAnswer = z.object({ type: z.literal('text'), answer: z.string().trim().min(1).max(300) });
+const parsonsAnswer = z.object({ type: z.literal('parsons'), order: z.array(z.string().max(8)).min(1).max(40) });
+
+export const answerSchema = z.discriminatedUnion('type', [mcAnswer, textAnswer, parsonsAnswer]);
+export type AnswerPayload = z.infer<typeof answerSchema>;
+
+export interface PublicLine {
+  id: string;
+  code: string;
+  indent: number;
+}
+
+export type PublicExercise =
+  | { id: string; type: 'mc'; title: string; question: string; options: string[] }
+  | { id: string; type: 'text'; title: string; prompt: string }
+  | { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] };
+
+/** Stable per session + exercise, so every poll (and every student) sees the same line order. */
+export function exerciseSeed(sessionId: number, exerciseId: string): number {
+  return seedFrom(`${sessionId}:${exerciseId}`);
+}
+
+/** Solution lines and red herrings mixed; public ids are positions in the shuffled array. */
+export function parsonsLines(exercise: ParsonsExercise, seed: number): PublicLine[] {
+  const combined = [...exercise.solution, ...exercise.redHerrings];
+  return shuffled(combined, seed).map((l, i) => ({ id: String(i), code: l.code, indent: l.indent }));
+}
+
+/** What the student may see: never correctIndex, accepted answers or the solution order. */
+export function publicView(exercise: Exercise, seed: number): PublicExercise {
+  switch (exercise.type) {
+    case 'mc':
+      return { id: exercise.id, type: 'mc', title: exercise.title, question: exercise.question, options: exercise.options };
+    case 'text':
+      return { id: exercise.id, type: 'text', title: exercise.title, prompt: exercise.prompt };
+    case 'parsons':
+      return {
+        id: exercise.id,
+        type: 'parsons',
+        title: exercise.title,
+        description: exercise.description,
+        lines: parsonsLines(exercise, seed),
+      };
+  }
+}
+
+export const isCorrect = (score: number): boolean => score >= 0.999;
+
+/** Server-side grading, 0..1. mc/text are all-or-nothing; parsons scores exact-position slots. */
+export function grade(exercise: Exercise, payload: AnswerPayload, seed: number): number {
+  if (exercise.type !== payload.type) {
+    throw new AppError(400, 'VALIDATION', 'The answer does not match the exercise type.');
+  }
+  switch (exercise.type) {
+    case 'mc': {
+      if (payload.type !== 'mc') break;
+      if (payload.choice >= exercise.options.length) {
+        throw new AppError(400, 'VALIDATION', 'choice: must point at one of the options.');
+      }
+      return payload.choice === exercise.correctIndex ? 1 : 0;
+    }
+    case 'text': {
+      if (payload.type !== 'text') break;
+      const norm = normaliseTextAnswer(payload.answer, exercise.caseSensitive);
+      return exercise.accepted.some((a) => normaliseTextAnswer(a, exercise.caseSensitive) === norm) ? 1 : 0;
+    }
+    case 'parsons': {
+      if (payload.type !== 'parsons') break;
+      const lines = parsonsLines(exercise, seed);
+      const seen = new Set<string>();
+      const placed = payload.order.map((id) => {
+        const n = Number(id);
+        if (!Number.isInteger(n) || n < 0 || n >= lines.length || seen.has(id)) {
+          throw new AppError(400, 'VALIDATION', 'order: unknown or repeated line id.');
+        }
+        seen.add(id);
+        return lines[n]!;
+      });
+      // Same semantics as ParsonXam: a slot is right when code and indent match at that
+      // position; identical lines are interchangeable, herrings simply fail their slot.
+      let right = 0;
+      for (const [i, want] of exercise.solution.entries()) {
+        const got = placed[i];
+        if (got && got.code === want.code && got.indent === want.indent) right++;
+      }
+      return right / exercise.solution.length;
+    }
+  }
+  throw new AppError(400, 'VALIDATION', 'The answer does not match the exercise type.');
+}
+
+export type Distribution =
+  | { kind: 'mc'; options: { text: string; count: number; correct: boolean }[] }
+  | { kind: 'text'; correctCount: number; wrongCount: number; groups: { answer: string; count: number; correct: boolean }[] }
+  | { kind: 'parsons'; correctCount: number; averageScore: number };
+
+export interface GradedAnswer {
+  payload: AnswerPayload;
+  score: number;
+}
+
+/** Aggregate for the closed exercise — what the plenary sees. */
+export function aggregate(exercise: Exercise, answers: GradedAnswer[]): Distribution {
+  switch (exercise.type) {
+    case 'mc': {
+      const counts = exercise.options.map(() => 0);
+      for (const a of answers) {
+        if (a.payload.type === 'mc' && a.payload.choice < counts.length) counts[a.payload.choice]!++;
+      }
+      return {
+        kind: 'mc',
+        options: exercise.options.map((text, i) => ({ text, count: counts[i]!, correct: i === exercise.correctIndex })),
+      };
+    }
+    case 'text': {
+      const groups = new Map<string, { answer: string; count: number; correct: boolean }>();
+      let correctCount = 0;
+      for (const a of answers) {
+        if (a.payload.type !== 'text') continue;
+        const key = normaliseTextAnswer(a.payload.answer, exercise.caseSensitive);
+        const g = groups.get(key) ?? { answer: a.payload.answer.trim(), count: 0, correct: isCorrect(a.score) };
+        g.count++;
+        groups.set(key, g);
+        if (isCorrect(a.score)) correctCount++;
+      }
+      return {
+        kind: 'text',
+        correctCount,
+        wrongCount: answers.length - correctCount,
+        groups: [...groups.values()].sort((a, b) => b.count - a.count),
+      };
+    }
+    case 'parsons': {
+      const correctCount = answers.filter((a) => isCorrect(a.score)).length;
+      const averageScore = answers.length
+        ? Math.round((answers.reduce((sum, a) => sum + a.score, 0) / answers.length) * 100) / 100
+        : 0;
+      return { kind: 'parsons', correctCount, averageScore };
+    }
+  }
+}

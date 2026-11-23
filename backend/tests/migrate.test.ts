@@ -24,5 +24,7 @@ describe('runMigrations', () => {
     expect(names).toContain('exercise_sets');
     expect(names).toContain('sessions');
     expect(names).toContain('participants');
+    expect(names).toContain('exercise_runs');
+    expect(names).toContain('answers');
   });
 });
