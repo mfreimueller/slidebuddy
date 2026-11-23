@@ -1,20 +1,26 @@
-// What the browser remembers: the participant token, so a reload, a locked screen or a
-// reboot resumes the same participant instead of creating a new one.
-const TOKEN_KEY = 'slidebuddy.student.token';
+// What the browser remembers: the participant token plus the session it belongs to, so a
+// reload, a locked screen or a reboot resumes the same participant instead of creating a new one.
+const KEY = 'slidebuddy.student.session';
 
-function read<T>(storage: Storage | undefined, key: string): T | null {
+export interface Joined {
+	token: string;
+	code: string;
+	label: string;
+}
+
+function read(): Joined | null {
 	try {
-		const raw = storage?.getItem(key);
-		return raw ? (JSON.parse(raw) as T) : null;
+		const raw = localStorage.getItem(KEY);
+		return raw ? (JSON.parse(raw) as Joined) : null;
 	} catch {
 		return null;
 	}
 }
 
-function write(storage: Storage | undefined, key: string, value: unknown) {
+function write(value: Joined | null) {
 	try {
-		if (value === null) storage?.removeItem(key);
-		else storage?.setItem(key, JSON.stringify(value));
+		if (value === null) localStorage.removeItem(KEY);
+		else localStorage.setItem(KEY, JSON.stringify(value));
 	} catch {
 		// Storage blocked (private mode): the app still works until the page is reloaded.
 	}
@@ -22,21 +28,32 @@ function write(storage: Storage | undefined, key: string, value: unknown) {
 
 class Session {
 	token = $state<string | null>(null);
+	code = $state<string | null>(null);
+	label = $state<string | null>(null);
 
 	constructor() {
 		if (typeof localStorage === 'undefined') return;
-		this.token = read<string>(localStorage, TOKEN_KEY);
+		const joined = read();
+		if (joined) {
+			this.token = joined.token;
+			this.code = joined.code;
+			this.label = joined.label;
+		}
 	}
 
-	setToken(token: string) {
-		this.token = token;
-		write(localStorage, TOKEN_KEY, token);
+	set(joined: Joined) {
+		this.token = joined.token;
+		this.code = joined.code;
+		this.label = joined.label;
+		write(joined);
 	}
 
 	/** Forget everything, for "not you?" and for expired tokens. */
 	clear() {
 		this.token = null;
-		write(localStorage, TOKEN_KEY, null);
+		this.code = null;
+		this.label = null;
+		write(null);
 	}
 }
 
