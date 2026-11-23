@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { getDb } from '../db/connection.js';
 import { AppError } from '../errors.js';
 import { normaliseCode } from '../lib/access_code.js';
+import { ownAnswer, upsertAnswer } from '../lib/answers.js';
+import { answerSchema, exerciseSeed, grade, isCorrect, publicView } from '../lib/grading.js';
 import { clientIp, parseJson } from '../lib/http.js';
 import { cleanName, heartbeat, joinSession } from '../lib/participants.js';
 import { recordFailure, tooManyFailures } from '../lib/rate_limit.js';
-import { findSessionByCode, type Session } from '../lib/sessions.js';
+import { findSessionByCode, runsForSession, type Session } from '../lib/sessions.js';
 import { studentAuth, type StudentVariables } from '../middleware/student_auth.js';
 
 export const student = new Hono<{ Variables: StudentVariables }>();
@@ -76,18 +78,31 @@ student.post('/join', async (c) => {
   );
 });
 
-// The waiting-room poll, doubling as the presence heartbeat. Phase 4 adds the
-// active exercise (public payload, no solutions) to this response.
+// The waiting-room poll, doubling as the presence heartbeat. While an exercise is
+// active the student gets its public view (never solutions); the verdict on their
+// own answer appears only once the teacher has closed it.
 student.get('/sessions/:code/state', studentAuth, async (c) => {
   const db = getDb();
   const participant = c.get('participant');
-  const normalised = normaliseCode(c.req.param('code') ?? '');
-  const session = normalised ? await findSessionByCode(db, normalised) : null;
-  // A token only works for the session it was issued for.
-  if (!session || session.id !== participant.sessionId) {
-    throw new AppError(404, 'CODE_NOT_FOUND', 'We couldn’t find a session with this code.');
-  }
+  const session = await sessionForParticipant(c);
   await heartbeat(db, participant.id);
+
+  let exercise = null;
+  let answer = null;
+  if (session.status === 'running' && session.currentExerciseId) {
+    const ex = session.exercises.find((e) => e.id === session.currentExerciseId)!;
+    const run = (await runsForSession(db, session.id)).get(ex.id)!;
+    const phase = run.closedAt ? 'closed' : 'active';
+    exercise = { ...publicView(ex, exerciseSeed(session.id, ex.id)), phase };
+    const own = await ownAnswer(db, session.id, ex.id, participant.id);
+    if (own) {
+      answer = {
+        submittedAt: own.submittedAt.toISOString(),
+        ...(phase === 'closed' ? { score: own.score, correct: isCorrect(own.score) } : {}),
+      };
+    }
+  }
+
   return c.json({
     session: {
       title: session.title,
@@ -96,6 +111,44 @@ student.get('/sessions/:code/state', studentAuth, async (c) => {
       joinLocked: session.joinLocked,
     },
     participant: { label: participant.label },
-    exercise: null,
+    exercise,
+    answer,
   });
 });
+
+const answerBody = z.object({
+  exerciseId: z.string().min(1).max(12),
+  payload: answerSchema,
+});
+
+// Answers are accepted only for the currently open exercise; re-submission until
+// close replaces the previous answer. The response carries no verdict.
+student.post('/sessions/:code/answer', studentAuth, async (c) => {
+  const db = getDb();
+  const participant = c.get('participant');
+  const session = await sessionForParticipant(c);
+  const { exerciseId, payload } = await parseJson(c, answerBody);
+
+  if (session.status !== 'running' || session.currentExerciseId !== exerciseId) {
+    throw new AppError(409, 'NOT_CURRENT', 'This exercise is not open for answers.');
+  }
+  const run = (await runsForSession(db, session.id)).get(exerciseId);
+  if (!run || run.closedAt) {
+    throw new AppError(409, 'NOT_CURRENT', 'This exercise is not open for answers.');
+  }
+  const exercise = session.exercises.find((e) => e.id === exerciseId)!;
+  const score = grade(exercise, payload, exerciseSeed(session.id, exerciseId));
+  const submittedAt = await upsertAnswer(db, session.id, exerciseId, participant.id, payload, score);
+  return c.json({ ok: true, submittedAt: submittedAt.toISOString() });
+});
+
+// Resolves the session from the URL code and checks the token belongs to it.
+async function sessionForParticipant(c: Context<{ Variables: StudentVariables }>): Promise<Session> {
+  const participant = c.get('participant');
+  const normalised = normaliseCode(c.req.param('code') ?? '');
+  const session = normalised ? await findSessionByCode(getDb(), normalised) : null;
+  if (!session || session.id !== participant.sessionId) {
+    throw new AppError(404, 'CODE_NOT_FOUND', 'We couldn’t find a session with this code.');
+  }
+  return session;
+}
