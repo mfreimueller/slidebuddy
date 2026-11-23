@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.js';
 	import Badge from '#lib/components/Badge.svelte';
@@ -7,7 +8,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import TextArea from '#lib/components/TextArea.svelte';
 	import TextField from '#lib/components/TextField.svelte';
-	import { TYPE_LABEL, exerciseMeta, type ExerciseSet, type NameMode } from '#lib/types.js';
+	import { TYPE_LABEL, exerciseMeta, type ExerciseSet, type NameMode, type Session } from '#lib/types.js';
 
 	const setId = $derived(page.params.id ?? '');
 
@@ -29,6 +30,11 @@
 	let importError = $state<string | null>(null);
 	let importing = $state(false);
 	let fileInput = $state<HTMLInputElement>();
+
+	let startOpen = $state(false);
+	let startMode = $state<NameMode>('named');
+	let startError = $state<string | null>(null);
+	let starting = $state(false);
 
 	$effect(() => {
 		void load(setId);
@@ -140,6 +146,31 @@
 			mutating = false;
 		}
 	}
+
+	function openStart() {
+		if (!set) return;
+		startMode = set.nameMode;
+		startError = null;
+		startOpen = true;
+	}
+
+	async function startSession(e: SubmitEvent) {
+		e.preventDefault();
+		if (!set) return;
+		startError = null;
+		starting = true;
+		try {
+			const res = await api<{ session: Session }>('/teacher/sessions', {
+				method: 'POST',
+				body: { setId: set.id, nameMode: startMode }
+			});
+			await goto(`/sessions/${res.session.id}`);
+		} catch (err) {
+			startError = err instanceof ApiError ? err.message : 'Something went wrong.';
+		} finally {
+			starting = false;
+		}
+	}
 </script>
 
 <svelte:head><title>{set ? `${set.title} · SlideBuddy` : 'Exercise set · SlideBuddy'}</title></svelte:head>
@@ -156,7 +187,8 @@
 	>
 		{#snippet actions()}
 			<Button variant="secondary" onclick={openSettings}>Settings</Button>
-			<Button onclick={openImport}>Import JSON</Button>
+			<Button variant="secondary" onclick={openImport}>Import JSON</Button>
+			<Button onclick={openStart} disabled={(set?.exercises.length ?? 0) === 0}>Start session</Button>
 		{/snippet}
 	</PageHeader>
 
@@ -240,6 +272,34 @@
 			<div class="dialog-actions">
 				<Button variant="secondary" onclick={() => (importOpen = false)}>Cancel</Button>
 				<Button type="submit" loading={importing} disabled={jsonText.trim() === ''}>Import</Button>
+			</div>
+		</form>
+	</Dialog>
+
+	<Dialog bind:open={startOpen} title="Start a session">
+		<form onsubmit={startSession} novalidate>
+			<p class="start-hint">
+				Starts a live session for one presentation with a fresh code and QR. The set’s
+				{set.exercises.length} exercise{set.exercises.length === 1 ? '' : 's'} are copied into the session; later edits
+				to the set won’t affect it.
+			</p>
+			<fieldset>
+				<legend>Student names</legend>
+				<label>
+					<input type="radio" name="start-mode" value="named" bind:group={startMode} />
+					<span><strong>Named</strong> — students enter their name (for your Mitarbeit notes)</span>
+				</label>
+				<label>
+					<input type="radio" name="start-mode" value="anonymous" bind:group={startMode} />
+					<span><strong>Anonymous</strong> — students appear as “Student 1”, “Student 2”, …</span>
+				</label>
+			</fieldset>
+			{#if startError}
+				<p class="import-error" role="alert">{startError}</p>
+			{/if}
+			<div class="dialog-actions">
+				<Button variant="secondary" onclick={() => (startOpen = false)}>Cancel</Button>
+				<Button type="submit" loading={starting}>Start</Button>
 			</div>
 		</form>
 	</Dialog>
@@ -395,6 +455,10 @@
 		border-radius: var(--radius);
 		background: var(--danger-soft);
 		color: var(--danger);
+		font-size: 13px;
+	}
+	.start-hint {
+		color: var(--text-muted);
 		font-size: 13px;
 	}
 	.dialog-actions {

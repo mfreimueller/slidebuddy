@@ -32,6 +32,7 @@
 		<Logo />
 		<nav aria-label="Main">
 			<a href="/sets" aria-current={page.url.pathname.startsWith('/sets') ? 'page' : undefined}>Exercise sets</a>
+			<a href="/sessions" aria-current={page.url.pathname.startsWith('/sessions') ? 'page' : undefined}>Sessions</a>
 		</nav>
 		<div class="grow"></div>
 		<div class="user">

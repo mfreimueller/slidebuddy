@@ -53,6 +53,47 @@ export interface ParsonsExercise extends ExerciseBase {
 
 export type Exercise = McExercise | TextExercise | ParsonsExercise;
 
+export type SessionStatus = 'lobby' | 'running' | 'ended';
+
+export interface SessionSummary {
+	id: number;
+	title: string;
+	code: string;
+	status: SessionStatus;
+	nameMode: NameMode;
+	participantCount: number;
+	createdAt: string;
+	endedAt: string | null;
+}
+
+export interface Session {
+	id: number;
+	setId: number;
+	title: string;
+	nameMode: NameMode;
+	code: string;
+	status: SessionStatus;
+	joinLocked: boolean;
+	exercises: Exercise[];
+	createdAt: string;
+	endedAt: string | null;
+}
+
+export interface ParticipantView {
+	id: number;
+	label: string;
+	position: number;
+	kicked: boolean;
+	online: boolean;
+	joinedAt: string;
+	lastSeenAt: string;
+}
+
+/** "K7M2QX" -> "K7M-2QX" */
+export function formatCode(code: string): string {
+	return `${code.slice(0, 3)}-${code.slice(3)}`;
+}
+
 export const TYPE_LABEL: Record<Exercise['type'], string> = {
 	mc: 'Multiple choice',
 	text: 'Text answer',
