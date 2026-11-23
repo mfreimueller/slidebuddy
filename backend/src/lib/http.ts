@@ -23,3 +23,9 @@ export function clientIp(c: Context): string {
   const fwd = c.req.header('x-forwarded-for');
   return fwd?.split(',')[0]?.trim() || 'unknown';
 }
+
+export function parseId(raw: string | undefined): number {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) throw new AppError(404, 'NOT_FOUND', 'Not found.');
+  return n;
+}

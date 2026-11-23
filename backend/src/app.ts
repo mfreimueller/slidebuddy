@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { AppError } from './errors.js';
 import { corsMiddleware } from './middleware/cors.js';
 import { health } from './routes/health.js';
+import { sets } from './routes/sets.js';
 import { teacherAuthRoutes } from './routes/teacher_auth.js';
 
 export const app = new Hono();
@@ -10,6 +11,7 @@ app.use('/api/*', corsMiddleware);
 
 app.route('/api/health', health);
 app.route('/api/teacher', teacherAuthRoutes);
+app.route('/api/teacher/sets', sets);
 
 app.notFound((c) => c.json({ error: 'NOT_FOUND', message: 'No such route.' }, 404));
 
