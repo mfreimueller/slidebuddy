@@ -6,6 +6,7 @@ multiple choice, short text) step by step and watches answers arrive live.
 
 - Plan: `.scratch/plans/slidebuddy-plan.md` (local)
 - Task lists: `.scratch/tasks/` (local)
+- `.claude/skills/create-exercise-json/` – skill (format, rules, validator) for agents that write exercise JSON files to import on the set page
 - Sibling project / pattern source: [ParsonXam](../parsonxam)
 
 ## Packages
