@@ -29,6 +29,38 @@ The guide targets **Uberspace 7** (`uberspace web backend`, supervisord services
 
 ---
 
+## Deploying with the scripts
+
+After the one-time server setup below (steps 1-3), the backend and the teacher app are deployed from your
+machine with two scripts. One-time: `cp .deploy.env.example .deploy.env` (gitignored) and fill in
+
+| Variable | Meaning |
+|---|---|
+| `DEPLOY_TARGET` | SSH login, `<user>@<server>` (can also be the first argument of a script) |
+| `DEPLOY_DOMAIN` | `<domain>` of the API and the teacher app |
+| `DEPLOY_STUDENT_URL` | public URL of the student app, `https://<owner>.github.io/<student-repo>` (teacher script only; baked into join links and QR codes) |
+
+Values in the environment override `.deploy.env`. Then, on every update:
+
+```bash
+scripts/deploy-backend.sh      # npm ci, lint, tests, build -> rsync to ~/slidebuddy/backend -> restart service "slidebuddy"
+scripts/deploy-teacher.sh      # npm ci, check, tests, build -> rsync to the document root
+```
+
+- The backend script runs the tests first; they need the local MariaDB (`docker compose up -d mariadb`) and the
+  script stops with a hint if it is not reachable. `SKIP_TESTS=1 scripts/deploy-backend.sh` skips them with a loud
+  warning (hotfixes only).
+- The backend script uploads `dist/` (with `--delete`) and the package files, runs `npm ci --omit=dev` on the
+  server and restarts the service; migrations run on start. It never touches `backend/.env`, the roster folder or
+  the deck checkout.
+- The teacher script syncs `build/` (including `.htaccess`) with `--delete` into `/var/www/virtual/<user>/<domain>/`
+  if that folder exists (own domain added with `uberspace web domain add`), otherwise into `~/html`, and prints
+  which one it used.
+- The student app is **not** deployed by a script: GitHub Actions mirrors it to the public repo and publishes
+  GitHub Pages (step 5).
+
+---
+
 ## 0. Backup (only when upgrading an existing installation)
 
 ```bash
@@ -96,12 +128,11 @@ the repository root; otherwise it falls back to content hashes and "Sync now" do
 
 ## 3. Backend
 
+The server only needs the built output, which `scripts/deploy-backend.sh` uploads (no git checkout of the
+app code is required). Create the folder:
+
 ```bash
-# App code. If the slidebuddy repo is private, add a second deploy key for it the same way as above.
-git clone https://github.com/<owner>/slidebuddy.git ~/slidebuddy
-cd ~/slidebuddy/backend
-npm ci
-npm run build
+mkdir -p ~/slidebuddy/backend
 ```
 
 Create `~/slidebuddy/backend/.env`:
@@ -178,7 +209,12 @@ startsecs=10
 
 ```bash
 supervisorctl reread
-supervisorctl update
+supervisorctl update                     # fails until the first deploy: there is no dist/ yet
+```
+
+Now deploy the code from your machine (see "Deploying with the scripts"): `scripts/deploy-backend.sh`. Then:
+
+```bash
 supervisorctl status slidebuddy          # RUNNING
 supervisorctl tail slidebuddy            # "slidebuddy-backend listening on :3000"
 ```
@@ -209,17 +245,15 @@ node --env-file=.env dist/scripts/add_teacher.js you@school.example "Your Name"
 
 ## 4. Teacher app
 
-```bash
-cd ~/slidebuddy/teacher
-npm ci
-VITE_STUDENT_URL=https://<owner>.github.io/slidebuddy npm run build
-# VITE_API_URL is not needed: the teacher app calls /api on its own domain.
+From your machine (with `DEPLOY_STUDENT_URL` set, see "Deploying with the scripts"):
 
-# Publish (html/ is the DocumentRoot of <domain>; with an own domain use
-# /var/www/virtual/<user>/<domain>/ instead if you set it up that way)
-rsync -a --delete build/ ~/html/
-ls -a ~/html                              # index.html, _app/, .htaccess
+```bash
+scripts/deploy-teacher.sh
 ```
+
+It builds with `VITE_STUDENT_URL` (`VITE_API_URL` is not needed: the teacher app calls `/api` on its own domain)
+and publishes into the document root of `<domain>`: `/var/www/virtual/<user>/<domain>/` for an own domain,
+otherwise `~/html`. Afterwards `ls -a` there shows `index.html`, `_app/`, `.htaccess`.
 
 `build/.htaccess` (from `teacher/static/.htaccess`) sends unknown paths to `index.html`, so reloading
 `/decks` or `/presentations/3/present` works.
@@ -280,10 +314,8 @@ teacher app with the new `VITE_STUDENT_URL` and update `PUBLIC_STUDENT_URL` on t
 ## 7. Updating
 
 ```bash
-ssh <user>@<server>
-cd ~/slidebuddy && git pull --ff-only
-cd backend && npm ci && npm run build && supervisorctl restart slidebuddy
-cd ../teacher && npm ci && VITE_STUDENT_URL=https://<owner>.github.io/slidebuddy npm run build && rsync -a --delete build/ ~/html/
+scripts/deploy-backend.sh
+scripts/deploy-teacher.sh
 ```
 
 The student app is mirrored and deployed by GitHub Actions when you push to `main` (step 5).
