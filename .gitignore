@@ -8,6 +8,6 @@ coverage
 .env.*
 !.env.example
 .DS_Store
-.scratch
 .idea
 .deploy.env
+.claude/worktrees
