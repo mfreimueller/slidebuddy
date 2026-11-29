@@ -3,3 +3,8 @@ export * from './forms';
 export * from './deck';
 export * from './templates';
 export * from './convert';
+export * from './history';
+export * from './lists';
+export * from './inline';
+export * from './offsets';
+export * from './reasons';

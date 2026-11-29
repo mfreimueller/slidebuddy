@@ -52,7 +52,8 @@ export async function download(path: string, fallbackName: string): Promise<void
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
 	const { method = 'GET', body, auth: useAuth = true } = opts;
 	const headers: Record<string, string> = {};
-	if (body !== undefined) headers['Content-Type'] = 'application/json';
+	// A FormData body sets its own multipart Content-Type (with the boundary).
+	if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
 	if (useAuth && auth.token) headers.Authorization = `Bearer ${auth.token}`;
 
 	let res: Response;
@@ -60,7 +61,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
 		res = await fetch(`${API}${path}`, {
 			method,
 			headers,
-			body: body === undefined ? undefined : JSON.stringify(body)
+			body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body)
 		});
 	} catch {
 		throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.');

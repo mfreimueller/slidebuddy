@@ -5,9 +5,11 @@
 		open: boolean;
 		title: string;
 		width?: number;
+		/** false: Escape and a click on the backdrop do not close it (the content must offer a way out). */
+		dismissible?: boolean;
 		children: Snippet;
 	}
-	let { open = $bindable(), title, width = 520, children }: Props = $props();
+	let { open = $bindable(), title, width = 520, dismissible = true, children }: Props = $props();
 
 	let el = $state<HTMLDialogElement>();
 	const uid = $props.id();
@@ -24,9 +26,12 @@
 	bind:this={el}
 	aria-labelledby="{uid}-title"
 	style:max-width="{width}px"
+	oncancel={(e) => {
+		if (!dismissible) e.preventDefault();
+	}}
 	onclose={() => (open = false)}
 	onclick={(e) => {
-		if (e.target === el) open = false;
+		if (dismissible && e.target === el) open = false;
 	}}
 >
 	{#if open}

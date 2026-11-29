@@ -1,21 +1,36 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.js';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
-	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import DeckFormDialog from '#lib/components/decks/DeckFormDialog.svelte';
+	import DeckRow from '#lib/components/decks/DeckRow.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { groupDecks } from '#lib/decks.js';
-	import type { CreatePresentationResponse, DeckListing, PresentationListItem } from '#lib/types.js';
+	import { groupDecks, topFolder, topFolders } from '#lib/decks.js';
+	import { presentDeck } from '#lib/presentDeck.js';
+	import type { DeckListing, DeckSummary, PresentationListItem } from '#lib/types.js';
 
 	let listing = $state<DeckListing | null>(null);
 	let running = $state<PresentationListItem[]>([]);
 	let loadError = $state<string | null>(null);
 	let starting = $state<string | null>(null);
-	let startError = $state<string | null>(null);
+	let actionError = $state<string | null>(null);
+	let query = $state('');
+	let folder = $state<string | null>(null);
 
-	const groups = $derived(groupDecks(listing?.decks ?? []));
+	let formOpen = $state(false);
+	let formMode = $state<'new' | 'rename' | 'folder'>('new');
+	let formDeck = $state<DeckSummary | null>(null);
+	let deleteOpen = $state(false);
+	let deleteDeck = $state<DeckSummary | null>(null);
+	let deleting = $state(false);
+	let deleteError = $state<string | null>(null);
+
+	const folders = $derived(topFolders(listing?.decks ?? []));
+	const visible = $derived((listing?.decks ?? []).filter((d) => folder === null || topFolder(d) === folder));
+	const groups = $derived(groupDecks(visible, query));
 	const liveByDeck = $derived(new Map(running.map((p) => [p.deckSlug, p])));
 
 	async function load() {
@@ -35,23 +50,59 @@
 
 	async function present(slug: string) {
 		starting = slug;
-		startError = null;
+		actionError = null;
 		try {
-			const res = await api<CreatePresentationResponse>('/teacher/presentations', { method: 'POST', body: { deck: slug } });
-			await goto(`/presentations/${res.id}`);
+			await presentDeck(slug);
 		} catch (e) {
-			startError = errorText(e, t.decks.startFailed);
+			actionError = errorText(e, t.decks.startFailed);
 			starting = null;
 		}
 	}
 
+	function openForm(mode: 'new' | 'rename' | 'folder', deck: DeckSummary | null = null) {
+		formMode = mode;
+		formDeck = deck;
+		formOpen = true;
+	}
+
+	async function duplicate(deck: DeckSummary) {
+		actionError = null;
+		try {
+			await api(`/teacher/decks/${encodeURIComponent(deck.slug)}/duplicate`, { method: 'POST', body: {} });
+			await load();
+		} catch (e) {
+			actionError = errorText(e, t.decks.actionFailed);
+		}
+	}
+
+	async function remove() {
+		if (!deleteDeck) return;
+		deleting = true;
+		deleteError = null;
+		try {
+			await api(`/teacher/decks/${encodeURIComponent(deleteDeck.slug)}`, { method: 'DELETE' });
+			deleteOpen = false;
+			await load();
+		} catch (e) {
+			deleteError = errorText(e, t.decks.actionFailed);
+		} finally {
+			deleting = false;
+		}
+	}
 </script>
 
 <svelte:head><title>{t.common.pageTitle(t.decks.title)}</title></svelte:head>
 
-<PageHeader title={t.decks.title} subtitle={t.decks.subtitle} />
+<PageHeader title={t.decks.title} subtitle={t.decks.subtitle}>
+	{#snippet actions()}
+		<Button onclick={() => openForm('new')}>
+			{#snippet icon()}<Icon name="plus" size={18} />{/snippet}
+			{t.decks.newDeck}
+		</Button>
+	{/snippet}
+</PageHeader>
 
-{#if startError}<p class="t-body-m notice error" role="alert">{startError}</p>{/if}
+{#if actionError}<p class="t-body-m notice error" role="alert">{actionError}</p>{/if}
 {#if loadError}<p class="t-body-m notice error" role="alert">{loadError}</p>{/if}
 
 {#if listing}
@@ -61,41 +112,45 @@
 			<p class="t-body-m">{t.decks.emptyText}</p>
 		</div>
 	{:else}
+		<div class="filters">
+			<label class="search">
+				<span class="sr">{t.decks.searchLabel}</span>
+				<input type="search" bind:value={query} placeholder={t.decks.searchPlaceholder} />
+			</label>
+			{#if folders.length > 1}
+				<div class="chips" role="group" aria-label={t.decks.folderFilter}>
+					<button type="button" aria-pressed={folder === null} onclick={() => (folder = null)}>{t.decks.allFolders}</button>
+					{#each folders as f (f)}
+						<button type="button" aria-pressed={folder === f} onclick={() => (folder = f)}>{f === '' ? t.decks.topLevel : f}</button>
+					{/each}
+				</div>
+			{/if}
+		</div>
+
 		{#each groups as group (group.label)}
 			<section class="group">
 				<h2 class="t-label-m group-title">{group.label}</h2>
-			<ul class="decks">
-				{#each group.decks as deck (deck.path)}
-					{@const live = liveByDeck.get(deck.slug)}
-					<li class="deck" class:broken={!!deck.error}>
-						<div class="info">
-							<h3 class="t-label-l">{deck.title}</h3>
-							<p class="t-body-s meta">
-								<span class="t-code-m slug">{deck.slug}</span> · {deck.path.split('/').at(-1)}
-								{#if deck.slideCount === 0}· {t.decks.notLoaded}
-								{:else}· {t.common.slides(deck.slideCount)}{#if deck.exerciseSlideCount > 0} · {t.common.exerciseSlides(deck.exerciseSlideCount)}{/if}{/if}
-							</p>
-							{#if deck.error}<p class="t-body-s error-text">{deck.error}</p>{/if}
-						</div>
-						<div class="actions">
-							{#if deck.error && deck.slideCount === 0}
-								<Badge tone="incorrect">{t.decks.cantLoad}</Badge>
-							{:else}
-								{#if deck.error}<Badge tone="incorrect">{t.decks.newestHasErrors}</Badge>{:else}
-									<Button variant="ghost" href="/decks/{deck.slug}/print">{t.decks.pdf}</Button>
-								{/if}
-								{#if live}
-									<Badge tone="live" dot>{t.common.presentingNow}</Badge>
-									<Button href="/presentations/{live.id}">{t.common.openControl}</Button>
-								{:else}
-									<Button variant="secondary" loading={starting === deck.slug} onclick={() => present(deck.slug)}>{t.common.present}</Button>
-								{/if}
-							{/if}
-						</div>
-					</li>
-				{/each}
-			</ul>
+				<ul class="decks">
+					{#each group.decks as deck (deck.slug)}
+						<DeckRow
+							{deck}
+							live={liveByDeck.get(deck.slug)}
+							starting={starting === deck.slug}
+							onpresent={() => present(deck.slug)}
+							onduplicate={() => duplicate(deck)}
+							onrename={() => openForm('rename', deck)}
+							onfolder={() => openForm('folder', deck)}
+							ondelete={() => {
+								deleteDeck = deck;
+								deleteError = null;
+								deleteOpen = true;
+							}}
+						/>
+					{/each}
+				</ul>
 			</section>
+		{:else}
+			<p class="t-body-m muted">{t.decks.noMatch}</p>
 		{/each}
 	{/if}
 	<p class="t-body-s footnote">{t.decks.footnote}</p>
@@ -103,9 +158,20 @@
 	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
 
+<DeckFormDialog bind:open={formOpen} mode={formMode} deck={formDeck} defaultFolder={formMode === 'new' && folder ? folder : ''} ondone={load} />
+<ConfirmDialog
+	bind:open={deleteOpen}
+	title={t.decks.deleteTitle}
+	text={t.decks.deleteText(deleteDeck?.title ?? '')}
+	confirm={t.decks.deleteConfirm}
+	danger
+	busy={deleting}
+	error={deleteError}
+	onconfirm={remove}
+/>
+
 <style>
 	.muted,
-	.meta,
 	.footnote {
 		color: var(--color-text-muted);
 	}
@@ -119,6 +185,52 @@
 	.notice.error {
 		background: var(--color-bg-incorrect);
 		color: var(--color-text-danger);
+	}
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-4);
+		margin-bottom: var(--space-6);
+	}
+	.search input {
+		width: 320px;
+		max-width: 100%;
+		height: 44px;
+		padding: 0 var(--space-4);
+		border: var(--border-width-default) solid var(--color-border-strong);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-surface);
+		font-size: 16px;
+	}
+	.search input:focus {
+		outline: none;
+		border-color: var(--color-border-selected);
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.chips button {
+		padding: 6px 14px;
+		border: var(--border-width-thin) solid var(--color-border-strong);
+		border-radius: var(--radius-full);
+		background: var(--color-bg-surface);
+		font: 600 14px/18px var(--font-sans);
+		cursor: pointer;
+	}
+	.chips button[aria-pressed='true'] {
+		border-color: var(--color-border-selected);
+		background: var(--color-bg-selected);
+		color: var(--color-text-info);
 	}
 	.group + .group {
 		margin-top: var(--space-6);
@@ -134,38 +246,6 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-	}
-	.deck {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-4);
-		padding: var(--space-5) var(--space-6);
-		border: var(--border-width-thin) solid var(--color-border-default);
-		border-radius: var(--radius-lg);
-		background: var(--color-bg-surface);
-	}
-	.deck.broken {
-		border-color: var(--color-border-incorrect);
-	}
-	.info {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.slug {
-		font-size: 14px;
-	}
-	.error-text {
-		margin-top: var(--space-1);
-		color: var(--color-text-incorrect);
-	}
-	.actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		flex-shrink: 0;
 	}
 	.footnote {
 		max-width: 520px;

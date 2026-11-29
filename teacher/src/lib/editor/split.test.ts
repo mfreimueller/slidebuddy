@@ -43,7 +43,7 @@ describe('splitDeck / joinDeck', () => {
 
 	it('keeps empty slides and adjacent separators', () => {
 		const text = 'a\n---\n---\n\n---\nb';
-		expect(splitDeck(text).slides.map((s) => s.md)).toEqual(['a', '', '', 'b']);
+		expect(splitDeck(text).slides.map((s) => s.md)).toEqual(['a\n---', '', 'b']);
 		roundTrip(text);
 	});
 
@@ -61,5 +61,49 @@ describe('splitDeck / joinDeck', () => {
 
 	it('round-trips files without trailing newline and with trailing separator', () => {
 		for (const s of ['# a\n\n---', '# a\n\n---\n', '# a\n\n---\n\n', 'a  \n', 'a\n\n\n\n---\n\n\n\nb\n\n\n']) roundTrip(s);
+	});
+});
+
+describe('setext underline vs separator (Marp / markdown-it rules)', () => {
+	const count = (s: string) => splitDeck(s).slides.length;
+
+	it('does not split on --- directly under a paragraph line', () => {
+		expect(count('text\n---\nB')).toBe(1);
+		expect(count('a\nb\n---\nB')).toBe(1);
+		expect(count('![a](b.png)\n---\nB')).toBe(1);
+		expect(count('a\n--- \nB')).toBe(1);
+		roundTrip('a\n---\nb\n');
+	});
+
+	it('splits on --- under blocks that are not paragraphs', () => {
+		expect(count('## H\n---\nB')).toBe(2);
+		expect(count('- a\n---\nB')).toBe(2);
+		expect(count('1. a\n---\nB')).toBe(2);
+		expect(count('- a\n  b\n---\nB')).toBe(2);
+		expect(count('> a\n---\nB')).toBe(2);
+		expect(count('```\ncode\n```\n---\nB')).toBe(2);
+		expect(count('<!-- c -->\n---\nB')).toBe(2);
+		expect(count('<!--\nc\n-->\n---\nB')).toBe(2);
+		expect(count('| a | b |\n|---|---|\n| 1 | 2 |\n---\nB')).toBe(2);
+		expect(count('    code\n---\nB')).toBe(2);
+		expect(count('Title\n=====\n---\nB')).toBe(2);
+		expect(count('a\n\n---\nB')).toBe(2);
+		expect(count('---\nB')).toBe(2);
+	});
+
+	it('splits on *** and ___ and spaced rules even right under a paragraph', () => {
+		expect(count('a\n***\nB')).toBe(2);
+		expect(count('a\n___\nB')).toBe(2);
+		expect(count('a\n- - -\nB')).toBe(2);
+		expect(count('***\n---\nB')).toBe(3);
+	});
+
+	it('does not split inside an HTML block', () => {
+		expect(count('<div>\nx\n</div>\n---\nB')).toBe(1);
+		expect(count('<div>\nx\n\n---\n\n</div>')).toBe(2);
+	});
+
+	it('treats an indented --- under a paragraph as text', () => {
+		expect(count('a\n    ---\nB')).toBe(1);
 	});
 });

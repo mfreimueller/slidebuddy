@@ -1,4 +1,4 @@
-import { t } from "./i18n/index.svelte.js";
+import { formatDate, t } from "./i18n/index.svelte.js";
 import type { DeckSummary } from "./types.js";
 
 export interface DeckGroup {
@@ -38,4 +38,25 @@ export function groupDecks(decks: DeckSummary[], filter = ""): DeckGroup[] {
       label,
       decks: [...list].sort((a, b) => byText(a.path, b.path)),
     }));
+}
+
+/** First folder segment, '' for decks at the top level. */
+export const topFolder = (deck: Pick<DeckSummary, "path">): string => deck.path.split("/").filter(Boolean)[0] ?? "";
+
+/** The distinct first folder segments, sorted ('' = top level comes last). */
+export function topFolders(decks: Pick<DeckSummary, "path">[]): string[] {
+  return [...new Set(decks.map(topFolder))].sort(
+    (a, b) => Number(a === "") - Number(b === "") || byText(a, b),
+  );
+}
+
+/** "vor 5 Min.", "vor 3 Std.", "vor 2 Tg." and a date after a week. */
+export function relativeTime(when: Date | string, now = new Date()): string {
+  const d = when instanceof Date ? when : new Date(when);
+  const minutes = Math.floor((now.getTime() - d.getTime()) / 60000);
+  if (minutes < 1) return t.time.justNow;
+  if (minutes < 60) return t.time.minutesAgo(minutes);
+  if (minutes < 60 * 24) return t.time.hoursAgo(Math.floor(minutes / 60));
+  if (minutes < 60 * 24 * 7) return t.time.daysAgo(Math.floor(minutes / (60 * 24)));
+  return formatDate(d);
 }

@@ -13,7 +13,13 @@
 		| 'grip'
 		| 'play'
 		| 'arrow-left'
-		| 'maximize';
+		| 'maximize'
+		| 'more'
+		| 'chevron-up'
+		| 'chevron-down'
+		| 'undo'
+		| 'redo'
+		| 'image';
 </script>
 
 <script lang="ts">
@@ -76,6 +82,22 @@
 		<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
 	{:else if name === 'play'}
 		<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z" fill="currentColor" />
+	{:else if name === 'more'}
+		<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></g>
+	{:else if name === 'chevron-up'}
+		<path d="m6 15 6-6 6 6" />
+	{:else if name === 'chevron-down'}
+		<path d="m6 9 6 6 6-6" />
+	{:else if name === 'undo'}
+		<path d="M9 14 4 9l5-5" />
+		<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+	{:else if name === 'redo'}
+		<path d="m15 14 5-5-5-5" />
+		<path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+	{:else if name === 'image'}
+		<rect x="3" y="3" width="18" height="18" rx="2" />
+		<circle cx="9" cy="9" r="2" />
+		<path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
 	{/if}
 </svg>
 

@@ -27,7 +27,50 @@ try {
 }
 
 // Marp splits slides at horizontal rules (---, ***, ___ on their own line) outside code fences.
-// A leading front matter block is not a separator.
+// A leading front matter block is not a separator. Like markdown-it, a `---` directly under a
+// paragraph line is a setext heading underline (and inside an HTML block just HTML), not a separator.
+// (Same rules as teacher/src/lib/editor/split.ts.)
+const DASH_RULE = /^ {0,3}-{3,}\s*$/;
+const ATX = /^ {0,3}#{1,6}(\s|$)/;
+const LIST_ITEM = /^ {0,3}([-*+]|\d{1,9}[.)])(\s|$)/;
+const QUOTE = /^ {0,3}>/;
+const TABLE_ROW = /^ {0,3}\|/;
+const INDENTED = /^(?: {4}|\t)/;
+const HTML_START = /^ {0,3}<(?:\/?[a-zA-Z][\w-]*|!--)/;
+const SETEXT_EQ = /^ {0,3}=+\s*$/;
+
+function makeTracker() {
+  let state = 'none'; // none | para | html | htmlComment | other
+  return {
+    reset: () => (state = 'none'),
+    inHtml: () => state === 'html' || state === 'htmlComment',
+    underlines: () => state === 'para',
+    feed(line) {
+      const blank = line.trim() === '';
+      if (state === 'htmlComment') {
+        if (line.includes('-->')) state = 'none';
+      } else if (state === 'html') {
+        if (blank) state = 'none';
+      } else if (blank) {
+        state = 'none';
+      } else if (state === 'para') {
+        if (SETEXT_EQ.test(line) || ATX.test(line)) state = 'none';
+        else if (LIST_ITEM.test(line) || QUOTE.test(line)) state = 'other';
+      } else if (state === 'other') {
+        // stays until a blank line
+      } else if (ATX.test(line)) {
+        state = 'none';
+      } else if (HTML_START.test(line)) {
+        state = line.trimStart().startsWith('<!--') ? (line.includes('-->') ? 'none' : 'htmlComment') : 'html';
+      } else if (LIST_ITEM.test(line) || QUOTE.test(line) || TABLE_ROW.test(line) || INDENTED.test(line)) {
+        state = 'other';
+      } else {
+        state = 'para';
+      }
+    },
+  };
+}
+
 function extractSlides(text) {
   const lines = text.split(/\r?\n/);
   let i = 0;
@@ -38,6 +81,7 @@ function extractSlides(text) {
   }
   const slides = [{ exercises: [] }];
   let fence = null; // { char, len, lines: string[] | null } — lines only for ```exercise
+  const tracker = makeTracker();
   for (; i < lines.length; i++) {
     const line = lines[i];
     if (fence) {
@@ -45,17 +89,27 @@ function extractSlides(text) {
       if (close && close[1][0] === fence.char && close[1].length >= fence.len) {
         if (fence.lines) slides.at(-1).exercises.push(fence.lines.join('\n'));
         fence = null;
+        tracker.reset();
       } else if (fence.lines) {
         fence.lines.push(line);
       }
       continue;
     }
     const open = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)/.exec(line);
-    if (open) {
+    if (open && !tracker.inHtml()) {
       fence = { char: open[1][0], len: open[1].length, lines: open[2] === 'exercise' ? [] : null };
       continue;
     }
-    if (/^ {0,3}([-*_])( ?\1){2,}\s*$/.test(line)) slides.push({ exercises: [] });
+    if (/^ {0,3}([-*_])( ?\1){2,}\s*$/.test(line)) {
+      const dash = DASH_RULE.test(line);
+      if (dash ? tracker.underlines() : false) tracker.reset(); // setext underline: ends the heading
+      else if (!tracker.inHtml()) {
+        slides.push({ exercises: [] });
+        tracker.reset();
+      }
+      continue;
+    }
+    tracker.feed(line);
   }
   if (fence?.lines) slides.at(-1).exercises.push(fence.lines.join('\n'));
   return slides;

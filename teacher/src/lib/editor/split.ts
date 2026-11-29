@@ -1,7 +1,9 @@
 // Splitting a Marp deck into front matter + authoring slides and joining it back byte-identically.
 // The separator rules deliberately mirror .claude/skills/create-deck-exercises/validate.mjs and
 // the server's Marp rendering: a line of 3+ `-`, `*` or `_` (optionally space separated) outside
-// fenced code blocks; a leading front matter block is not a separator.
+// fenced code blocks; a leading front matter block is not a separator. markdown-it reads `---`
+// directly under a paragraph line as a setext heading underline (and inside an HTML block it is just
+// HTML), so there it is not a separator: see `Tracker`.
 
 export interface SlideSource {
 	/** Blank lines before the content (kept so that join is byte-identical). */
@@ -23,6 +25,71 @@ export interface DeckParts {
 }
 
 const SEPARATOR = /^ {0,3}([-*_])( ?\1){2,}\s*$/;
+const DASH_RULE = /^ {0,3}-{3,}\s*$/;
+const ATX = /^ {0,3}#{1,6}(\s|$)/;
+const LIST_ITEM = /^ {0,3}([-*+]|\d{1,9}[.)])(\s|$)/;
+const QUOTE = /^ {0,3}>/;
+const TABLE_ROW = /^ {0,3}\|/;
+const INDENTED = /^(?: {4}|\t)/;
+const HTML_START = /^ {0,3}<(?:\/?[a-zA-Z][\w-]*|!--)/;
+const SETEXT_EQ = /^ {0,3}=+\s*$/;
+
+/**
+ * Tracks just enough of the Markdown block structure to know whether the previous line is a
+ * paragraph line (a `---` under it is a setext underline) or inside an HTML block (the `---` is
+ * HTML). Verified against Marp's markdown-it; unusual constructs fall back to "paragraph".
+ */
+export class Tracker {
+	private state: 'none' | 'para' | 'html' | 'htmlComment' | 'other' = 'none';
+
+	reset(): void {
+		this.state = 'none';
+	}
+
+	/** True when a line of dashes here would not start a new slide. */
+	swallowsDashes(): boolean {
+		return this.state === 'para' || this.state === 'html' || this.state === 'htmlComment';
+	}
+
+	/** True when any rule line here would be swallowed (inside an HTML block). */
+	inHtml(): boolean {
+		return this.state === 'html' || this.state === 'htmlComment';
+	}
+
+	/** Feeds a line (not a separator, not inside a code fence). */
+	feed(line: string): void {
+		const blank = line.trim() === '';
+		if (this.state === 'htmlComment') {
+			if (line.includes('-->')) this.state = 'none';
+			return;
+		}
+		if (this.state === 'html') {
+			if (blank) this.state = 'none';
+			return;
+		}
+		if (blank) {
+			this.state = 'none';
+			return;
+		}
+		if (this.state === 'para') {
+			if (SETEXT_EQ.test(line) || ATX.test(line)) this.state = 'none';
+			else if (LIST_ITEM.test(line) || QUOTE.test(line)) this.state = 'other';
+			return;
+		}
+		if (this.state === 'other') return;
+		if (ATX.test(line)) return void (this.state = 'none');
+		if (HTML_START.test(line)) {
+			this.state = line.trimStart().startsWith('<!--') ? (line.includes('-->') ? 'none' : 'htmlComment') : 'html';
+			return;
+		}
+		if (LIST_ITEM.test(line) || QUOTE.test(line) || TABLE_ROW.test(line) || INDENTED.test(line)) {
+			this.state = 'other';
+			return;
+		}
+		this.state = 'para';
+	}
+}
+
 const FRONT_MATTER_OPEN = /^---\s*$/;
 const FRONT_MATTER_CLOSE = /^(---|\.\.\.)\s*$/;
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)/;
@@ -88,24 +155,32 @@ export function splitDeck(markdown: string): DeckParts {
 	const seps: string[] = [];
 	let segStart = frontMatter.length;
 	let fence: { char: string; len: number } | null = null;
+	const tracker = new Tracker();
 	for (; i < lines.length; i++) {
 		const line = lines[i]!;
 		const s = lineText(line);
 		if (fence) {
 			const close = FENCE_CLOSE.exec(s);
-			if (close && close[1]![0] === fence.char && close[1]!.length >= fence.len) fence = null;
+			if (close && close[1]![0] === fence.char && close[1]!.length >= fence.len) {
+				fence = null;
+				tracker.reset();
+			}
 			continue;
 		}
 		const open = FENCE_OPEN.exec(s);
-		if (open) {
+		if (open && !tracker.inHtml()) {
 			fence = { char: open[1]![0]!, len: open[1]!.length };
 			continue;
 		}
-		if (SEPARATOR.test(s)) {
+		if (SEPARATOR.test(s) && !(DASH_RULE.test(s) ? tracker.swallowsDashes() : tracker.inHtml())) {
 			segments.push(text.slice(segStart, line.start));
 			seps.push(text.slice(line.start, line.next));
 			segStart = line.next;
+			tracker.reset();
+			continue;
 		}
+		if (DASH_RULE.test(s) && tracker.swallowsDashes() && !tracker.inHtml()) tracker.reset(); // setext underline ends the heading
+		else tracker.feed(s);
 	}
 	segments.push(text.slice(segStart));
 

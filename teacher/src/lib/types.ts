@@ -19,14 +19,71 @@ export type Exercise =
 
 export interface DeckSummary {
 	slug: string;
-	/** Folder of the deck in the repository, e.g. POS/3xHIF/06_TDD_FIRST. */
+	/** Display folder of the deck, e.g. POS/3xHIF/06_TDD_FIRST (same as `folder`). */
 	path: string;
+	folder: string;
 	title: string;
 	slideCount: number;
 	exerciseSlideCount: number;
 	version: string;
-	/** Set when the current files do not parse. */
+	/** Changes with every save. */
+	revision: number;
+	/** Set when the last save does not render; the other fields then describe the last good state. */
 	error?: string;
+	updatedAt: string;
+	/** Display name of the teacher who saved last; null for an import. */
+	updatedBy: string | null;
+	source: 'import' | 'app';
+}
+
+export interface DeckAssetInfo {
+	path: string;
+	contentType: string;
+	size: number;
+}
+
+export interface DeckParseError {
+	message: string;
+	/** 1-based authoring slide; null for a problem with the deck as a whole. */
+	slide: number | null;
+}
+
+/** GET /teacher/decks/:slug/source */
+export interface DeckSourceResponse {
+	slug: string;
+	folder: string;
+	title: string;
+	markdown: string;
+	revision: number;
+	assets: DeckAssetInfo[];
+	updatedAt: string;
+	updatedBy: string | null;
+	error?: DeckParseError;
+}
+
+/** PUT /teacher/decks/:slug/source */
+export interface SaveDeckSourceResponse {
+	revision: number;
+	title: string;
+	slideCount: number;
+	exerciseSlideCount: number;
+	error?: DeckParseError;
+}
+
+/** 409 REVISION_CONFLICT body (on top of the usual error fields). */
+export interface RevisionConflictData {
+	revision: number;
+	updatedBy: string | null;
+	updatedAt: string;
+}
+
+/** POST /teacher/decks/:slug/render */
+export interface RenderSlideResponse {
+	html: string;
+	css: string;
+	kind: SlideKind;
+	exercises: Exercise[];
+	errors: { slide: number | null; message: string }[];
 }
 
 export interface DeckPrintResponse {
