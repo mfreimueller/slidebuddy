@@ -10,6 +10,9 @@ export function config() {
       .map((o) => o.trim())
       .filter(Boolean),
     publicTeacherUrl: env.PUBLIC_TEACHER_URL ?? 'http://localhost:5174',
+    // Relative paths resolve against the process cwd (backend/). Empty = not configured.
+    decksDir: env.DECKS_DIR ?? '',
+    decksGitSshCommand: env.DECKS_GIT_SSH_COMMAND ?? '',
     smtp: {
       host: env.SMTP_HOST ?? '',
       port: Number(env.SMTP_PORT ?? 587),
