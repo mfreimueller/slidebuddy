@@ -1,34 +1,40 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 	interface Props {
-		variant?: Variant;
+		variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+		size?: 'm' | 'l';
 		type?: 'button' | 'submit';
 		href?: string;
 		disabled?: boolean;
 		loading?: boolean;
 		block?: boolean;
 		onclick?: (e: MouseEvent) => void;
+		/** Optional leading icon, e.g. `{#snippet icon()}<Icon name="plus" />{/snippet}`. */
+		icon?: Snippet;
 		children: Snippet;
 	}
 	let {
 		variant = 'primary',
+		size = 'm',
 		type = 'button',
 		href,
 		disabled = false,
 		loading = false,
 		block = false,
 		onclick,
+		icon,
 		children
 	}: Props = $props();
 </script>
 
 {#if href}
-	<a class="btn {variant}" class:block {href}>{@render children()}</a>
+	<a class="btn {variant} {size}" class:block {href}>
+		{#if icon}{@render icon()}{/if}{@render children()}
+	</a>
 {:else}
-	<button class="btn {variant}" class:block {type} disabled={disabled || loading} aria-busy={loading} {onclick}>
-		{@render children()}
+	<button class="btn {variant} {size}" class:block {type} disabled={disabled || loading} aria-busy={loading} {onclick}>
+		{#if icon}{@render icon()}{/if}{@render children()}
 	</button>
 {/if}
 
@@ -37,47 +43,61 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 8px;
-		min-height: 40px;
-		padding: 10px 16px;
-		border: 1px solid transparent;
-		border-radius: var(--radius);
-		font-weight: 600;
-		font-size: 14px;
-		line-height: 1.2;
+		gap: var(--space-2);
+		border: var(--border-width-default) solid transparent;
+		font-family: var(--font-sans);
 		text-decoration: none;
 		cursor: pointer;
 		white-space: nowrap;
+	}
+	.m {
+		min-height: 40px;
+		padding: 0 var(--space-5);
+		border-radius: var(--radius-md);
+		font-size: 15px;
+		font-weight: 700;
+		line-height: 20px;
+	}
+	.l {
+		min-height: 54px;
+		padding: 0 var(--space-6);
+		border-radius: var(--radius-lg);
+		font-size: 18px;
+		font-weight: 700;
+		line-height: 22px;
 	}
 	.block {
 		display: flex;
 		width: 100%;
 	}
 	.primary {
-		background: var(--primary);
-		color: var(--text-inverse);
+		background: var(--color-bg-primary);
+		color: var(--color-text-inverse);
 	}
 	.primary:hover:not(:disabled) {
-		background: var(--primary-dark);
+		background: var(--color-bg-primary-hover);
 	}
 	.secondary {
-		background: var(--surface);
-		border-color: var(--border-strong);
-		color: var(--text);
+		background: var(--color-bg-surface);
+		border-color: var(--color-border-strong);
+		color: var(--color-text-primary);
 	}
 	.secondary:hover:not(:disabled) {
-		background: var(--surface-alt);
+		background: var(--color-bg-subtle);
+	}
+	.danger {
+		background: var(--color-bg-incorrect);
+		color: var(--color-text-danger);
+	}
+	.danger:hover:not(:disabled) {
+		border-color: var(--color-border-incorrect);
 	}
 	.ghost {
 		background: transparent;
-		color: var(--primary);
+		color: var(--color-text-action);
 	}
 	.ghost:hover:not(:disabled) {
-		background: var(--primary-soft);
-	}
-	.danger {
-		background: var(--danger-soft);
-		color: var(--danger);
+		background: var(--color-bg-selected);
 	}
 	.btn:disabled {
 		opacity: 0.55;

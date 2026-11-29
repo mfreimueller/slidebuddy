@@ -41,8 +41,8 @@
 		flex-direction: column;
 		justify-content: space-between;
 		padding: 56px;
-		background: var(--code-bg);
-		color: var(--text-inverse);
+		background: var(--color-bg-stage);
+		color: var(--color-text-inverse);
 	}
 	.pitch {
 		display: flex;
@@ -55,7 +55,7 @@
 		font-weight: 700;
 	}
 	.pitch p {
-		color: var(--code-muted);
+		color: var(--color-text-subtle);
 		font-size: 16px;
 	}
 	ul {
@@ -70,16 +70,16 @@
 	li {
 		padding: 10px 16px;
 		border-radius: 8px;
-		background: var(--surface);
-		color: var(--text);
+		background: var(--color-bg-surface);
+		color: var(--color-text-primary);
 		font: 400 13px var(--font-mono);
 	}
 	li.herring {
-		background: var(--warn-soft);
-		border: 1px dashed var(--warn);
+		background: var(--color-bg-partial);
+		border: 1px dashed var(--color-text-partial);
 	}
 	small {
-		color: var(--code-muted);
+		color: var(--color-text-subtle);
 	}
 	main {
 		display: grid;

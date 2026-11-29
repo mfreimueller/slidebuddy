@@ -33,7 +33,7 @@
 		align-items: flex-start;
 		gap: 16px;
 		flex-wrap: wrap;
-		margin-bottom: 28px;
+		margin-bottom: var(--space-8);
 	}
 	.titles {
 		display: flex;
@@ -43,7 +43,7 @@
 	nav {
 		display: flex;
 		gap: 8px;
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 13px;
 	}
 	nav a {
@@ -54,12 +54,11 @@
 		text-decoration: underline;
 	}
 	h1 {
-		font-size: 28px;
-		font-weight: 700;
-		line-height: 1.2;
+		font: 700 32px/40px var(--font-sans);
+		letter-spacing: -0.01em;
 	}
 	p {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 	}
 	.actions {
 		display: flex;

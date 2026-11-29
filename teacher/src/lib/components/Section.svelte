@@ -23,9 +23,9 @@
 		flex-direction: column;
 		gap: 16px;
 		padding: 24px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
+		border: var(--border-width-thin) solid var(--color-border-default);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-surface);
 	}
 	header {
 		display: flex;
@@ -37,7 +37,7 @@
 		font-weight: 600;
 	}
 	p {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 13px;
 	}
 </style>

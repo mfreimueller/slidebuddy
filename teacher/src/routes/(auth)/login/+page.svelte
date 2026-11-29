@@ -49,12 +49,12 @@
 		gap: 8px;
 	}
 	h1 {
-		font-size: 30px;
-		font-weight: 700;
+		font: 700 32px/40px var(--font-sans);
+		letter-spacing: -0.01em;
 	}
 	.head p,
 	.note {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 15px;
 		line-height: 1.5;
 	}

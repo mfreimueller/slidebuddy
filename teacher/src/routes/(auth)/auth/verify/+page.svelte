@@ -5,6 +5,7 @@
 	import { api, ApiError } from '#lib/api.js';
 	import { auth, type Teacher } from '#lib/auth.svelte.js';
 	import Button from '#lib/components/Button.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 
 	let phase = $state<'checking' | 'expired' | 'invalid' | 'error'>('checking');
 	let errorMessage = $state('');
@@ -22,7 +23,7 @@
 				auth: false
 			});
 			auth.set(res);
-			await goto('/sets', { replaceState: true });
+			await goto('/decks', { replaceState: true });
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'LINK_EXPIRED') phase = 'expired';
 			else if (err instanceof ApiError && err.code === 'LINK_INVALID') phase = 'invalid';
@@ -39,14 +40,14 @@
 {#if phase === 'checking'}
 	<p class="checking" role="status">Signing you in…</p>
 {:else if phase === 'expired'}
-	<div class="icon warn" aria-hidden="true">⏲</div>
+	<div class="icon warn" aria-hidden="true"><Icon name="hourglass" size={26} /></div>
 	<div class="head">
 		<h1>This link has expired</h1>
 		<p>Sign-in links can be used once and are valid for 15 minutes. Request a new one to continue.</p>
 	</div>
 	<Button block href="/login">Send a new link</Button>
 {:else if phase === 'invalid'}
-	<div class="icon warn" aria-hidden="true">⏲</div>
+	<div class="icon warn" aria-hidden="true"><Icon name="hourglass" size={26} /></div>
 	<div class="head">
 		<h1>This link doesn’t work</h1>
 		<p>It was already used or is not valid. Request a new one to continue.</p>
@@ -62,7 +63,7 @@
 
 <style>
 	.checking {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 15px;
 	}
 	.icon {
@@ -74,8 +75,8 @@
 		font-size: 26px;
 	}
 	.warn {
-		background: var(--warn-soft);
-		color: var(--warn);
+		background: var(--color-bg-partial);
+		color: var(--color-text-partial);
 	}
 	.head {
 		display: flex;
@@ -83,11 +84,11 @@
 		gap: 8px;
 	}
 	h1 {
-		font-size: 30px;
-		font-weight: 700;
+		font: 700 32px/40px var(--font-sans);
+		letter-spacing: -0.01em;
 	}
 	.head p {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 15px;
 	}
 </style>
