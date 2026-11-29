@@ -13,6 +13,8 @@ export const en: Messages = {
 		signOut: 'Sign out',
 		live: 'Live',
 		review: 'Review',
+		collapseRail: 'Collapse slide list',
+		expandRail: 'Expand slide list',
 		slides: 'Slides',
 		slideN: (n) => `Slide ${n}`,
 		yourCourses: 'Your courses'

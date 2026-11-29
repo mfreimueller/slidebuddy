@@ -13,6 +13,8 @@ export const de = {
 		signOut: 'Abmelden',
 		live: 'Live',
 		review: 'Nachlesen',
+		collapseRail: 'Folienliste einklappen',
+		expandRail: 'Folienliste ausklappen',
 		slides: 'Folien',
 		slideN: (n: number) => `Folie ${n}`,
 		yourCourses: 'Deine Kurse'

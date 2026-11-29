@@ -11,6 +11,8 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import SlideRail from '#lib/components/SlideRail.svelte';
+	import { rail } from '#lib/rail.svelte.js';
 	import SlideStage from '#lib/components/SlideStage.svelte';
 	import SlideView from '#lib/components/SlideView.svelte';
 	import TopBar from '#lib/components/TopBar.svelte';
@@ -104,16 +106,17 @@
 	<TopBar />
 	<main class="boot" aria-busy="true"><p>{t.common.loading}</p></main>
 {:else}
+	{@const r = review}
 	<div class="viewer">
 		<TopBar />
-		<div class="layout">
-			<aside class="rail">
-				<div class="rail-head">
-					<h2 class="t-label-l mono">{review.title}</h2>
-					<p class="t-body-s muted">{t.reviewPage.range(review.maxSlide)}</p>
-				</div>
+		<div class="layout" class:rail-collapsed={rail.collapsed}>
+			<SlideRail current={pos + 1}>
+				{#snippet head()}
+					<h2 class="t-label-l mono">{r.title}</h2>
+					<p class="t-body-s muted">{t.reviewPage.range(r.maxSlide)}</p>
+				{/snippet}
 				{@render list()}
-			</aside>
+			</SlideRail>
 
 			<section class="main">
 				<p class="banner">
@@ -196,9 +199,6 @@
 	.layout {
 		display: block;
 	}
-	.rail {
-		display: none;
-	}
 	.main {
 		display: flex;
 		flex-direction: column;
@@ -276,14 +276,16 @@
 			grid-template-columns: 264px 1fr;
 			min-height: calc(100vh - 73px);
 		}
-		.rail {
-			display: block;
-			padding: var(--space-6) var(--space-4);
-			border-right: var(--border-width-thin) solid var(--color-border-default);
-			background: var(--color-bg-surface);
+		@media (prefers-reduced-motion: no-preference) {
+			.layout {
+				transition: grid-template-columns 0.2s ease;
+			}
 		}
-		.rail-head {
-			padding: 0 var(--space-3);
+		.layout.rail-collapsed {
+			grid-template-columns: 56px 1fr;
+		}
+		.rail-collapsed .main {
+			max-width: 1280px;
 		}
 		.main {
 			width: 100%;
