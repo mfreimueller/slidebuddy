@@ -37,13 +37,8 @@ export interface DeckPrintResponse {
 
 export interface DeckListing {
 	decks: DeckSummary[];
+	/** When the listing was read. */
 	syncedAt: string;
-	commit?: string;
-}
-
-export interface SyncResult extends DeckListing {
-	pulled: boolean;
-	message?: string;
 }
 
 export interface PresentationListItem {

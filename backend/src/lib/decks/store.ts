@@ -4,6 +4,7 @@ import { raw as rawSql, type SQLInstance, type TransactionSQL } from '../../db/s
 import { AppError } from '../../errors.js';
 import { SLUG_PATTERN, assetContentType, type DeckAsset } from './assets.js';
 import { DeckError, parseDeck, type RenderedDeck } from './parse.js';
+import { renderSlidePreview, type SlidePreview } from './preview.js';
 
 // The deck store: decks, their assets, immutable snapshots and the Marp themes live in the database
 // (docs/spec-deck-editor.md §2/§3). Listing reads summary columns only. Rendering goes through the pure
@@ -390,6 +391,293 @@ export class DeckStore {
     this.themes = null;
   }
 
+  // ---- BEGIN import tool additions (snapshots from files) ----
+
+  /**
+   * Stores the given content as a snapshot of the (existing) deck, deduplicated by hash like
+   * `snapshot()`; used by the import tool to turn a git revision into a pinned snapshot. Throws 404
+   * DECK_NOT_FOUND for an unknown deck. The content is stored even when it does not render.
+   */
+  async createSnapshotFromFiles(slug: string, markdown: string, assets: DeckAssetInput[]): Promise<number> {
+    if (Buffer.byteLength(markdown) > MAX_MARKDOWN_BYTES) throw new AppError(400, 'VALIDATION', 'markdown: larger than 1 MB.');
+    const db = this.db();
+    const decks = SLUG_PATTERN.test(slug) ? await db<{ id: number; revision: number }[]>`SELECT id, revision FROM decks WHERE slug = ${slug}` : [];
+    const deck = decks[0];
+    if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+    const blobs = new Map<string, { bytes: Buffer; contentType: string }>();
+    const assetMap: Record<string, string> = {};
+    for (const a of assets) {
+      const type = assetContentType(a.path);
+      if (!type || a.path.length > 255) throw new AppError(400, 'VALIDATION', `assets: ${a.path} is not a servable asset path.`);
+      if (a.bytes.length > MAX_ASSET_BYTES) throw new AppError(400, 'VALIDATION', `assets: ${a.path} is larger than 8 MB.`);
+      const sha = sha256(a.bytes);
+      blobs.set(sha, { bytes: a.bytes, contentType: type });
+      assetMap[a.path] = sha;
+    }
+    const themes = await this.loadThemes(db);
+    const hash = sha256(markdown, canonicalAssets(assetMap), themes.stamp);
+    const find = async () => (await db<{ id: number }[]>`SELECT id FROM deck_snapshots WHERE deck_id = ${deck.id} AND hash = ${hash}`)[0]?.id;
+    const existing = await find();
+    if (existing) return Number(existing);
+    const now = new Date();
+    try {
+      return await db.begin(async (tx) => {
+        for (const [sha, b] of blobs) {
+          await tx`INSERT IGNORE INTO deck_blobs (sha256, content_type, bytes, created_at) VALUES (${sha}, ${b.contentType}, ${b.bytes}, ${now})`;
+        }
+        const res = await tx`
+          INSERT INTO deck_snapshots (deck_id, revision, hash, markdown, assets, created_at)
+          VALUES (${deck.id}, ${deck.revision}, ${hash}, ${markdown}, ${JSON.stringify(assetMap)}, ${now})
+        `;
+        return res.lastInsertRowid;
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'ER_DUP_ENTRY') throw err;
+      return Number((await find())!);
+    }
+  }
+
+  // ---- END import tool additions ----
+
+  // ==== Editing (teacher API, docs/spec-deck-editor.md §4) ====
+
+  /** The deck source for the editor; null for an unknown or deleted slug. */
+  async getSource(slug: string): Promise<DeckSourceInfo | null> {
+    if (!SLUG_PATTERN.test(slug)) return null;
+    const db = this.db();
+    const rows = await db<DeckRow[]>`${rawSql(SUMMARY_SQL)} WHERE d.slug = ${slug} AND d.deleted_at IS NULL`;
+    const row = rows[0];
+    if (!row) return null;
+    const assets = await db<{ path: string; contentType: string; size: number }[]>`
+      SELECT a.path, b.content_type AS contentType, LENGTH(b.bytes) AS size
+      FROM deck_assets a JOIN deck_blobs b ON b.sha256 = a.sha256 WHERE a.deck_id = ${row.id} ORDER BY a.path
+    `;
+    return {
+      slug: row.slug,
+      folder: row.folder,
+      title: row.title,
+      markdown: row.markdown,
+      revision: Number(row.revision),
+      assets: assets.map((a) => ({ path: a.path, contentType: a.contentType, size: Number(a.size) })),
+      updatedAt: new Date(row.updatedAt).toISOString(),
+      updatedBy: row.updatedBy,
+      ...(row.parseError ? { error: { message: row.parseError, slide: null } } : {}),
+    };
+  }
+
+  /**
+   * Saves the editor's markdown on top of `revision`. A different current revision is a 409
+   * REVISION_CONFLICT. Markdown that does not render is stored anyway (the error is returned and
+   * kept in `parse_error`); identical markdown writes nothing.
+   */
+  async saveSource(slug: string, markdown: string, revision: number, teacherId: number): Promise<SaveSourceResult> {
+    if (Buffer.byteLength(markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
+    const db = this.db();
+    const themes = await this.loadThemes(db);
+    const { rendered, error } = this.tryRender(slug, markdown, themes);
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+    return db.begin(async (tx): Promise<SaveSourceResult> => {
+      const rows = await tx<(DeckRow & { updatedByName: string | null })[]>`
+        SELECT d.id, d.markdown, d.revision, d.title, d.slide_count AS slideCount, d.exercise_slide_count AS exerciseSlideCount,
+               d.updated_at AS updatedAt, t.display_name AS updatedByName
+        FROM decks d LEFT JOIN teachers t ON t.id = d.updated_by
+        WHERE d.slug = ${slug} AND d.deleted_at IS NULL FOR UPDATE
+      `;
+      const prev = rows[0];
+      if (!prev) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+      if (Number(prev.revision) !== revision) {
+        throw new AppError(409, 'REVISION_CONFLICT', 'The deck was changed by someone else.', {
+          revision: Number(prev.revision),
+          updatedBy: prev.updatedByName,
+          updatedAt: new Date(prev.updatedAt).toISOString(),
+        });
+      }
+      // On an error the summary keeps describing the last good version.
+      const title = rendered ? rendered.title : prev.title;
+      const slideCount = rendered ? rendered.slides.filter((s) => s.kind !== 'dashboard').length : Number(prev.slideCount);
+      const exerciseSlideCount = rendered ? rendered.slides.filter((s) => s.kind === 'exercise').length : Number(prev.exerciseSlideCount);
+      const result = (rev: number): SaveSourceResult => ({ revision: rev, title, slideCount, exerciseSlideCount, ...(error ? { error } : {}) });
+      if (prev.markdown === markdown) {
+        // Nothing to store, but keep parse_error in step (a theme may have changed since).
+        await tx`UPDATE decks SET parse_error = ${error?.message ?? null} WHERE id = ${prev.id}`;
+        return result(revision);
+      }
+      await tx`
+        UPDATE decks SET markdown = ${markdown}, revision = ${revision + 1}, title = ${title.slice(0, 200)},
+               slide_count = ${slideCount}, exercise_slide_count = ${exerciseSlideCount}, parse_error = ${error?.message ?? null},
+               updated_at = ${now}, updated_by = ${teacherId}
+        WHERE id = ${prev.id}
+      `;
+      return result(revision + 1);
+    });
+  }
+
+  /** Creates a deck from the template (title slide and one bullet slide) with a fresh, unique slug. */
+  async createDeck(input: { title: string; folder: string; teacherId: number }): Promise<DeckSummary> {
+    const markdown = deckTemplate(input.title);
+    return this.insertNewDeck(slugFor(input.folder, input.title), input.folder, input.title, markdown, input.teacherId, null);
+  }
+
+  /** Copies the deck (markdown and asset mapping; blobs are shared) as "Kopie von …". Null for an unknown deck. */
+  async duplicateDeck(slug: string, teacherId: number): Promise<DeckSummary | null> {
+    if (!SLUG_PATTERN.test(slug)) return null;
+    const db = this.db();
+    const rows = await db<DeckRow[]>`${rawSql(SUMMARY_SQL)} WHERE d.slug = ${slug} AND d.deleted_at IS NULL`;
+    const src = rows[0];
+    if (!src) return null;
+    const title = `${COPY_PREFIX}${src.title}`.slice(0, 200);
+    return this.insertNewDeck(`${slug}-kopie`, src.folder, title, withTitle(src.markdown, title), teacherId, src.id);
+  }
+
+  /** Renames and/or moves a deck. A new title is written into the front matter (a revision); the slug never changes. Null for an unknown deck. */
+  async updateDeckMeta(slug: string, patch: { title?: string; folder?: string }, teacherId: number): Promise<DeckSummary | null> {
+    if (!SLUG_PATTERN.test(slug)) return null;
+    const db = this.db();
+    const themes = await this.loadThemes(db);
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+    const found = await db.begin(async (tx) => {
+      const rows = await tx<{ id: number; folder: string; title: string; markdown: string; revision: number }[]>`
+        SELECT id, folder, title, markdown, revision FROM decks WHERE slug = ${slug} AND deleted_at IS NULL FOR UPDATE
+      `;
+      const prev = rows[0];
+      if (!prev) return false;
+      const folder = patch.folder ?? prev.folder;
+      if (patch.title !== undefined && patch.title !== prev.title) {
+        const markdown = withTitle(prev.markdown, patch.title);
+        const { rendered, error } = this.tryRender(slug, markdown, themes);
+        await tx`
+          UPDATE decks SET folder = ${folder}, title = ${(rendered ? rendered.title : patch.title).slice(0, 200)}, markdown = ${markdown},
+                 revision = ${Number(prev.revision) + 1}, parse_error = ${error?.message ?? null},
+                 slide_count = IF(${rendered !== null}, ${rendered ? rendered.slides.filter((s) => s.kind !== 'dashboard').length : 0}, slide_count),
+                 exercise_slide_count = IF(${rendered !== null}, ${rendered ? rendered.slides.filter((s) => s.kind === 'exercise').length : 0}, exercise_slide_count),
+                 updated_at = ${now}, updated_by = ${teacherId}
+          WHERE id = ${prev.id}
+        `;
+      } else if (folder !== prev.folder) {
+        await tx`UPDATE decks SET folder = ${folder}, updated_at = ${now}, updated_by = ${teacherId} WHERE id = ${prev.id}`;
+      }
+      return true;
+    });
+    return found ? this.getSummary(slug) : null;
+  }
+
+  /** Ids of the courses the deck is assigned to. */
+  async courseIdsOf(slug: string): Promise<string[]> {
+    const rows = await this.db()<{ courseId: string }[]>`SELECT course_id AS courseId FROM course_decks WHERE deck_slug = ${slug}`;
+    return rows.map((r) => r.courseId);
+  }
+
+  /** Soft delete (the slug stays reserved, presentations and participation keep their deck). False for an unknown deck. */
+  async softDeleteDeck(slug: string): Promise<boolean> {
+    if (!SLUG_PATTERN.test(slug)) return false;
+    const res = await this.db()`UPDATE decks SET deleted_at = ${new Date()} WHERE slug = ${slug} AND deleted_at IS NULL`;
+    return res.affectedRows > 0;
+  }
+
+  /** Renders the whole markdown (front matter and directives apply) and returns authoring slide `slide` (1-based); null when there is no such slide. No writes. */
+  async previewSlide(slug: string, markdown: string, slide: number): Promise<SlidePreview | null> {
+    const themes = await this.loadThemes(this.db());
+    return renderSlidePreview({ slug, markdown, themes: themes.css, assetBase: `/api/decks/${slug}/assets`, slide });
+  }
+
+  /**
+   * Stores an uploaded image for the deck. The type is sniffed from the bytes (png, jpg, gif, webp, svg)
+   * and must agree with the extension of `path`; without `path` the file goes to `images/<sanitised name>`
+   * with the extension of the sniffed type. A taken path gets a `-2`, `-3`, ... suffix (nothing is overwritten).
+   * Null for an unknown deck.
+   */
+  async addAsset(slug: string, input: { filename: string; path?: string; bytes: Buffer }): Promise<DeckAssetInfo | null> {
+    if (!SLUG_PATTERN.test(slug)) return null;
+    if (input.bytes.length === 0) throw new AppError(400, 'VALIDATION', 'file: empty.');
+    if (input.bytes.length > MAX_ASSET_BYTES) throw new AppError(413, 'ASSET_TOO_LARGE', 'Images may be at most 8 MB.');
+    const sniffed = sniffImage(input.bytes);
+    if (!sniffed) throw new AppError(415, 'UNSUPPORTED_ASSET', 'Only png, jpg, gif, webp and svg images are allowed.');
+    let wanted: string;
+    if (input.path === undefined || input.path === '') {
+      wanted = `images/${sanitiseFilename(input.filename, sniffed.ext)}`;
+    } else {
+      wanted = input.path.replace(/^\.\//, '');
+      const type = assetContentType(wanted);
+      if (!type || wanted.length > 255 || wanted.split('/').some((s) => s.length > 100)) {
+        throw new AppError(400, 'VALIDATION', 'path: not a valid image path (no dot files, png jpg gif webp svg only).');
+      }
+      if (type !== sniffed.contentType) throw new AppError(400, 'ASSET_TYPE_MISMATCH', `The file is ${sniffed.contentType}, but the path says ${type}.`);
+    }
+    const sha = sha256(input.bytes);
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+    const db = this.db();
+    return db.begin(async (tx) => {
+      const rows = await tx<{ id: number }[]>`SELECT id FROM decks WHERE slug = ${slug} AND deleted_at IS NULL FOR UPDATE`;
+      const deck = rows[0];
+      if (!deck) return null;
+      const taken = new Set((await tx<{ path: string }[]>`SELECT path FROM deck_assets WHERE deck_id = ${deck.id}`).map((r) => r.path));
+      let path = wanted;
+      for (let n = 2; taken.has(path); n++) path = withSuffix(wanted, n);
+      if (path.length > 255) throw new AppError(400, 'VALIDATION', 'path: too long.');
+      await tx`INSERT IGNORE INTO deck_blobs (sha256, content_type, bytes, created_at) VALUES (${sha}, ${sniffed.contentType}, ${input.bytes}, ${now})`;
+      await tx`INSERT INTO deck_assets (deck_id, path, sha256) VALUES (${deck.id}, ${path}, ${sha})`;
+      return { path, contentType: sniffed.contentType, size: input.bytes.length };
+    });
+  }
+
+  /** Removes an asset mapping (the blob stays: snapshots may use it). 409 ASSET_IN_USE while the markdown references it; false when the deck or asset is unknown. */
+  async removeAsset(slug: string, assetPath: string): Promise<boolean> {
+    if (!SLUG_PATTERN.test(slug)) return false;
+    return this.db().begin(async (tx) => {
+      const rows = await tx<{ id: number; markdown: string }[]>`SELECT id, markdown FROM decks WHERE slug = ${slug} AND deleted_at IS NULL FOR UPDATE`;
+      const deck = rows[0];
+      if (!deck) return false;
+      const exists = await tx<{ path: string }[]>`SELECT path FROM deck_assets WHERE deck_id = ${deck.id} AND path = ${assetPath}`;
+      if (!exists[0]) return false;
+      if (referencesAsset(deck.markdown, assetPath)) {
+        throw new AppError(409, 'ASSET_IN_USE', 'The image is still used in the deck.');
+      }
+      await tx`DELETE FROM deck_assets WHERE deck_id = ${deck.id} AND path = ${assetPath}`;
+      return true;
+    });
+  }
+
+  // ---- editing internals ----
+
+  private tryRender(slug: string, markdown: string, themes: Themes): { rendered: RenderedDeck | null; error: { message: string; slide: number | null } | null } {
+    try {
+      return { rendered: this.render(slug, markdown, `/api/decks/${slug}/assets`, 'x', themes), error: null };
+    } catch (err) {
+      return { rendered: null, error: { message: err instanceof DeckError ? err.message : deckErrorMessage(err), slide: err instanceof DeckError ? (err.slide ?? null) : null } };
+    }
+  }
+
+  /** Inserts a new app deck under the first free slug (`base`, `base-2`, ...; deleted decks keep theirs); copies the assets of `copyAssetsFrom`. */
+  private async insertNewDeck(base: string, folder: string, title: string, markdown: string, teacherId: number, copyAssetsFrom: number | null): Promise<DeckSummary> {
+    const db = this.db();
+    const themes = await this.loadThemes(db);
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+    for (let n = 1; n <= 1000; n++) {
+      const slug = n === 1 ? base : `${base.slice(0, 80 - String(n).length - 1).replace(/-+$/, '')}-${n}`;
+      const { rendered, error } = this.tryRender(slug, markdown, themes);
+      const slideCount = rendered ? rendered.slides.filter((s) => s.kind !== 'dashboard').length : 0;
+      const exerciseSlideCount = rendered ? rendered.slides.filter((s) => s.kind === 'exercise').length : 0;
+      try {
+        await db.begin(async (tx) => {
+          const res = await tx`
+            INSERT INTO decks (slug, folder, title, markdown, revision, slide_count, exercise_slide_count, parse_error,
+                               created_at, created_by, updated_at, updated_by, source)
+            VALUES (${slug}, ${folder}, ${(rendered ? rendered.title : title).slice(0, 200)}, ${markdown}, 1, ${slideCount}, ${exerciseSlideCount},
+                    ${error?.message ?? null}, ${now}, ${teacherId}, ${now}, ${teacherId}, 'app')
+          `;
+          if (copyAssetsFrom !== null) {
+            await tx`INSERT INTO deck_assets (deck_id, path, sha256) SELECT ${res.lastInsertRowid}, path, sha256 FROM deck_assets WHERE deck_id = ${copyAssetsFrom}`;
+          }
+        });
+      } catch (err) {
+        if ((err as { code?: string }).code === 'ER_DUP_ENTRY') continue;
+        throw err;
+      }
+      return (await this.getSummary(slug))!;
+    }
+    throw new AppError(500, 'INTERNAL', 'No free slug.');
+  }
+
   // ---- internals ----
 
   private render(slug: string, markdown: string, assetBase: string, version: string, themes: Themes): RenderedDeck {
@@ -432,6 +720,114 @@ async function replaceAssets(
   }
 }
 
+// ---- editing helpers (pure) ----
+
+const COPY_PREFIX = 'Kopie von ';
+
+export interface DeckAssetInfo {
+  path: string;
+  contentType: string;
+  size: number;
+}
+
+export interface DeckSourceInfo {
+  slug: string;
+  folder: string;
+  title: string;
+  markdown: string;
+  revision: number;
+  assets: DeckAssetInfo[];
+  updatedAt: string;
+  updatedBy: string | null;
+  /** Set when the stored markdown does not render (the slide number is only known right after a save). */
+  error?: { message: string; slide: number | null };
+}
+
+export interface SaveSourceResult {
+  revision: number;
+  title: string;
+  slideCount: number;
+  exerciseSlideCount: number;
+  error?: { message: string; slide: number | null };
+}
+
+const UMLAUTS: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'ae', Ö: 'oe', Ü: 'ue', ß: 'ss' };
+
+/** Slug of a new deck: folder and title, lower case, umlauts transliterated, `a-z0-9-` only, at most 74 characters (room for a suffix). */
+export function slugFor(folder: string, title: string): string {
+  const slug = `${folder} ${title}`
+    .replace(/[äöüÄÖÜß]/g, (c) => UMLAUTS[c]!)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 74)
+    .replace(/-+$/, '');
+  return slug || 'deck';
+}
+
+const yamlString = (title: string) => `"${title.replace(/\\/g, '/').replace(/"/g, '\u201d')}"`;
+
+/** The markdown of a new deck: title slide and one bullet slide. */
+export function deckTemplate(title: string): string {
+  const t = title.replace(/\\/g, '/').replace(/"/g, '\u201d');
+  return `---\nmarp: true\ntheme: spengergasse\ntitle: ${yamlString(title)}\npaginate: true\nsize: 16:9\nlang: de\n---\n\n<!-- _class: lead -->\n\n# ${t}\n\n---\n\n## Überschrift\n\n- Erster Punkt\n`;
+}
+
+/** The markdown with the front matter `title:` set (added to, or created in, the front matter). */
+export function withTitle(markdown: string, title: string): string {
+  const line = `title: ${yamlString(title)}`;
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
+  if (!fm) return `---\nmarp: true\n${line}\n---\n\n${markdown}`;
+  const body = /^title:.*$/m.test(fm[1]!) ? fm[1]!.replace(/^title:.*$/m, () => line) : `${fm[1]}\n${line}`;
+  return `---\n${body}\n---${markdown.slice(fm[0].length)}`;
+}
+
+export interface SniffedImage {
+  contentType: string;
+  ext: string;
+}
+
+/** The image type by magic bytes; null for anything else. SVG must be text with an `<svg` root. */
+export function sniffImage(b: Buffer): SniffedImage | null {
+  const starts = (...bytes: number[]) => bytes.every((v, i) => b[i] === v);
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return { contentType: 'image/png', ext: '.png' };
+  if (starts(0xff, 0xd8, 0xff)) return { contentType: 'image/jpeg', ext: '.jpg' };
+  if (b.subarray(0, 6).toString('latin1') === 'GIF87a' || b.subarray(0, 6).toString('latin1') === 'GIF89a') return { contentType: 'image/gif', ext: '.gif' };
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return { contentType: 'image/webp', ext: '.webp' };
+  const head = b.subarray(0, 4096).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  if (/^(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>/]/i.test(head)) return { contentType: 'image/svg+xml', ext: '.svg' };
+  return null;
+}
+
+/** `images/<name>` safe part: letters, digits, `.`, `_`, `-`; the extension comes from the sniffed type. */
+function sanitiseFilename(filename: string, ext: string): string {
+  const base = filename.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, '');
+  const clean = base
+    .replace(/[äöüÄÖÜß]/g, (c) => UMLAUTS[c]!)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  return `${clean || 'image'}${ext}`;
+}
+
+function withSuffix(p: string, n: number): string {
+  const dot = p.lastIndexOf('.');
+  return dot > p.lastIndexOf('/') ? `${p.slice(0, dot)}-${n}${p.slice(dot)}` : `${p}-${n}`;
+}
+
+/** True when the markdown mentions the asset path (plain, `./`-prefixed or URL-encoded) as a whole path. */
+export function referencesAsset(markdown: string, assetPath: string): boolean {
+  for (const form of new Set([assetPath, encodeURI(assetPath)])) {
+    const re = new RegExp(`(?<![A-Za-z0-9_./-])(?:\\./)?${form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`);
+    if (re.test(markdown)) return true;
+  }
+  return false;
+}
+
 let store: DeckStore | null = null;
 
 /** The server's deck store (on the application database). */
@@ -445,3 +841,12 @@ export async function presentationDeck(p: { deckSlug: string; deckSnapshotId: nu
   const s = getDeckStore();
   return p.deckSnapshotId ? s.getSnapshot(p.deckSnapshotId) : s.getDeck(p.deckSlug);
 }
+
+// ---- BEGIN import tool additions (hashing helper) ----
+
+/** Hash of one asset's bytes as stored in `deck_blobs.sha256` and in asset maps. */
+export function deckBlobHash(bytes: Buffer): string {
+  return sha256(bytes);
+}
+
+// ---- END import tool additions ----

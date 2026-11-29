@@ -1,13 +1,121 @@
 import { Hono, type Context } from 'hono';
+import { z } from 'zod';
 import { AppError } from '../errors.js';
-import type { DeckPrintResponse } from '../lib/api_types.js';
-import { getDeckStore } from '../lib/decks/store.js';
-import { teacherAuth } from '../middleware/teacher_auth.js';
+import type { DeckPrintResponse, RenderSlideResponse } from '../lib/api_types.js';
+import { isArchived } from '../lib/courses.js';
+import { getDeckStore, MAX_ASSET_BYTES } from '../lib/decks/store.js';
+import { parseJson } from '../lib/http.js';
+import { getRoster } from '../lib/roster/index.js';
+import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
 // Visible to every signed-in teacher (one school team).
-export const teacherDeckRoutes = new Hono();
+export const teacherDeckRoutes = new Hono<{ Variables: TeacherVariables }>();
 teacherDeckRoutes.use('*', teacherAuth);
 teacherDeckRoutes.get('/', async (c) => c.json(await getDeckStore().list()));
+
+// ---- Editing (docs/spec-deck-editor.md §4) ----
+
+const MAX_MARKDOWN_BYTES = 1024 * 1024;
+const noControl = (s: string) => !/[\u0000-\u001f\u007f]/.test(s);
+const titleSchema = z.string().trim().min(1).max(200).refine(noControl, 'must be a single line');
+const folderSchema = z
+  .string()
+  .max(255)
+  .refine(noControl, 'must be a single line')
+  .transform((f) => f.trim().replace(/^\/+|\/+$/g, ''))
+  .refine((f) => !f.split('/').some((seg) => seg === '..'), 'must not contain ..');
+
+const deckOr404 = <T>(value: T | null): T => {
+  if (value === null) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+  return value;
+};
+
+/** Rejects an oversized body before it is read (Content-Length; the store checks the real size again). */
+function limitBody(c: Context, bytes: number): void {
+  const len = Number(c.req.header('Content-Length'));
+  if (Number.isFinite(len) && len > bytes) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request is too large.');
+}
+
+teacherDeckRoutes.get('/:slug/source', async (c) => c.json(deckOr404(await getDeckStore().getSource(c.req.param('slug')))));
+
+teacherDeckRoutes.put('/:slug/source', async (c) => {
+  limitBody(c, 2 * MAX_MARKDOWN_BYTES);
+  const body = await parseJson(c, z.object({ markdown: z.string(), revision: z.number().int().min(0) }));
+  if (Buffer.byteLength(body.markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
+  return c.json(await getDeckStore().saveSource(c.req.param('slug'), body.markdown, body.revision, c.get('teacher').id));
+});
+
+teacherDeckRoutes.post('/', async (c) => {
+  const body = await parseJson(c, z.object({ title: titleSchema, folder: folderSchema.default('') }));
+  const deck = await getDeckStore().createDeck({ ...body, teacherId: c.get('teacher').id });
+  return c.json(deck, 201);
+});
+
+teacherDeckRoutes.patch('/:slug', async (c) => {
+  const body = await parseJson(c, z.object({ title: titleSchema.optional(), folder: folderSchema.optional() }));
+  if (body.title === undefined && body.folder === undefined) throw new AppError(400, 'VALIDATION', 'body: give a title and/or a folder.');
+  return c.json(deckOr404(await getDeckStore().updateDeckMeta(c.req.param('slug'), body, c.get('teacher').id)));
+});
+
+teacherDeckRoutes.delete('/:slug', async (c) => {
+  const store = getDeckStore();
+  const slug = c.req.param('slug');
+  deckOr404(await store.getSummary(slug));
+  const roster = getRoster();
+  const years = new Map((roster?.listing().years ?? []).map((y) => [y.id, y]));
+  // A course the roster no longer knows (or one of an archived year) does not block the deletion.
+  const live = (await store.courseIdsOf(slug)).filter((id) => {
+    const course = roster?.course(id);
+    const year = course && years.get(course.schoolYearId);
+    return !!year && !isArchived(year);
+  });
+  if (live.length > 0) throw new AppError(409, 'DECK_IN_USE', 'The deck is assigned to a course of the current school year.', { courses: live.length });
+  if (!(await store.softDeleteDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+  return c.body(null, 204);
+});
+
+teacherDeckRoutes.post('/:slug/duplicate', async (c) => {
+  const copy = deckOr404(await getDeckStore().duplicateDeck(c.req.param('slug'), c.get('teacher').id));
+  return c.json(copy, 201);
+});
+
+teacherDeckRoutes.post('/:slug/render', async (c) => {
+  limitBody(c, 2 * MAX_MARKDOWN_BYTES);
+  const slug = c.req.param('slug');
+  const body = await parseJson(c, z.object({ markdown: z.string(), slide: z.number().int().min(1) }));
+  if (Buffer.byteLength(body.markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
+  const store = getDeckStore();
+  deckOr404(await store.getSummary(slug));
+  const preview = await store.previewSlide(slug, body.markdown, body.slide);
+  if (!preview) throw new AppError(400, 'VALIDATION', `slide: the deck has no slide ${body.slide}.`);
+  const res: RenderSlideResponse = preview;
+  return c.json(res);
+});
+
+teacherDeckRoutes.post('/:slug/assets', async (c) => {
+  limitBody(c, MAX_ASSET_BYTES + 1024 * 1024);
+  const slug = c.req.param('slug');
+  let form: FormData;
+  try {
+    form = await c.req.formData();
+  } catch {
+    throw new AppError(400, 'VALIDATION', 'Request body must be multipart/form-data.');
+  }
+  const file = form.get('file');
+  if (!(file instanceof File)) throw new AppError(400, 'VALIDATION', 'file: required.');
+  if (file.size > MAX_ASSET_BYTES) throw new AppError(413, 'ASSET_TOO_LARGE', 'Images may be at most 8 MB.');
+  const path = form.get('path');
+  if (path !== null && typeof path !== 'string') throw new AppError(400, 'VALIDATION', 'path: must be text.');
+  const asset = await getDeckStore().addAsset(slug, { filename: file.name, path: path ?? undefined, bytes: Buffer.from(await file.arrayBuffer()) });
+  return c.json(deckOr404(asset), 201);
+});
+
+teacherDeckRoutes.delete('/:slug/assets/*', async (c) => {
+  const slug = c.req.param('slug');
+  const rel = assetPath(c, `/${slug}/assets/`);
+  if (rel === null || !(await getDeckStore().removeAsset(slug, rel))) throw new AppError(404, 'NOT_FOUND', 'No such deck or asset.');
+  return c.body(null, 204);
+});
 
 // PDF export without starting a presentation: only plain slides, never exercises or dashboards.
 teacherDeckRoutes.get('/:slug/print', async (c) => {
@@ -31,6 +139,15 @@ function assetPath(c: Context, marker: string): string | null {
   }
 }
 
+/**
+ * Uploaded files are served from the API origin: never sniffed, and an SVG opened directly runs in a
+ * sandbox (no scripts, no same-origin access). As an <img> it is inert anyway.
+ */
+const safeHeaders = (contentType: string): Record<string, string> => ({
+  'X-Content-Type-Options': 'nosniff',
+  ...(contentType === 'image/svg+xml' ? { 'Content-Security-Policy': 'sandbox' } : {}),
+});
+
 // Public: images are not secret, only slide HTML is gated.
 export const deckAssetRoutes = new Hono();
 
@@ -43,7 +160,7 @@ deckAssetRoutes.get('/:slug/assets/*', async (c) => {
   const etag = `"${asset.sha256}"`;
   if (c.req.header('If-None-Match') === etag) return c.body(null, 304, { ETag: etag });
   return new Response(new Uint8Array(asset.body), {
-    headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'public, no-cache', ETag: etag },
+    headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'public, no-cache', ETag: etag, ...safeHeaders(asset.contentType) },
   });
 });
 
@@ -56,6 +173,6 @@ deckAssetRoutes.get('/:slug/s/:snapshotId/assets/*', async (c) => {
   const asset = rel === null ? null : await getDeckStore().readSnapshotAsset(Number(snapshotId), rel, slug);
   if (!asset) return c.notFound();
   return new Response(new Uint8Array(asset.body), {
-    headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'public, max-age=86400, immutable' },
+    headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'public, max-age=86400, immutable', ...safeHeaders(asset.contentType) },
   });
 });

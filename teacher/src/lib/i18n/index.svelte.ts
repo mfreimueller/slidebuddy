@@ -62,7 +62,7 @@ export const t: Messages = new Proxy({} as Messages, {
  * User-facing text for a failed request: the translation of the error code, else the server's
  * (English) message, else `fallback`. Accepts anything that was thrown.
  */
-const DETAIL_CODES = new Set(['VALIDATION', 'SYNC_FAILED']);
+const DETAIL_CODES = new Set(['VALIDATION']);
 
 export function errorText(err: unknown, fallback?: string): string {
 	const code = err instanceof Error ? (err as Error & { code?: unknown }).code : undefined;

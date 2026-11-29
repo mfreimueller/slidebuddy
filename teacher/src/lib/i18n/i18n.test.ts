@@ -104,7 +104,7 @@ describe('errorText', () => {
 		expect(errorText(apiError('NOT_OPEN', 'x'))).toBe(en.errors.NOT_OPEN);
 	});
 
-	it('keeps the server detail for validation and sync errors', () => {
+	it('keeps the server detail for validation errors', () => {
 		setLocale('de');
 		expect(errorText(apiError('VALIDATION', 'Slide 7, exercise 2: options must be distinct'))).toBe(
 			`${de.errors.VALIDATION} Slide 7, exercise 2: options must be distinct`

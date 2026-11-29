@@ -33,7 +33,7 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 
 Errors are JSON `{ error: <CODE>, message }`; the app reads `error` and `message`.
 
-Slide HTML and deck CSS contain root-relative `/api/…` asset URLs (e.g. `/api/decks/<slug>/assets/<file>`, pinned: `/api/decks/<slug>/at/<commit>/assets/<file>`); clients served from another origin than the API must prefix them with their API base (the student app does this in `student/src/lib/assets.ts`).
+Slide HTML and deck CSS contain root-relative `/api/…` asset URLs (e.g. `/api/decks/<slug>/assets/<file>`, snapshot: `/api/decks/<slug>/s/<snapshotId>/assets/<file>`); clients served from another origin than the API must prefix them with their API base (the student app does this in `student/src/lib/assets.ts`).
 
 ## Open exercises (`type: "open"`)
 
@@ -68,6 +68,62 @@ Teacher side (`backend/src/lib/api_types.ts`):
   course (also after the lesson: ended course presentations are kept). Everybody else gets 404 `NOT_FOUND`
   (ids are not probeable). Ad-hoc presentations are deleted when they end, so their open answers are only
   available while they run.
+
+## Deck editing (teacher)
+
+Teacher-only (`Authorization: Bearer <teacher session>`; 401 without), mounted at `/api/teacher/decks`
+(spec: `docs/spec-deck-editor.md` §4). Types: `backend/src/lib/api_types.ts` (section "Deck editing"). All teachers may
+edit all decks. Errors use the usual `{ error, message }` body.
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), source ('import'\|'app')` |
+| GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, error?: {message, slide} }` (`error` = the stored markdown does not render) |
+| PUT | `/:slug/source` | `{ markdown, revision }` | `{ revision, title, slideCount, exerciseSlideCount, error?: { message, slide } }` |
+| POST | `/` | `{ title, folder? }` | 201 `DeckSummary` |
+| PATCH | `/:slug` | `{ title?, folder? }` | `DeckSummary` |
+| DELETE | `/:slug` | | 204 |
+| POST | `/:slug/duplicate` | | 201 `DeckSummary` |
+| POST | `/:slug/render` | `{ markdown, slide }` | `{ html, css, kind, exercises, errors: [{ slide, message }] }` |
+| POST | `/:slug/assets` | multipart `file`, optional `path` | 201 `{ path, contentType, size }` |
+| DELETE | `/:slug/assets/<path>` | | 204 |
+
+**Save (`PUT source`).** `revision` is the revision the editor based its edit on.
+- A different current revision gives `409 REVISION_CONFLICT` with `{ revision, updatedBy, updatedAt }` of the current
+  state; nothing is written.
+- Markdown is stored **even if it does not render** (autosave never loses typing). The response then carries
+  `error: { message, slide }` (`slide` = 1-based authoring slide, `null` for a deck-level problem); title and counts stay
+  those of the last good version, the list shows `error`, and the deck keeps being served at its last good version.
+- Identical markdown does not bump the revision. A successful save sets `updated_by` to the teacher.
+- Over 1 MB (UTF-8 bytes): `413 PAYLOAD_TOO_LARGE`. Unknown/deleted deck: 404 `DECK_NOT_FOUND`.
+
+**Create / patch / delete / duplicate.**
+- `POST /` builds the deck from a template (front matter with `theme: spengergasse`, a `lead` title slide and one bullet slide
+  with "Erster Punkt"), `source: 'app'`. The slug is derived from `folder` + `title` (lower case, umlauts transliterated,
+  `a-z0-9-`, at most 74 characters; `deck` if nothing is left) and made unique with `-2`, `-3`, ... (slugs of deleted decks stay
+  reserved). `title`: 1 to 200 characters, one line; `folder`: at most 255 characters, no `..`, surrounding `/` are removed.
+  A `"` in the title is stored as `”` (it is written into the front matter).
+- `PATCH` never changes the slug. A new `title` is written into the front matter `title:` (so it creates a new revision);
+  a folder-only change does not touch the revision.
+- `DELETE` is a soft delete. `409 DECK_IN_USE` while the deck is assigned to a course of a non-archived school year
+  (courses the roster does not know do not block).
+- `POST /:slug/duplicate`: title "Kopie von ...", same folder, same markdown (title adjusted) and asset mapping, slug `<slug>-kopie[-n]`.
+
+**Render (`POST render`).** Renders the full `markdown` with the same `parseDeck` the projector uses (front matter, directives and
+exercise validation apply) and returns authoring slide `slide` (1-based; dashboard slides are not counted). `html` has root-relative
+asset URLs (`/api/decks/<slug>/assets/...`); `exercises` are complete, **solutions included**; `kind` is `slide` or `exercise`.
+A slide that fails validation is blanked and the rest still renders: `errors` lists every failing slide
+(`slide` 1-based authoring number, `null` = deck-level problem such as a bad theme); if the requested slide is one of them its `html` is
+`''`. `slide` beyond the deck is `400 VALIDATION`. No database writes, so it is cheap enough to call while typing.
+
+**Assets.** `file`: png, jpg, gif, webp or svg, at most 8 MB (`413 ASSET_TOO_LARGE`). The type is **sniffed from the bytes**
+(not the filename or the client's content type); anything else is `415 UNSUPPORTED_ASSET`. Without `path` the file is stored as
+`images/<sanitised name>` with the extension of the sniffed type; an explicit `path` must have an extension matching the sniffed
+type (`400 ASSET_TYPE_MISMATCH`) and no dot-files or `..`. A taken path never gets overwritten: the response `path` has a
+`-2`, `-3`, ... suffix. Use the returned `path` in the markdown (`![](images/x.png)`).
+`DELETE .../assets/<path>` is `409 ASSET_IN_USE` while the markdown still mentions the path; 404 for an unknown deck or asset.
+Assets are served at `/api/decks/<slug>/assets/<path>` with `X-Content-Type-Options: nosniff`; SVG additionally with
+`Content-Security-Policy: sandbox` (scripts in an SVG cannot run, also when opened directly).
 
 ## Versioning
 

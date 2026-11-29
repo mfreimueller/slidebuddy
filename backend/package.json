@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "tsc --noEmit",
-    "teacher:add": "tsx --env-file-if-exists=.env src/scripts/add_teacher.ts"
+    "teacher:add": "tsx --env-file-if-exists=.env src/scripts/add_teacher.ts",
+    "decks:import": "tsx --env-file-if-exists=.env src/scripts/import_decks.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.14.0",

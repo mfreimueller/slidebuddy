@@ -7,7 +7,7 @@ SlideBuddy has three parts:
 | `backend/` | Node API (Hono) + MariaDB, serves slides only as far as they are unlocked | Uberspace, under `https://<domain>/api` |
 | `teacher/` | Teacher app (static files) | Uberspace, `https://<domain>/` |
 | `student/` | Student app (static files), mirrored to a public repo | GitHub Pages, `https://<owner>.github.io/<student-repo>/` |
-| deck repo | Your private repo: any folder with a `deck.md` is a deck, plus a theme folder | cloned on Uberspace, pulled by "Sync now" |
+| deck repo | Your private repo: any folder with a `deck.md` is a deck, plus a theme folder | imported into the database with `decks:import`; afterwards the database is the source of truth |
 
 The guide targets **Uberspace 7** (`uberspace web backend`, supervisord services). Placeholders:
 
@@ -52,7 +52,7 @@ scripts/deploy-teacher.sh      # npm ci, check, tests, build -> rsync to the doc
   warning (hotfixes only).
 - The backend script uploads `dist/` (with `--delete`) and the package files, runs `npm ci --omit=dev` on the
   server and restarts the service; migrations run on start. It never touches `backend/.env`, the roster folder or
-  the deck checkout.
+  the deck checkout used for imports.
 - The teacher script syncs `build/` (including `.htaccess`) with `--delete` into `/var/www/virtual/<user>/<domain>/`
   if that folder exists (own domain added with `uberspace web domain add`), otherwise into `~/html`, and prints
   which one it used.
@@ -92,9 +92,14 @@ uberspace web domain add <domain>
 uberspace mail user add slidebuddy    # → slidebuddy@<user>.uber.space, asks for a password
 ```
 
-## 2. Deck repository (private) with a read-only deploy key
+## 2. Deck repository (private) and the import
 
-The deck repository must be **private**: `deck.md` contains the exercise solutions.
+Decks live in the **database**. The deck repository is only the source of the (re-runnable) **import**: the
+import tool reads a local checkout of it and loads the decks, their images and the themes into the database.
+No deploy key and no git on the server are needed to run SlideBuddy; the checkout is only needed while you
+import (on your machine or on the Uberspace).
+
+The deck repository should be **private**: `deck.md` contains the exercise solutions.
 
 SlideBuddy works with any layout, for example your lectures repository. **Every folder that contains a file named
 `deck.md` is a deck**, at any depth; the folder is the deck folder (images are referenced relative to it, other files
@@ -111,36 +116,19 @@ POS/3xHIF/06_TDD_FIRST/lesson.adoc             # ignored
   working when you rename or move the folder. Without it the slug is derived from the folder path (lowercase, `_` and
   spaces become `-`, folders joined by `-`, other characters dropped): `POS/3xHIF/06_TDD_FIRST` becomes
   `pos-3xhif-06-tdd-first`, and moving that folder changes the slug, which breaks course assignments.
-- **Duplicates.** If two decks end up with the same slug, both show an error in the deck list and neither is served
-  until one gets a different `slug:`.
+- **Duplicates.** If two decks end up with the same slug, both are reported as errors by the import and neither is
+  imported until one gets a different `slug:`.
 - **Old layout.** `decks/<slug>/deck.md` still works and keeps exactly `<slug>`.
 - **Themes.** CSS files (each starting with `/* @theme name */`) are read from `themes/` by default. If they live
-  elsewhere, set `DECKS_THEMES_DIR` (relative to `DECKS_DIR`), e.g. `resources/slidebuddy-themes`, in step 3.
+  elsewhere, pass `--themes <folder>` (relative to the deck folder) or set `DECKS_THEMES_DIR`, e.g.
+  `resources/slidebuddy-themes`.
 
 You can start by copying `backend/fixtures/decks/` from this repo (Spengergasse theme and the pilot deck).
 
-Check your exercise blocks before pushing:
+Check your exercise blocks before importing:
 `node .claude/skills/create-deck-exercises/validate.mjs POS/3xHIF/06_TDD_FIRST/deck.md`
 
-On the Uberspace:
-
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/slidebuddy_decks -N "" -C "slidebuddy decks (read-only)"
-cat ~/.ssh/slidebuddy_decks.pub
-```
-
-GitHub → `<decks-repo>` → Settings → Deploy keys → **Add deploy key**, paste the public key,
-**leave "Allow write access" unchecked**.
-
-```bash
-export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/slidebuddy_decks -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-git clone git@github.com:<decks-repo>.git ~/slidebuddy-decks
-unset GIT_SSH_COMMAND
-ls ~/slidebuddy-decks
-```
-
-`DECKS_DIR` must point at the **root** of this checkout (SlideBuddy only uses git when `DECKS_DIR` itself is
-the repository root; otherwise it falls back to content hashes and "Sync now" does nothing).
+How to run the import is described in step 3b, after the backend is set up.
 
 ## 3. Backend
 
@@ -171,11 +159,10 @@ SMTP_PORT=587
 SMTP_USER=slidebuddy@<user>.uber.space
 SMTP_PASS=<mail-password>
 SMTP_FROM="SlideBuddy <slidebuddy@<user>.uber.space>"
-# Deck repository (absolute path) and the key used by "Sync now"
+# Optional, only read by the deck import tool: default folder of the deck repo checkout and the theme
+# folder inside it (default: themes). The running server does not use them.
 DECKS_DIR=/home/<user>/slidebuddy-decks
-# Theme folder inside the deck repo (default: themes)
 DECKS_THEMES_DIR=resources/slidebuddy-themes
-DECKS_GIT_SSH_COMMAND="ssh -i /home/<user>/.ssh/slidebuddy_decks -o IdentitiesOnly=yes"
 ```
 
 ```bash
@@ -244,10 +231,54 @@ supervisorctl tail slidebuddy            # "slidebuddy-backend listening on :300
 
 Database migrations run automatically at every start.
 
+### 3b. Import the decks
+
+First deploy: **migrate, then import.** The migrations run when the service starts (above). Get a checkout of the
+deck repo on a machine that can reach the database (on the Uberspace: `git clone` it with any key you like, e.g.
+into `~/slidebuddy-decks`; SlideBuddy itself never uses the key), then:
+
+```bash
+cd ~/slidebuddy/backend
+node --env-file=.env dist/scripts/import_decks.js ~/slidebuddy-decks --themes resources/slidebuddy-themes --dry-run
+node --env-file=.env dist/scripts/import_decks.js ~/slidebuddy-decks --themes resources/slidebuddy-themes
+```
+
+(In a development checkout: `npm run decks:import -- <dir> …` in `backend/`.) `<dir>` and `--themes` can be left
+out when `DECKS_DIR` / `DECKS_THEMES_DIR` are set in `.env`.
+
+| Option | Meaning |
+|---|---|
+| `<dir>` | root of the deck repo checkout (default `DECKS_DIR`) |
+| `--themes <dir>` | theme CSS folder, relative to `<dir>` (default `DECKS_THEMES_DIR`, else `themes`) |
+| `--dry-run` | report what would happen, write nothing (needs an already migrated database) |
+| `--force` | also overwrite decks that were edited in the app since their last import (see below) |
+| `--pins-from-git` | convert the commit pins of archived years into snapshots (see below) |
+
+The tool lists every deck and theme that is `new`, `updated`, `skipped` or an `error`, and prints a summary table
+(new / updated / unchanged / skipped / errors). It exits with a non-zero status if anything failed (invalid or
+duplicate slug, or a deck whose exercise blocks do not render: such a deck is stored anyway but keeps serving its
+last good version). It **never deletes** decks.
+
+**Re-importing after editing in git:** commit and pull the changes in the checkout and run the import again. Only
+decks whose content changed are updated (a new revision, shown as "imported" in the app). A deck that was **edited
+in the app** since its last import is **skipped** with a warning, so app edits are never overwritten by accident;
+`--force` overwrites such decks with the git version. A deck deleted in the app is skipped the same way (`--force`
+restores it). Once teachers edit in the app, the database is the source of truth and re-imports are the exception.
+
+**Upgrading an installation that used git sync:** courses of years that were already archived still hold a git
+commit as their pin. After the first import run once more, with the checkout containing those commits:
+
+```bash
+node --env-file=.env dist/scripts/import_decks.js ~/slidebuddy-decks --themes resources/slidebuddy-themes --pins-from-git
+```
+
+For every pinned deck it reads `deck.md` and the images at that commit (`git show`; fetch the commit into the
+checkout first) and stores them as a snapshot the course is then pinned to. Pins whose commit or deck cannot be
+found are reported as errors; the run can be repeated.
+
 **Archiving and deletion:** once a school year's end date has passed, its courses become read-only and the
-decks assigned to them are pinned to the commit they had at that moment, so later edits in the deck repo do not
-change old courses. Pinning needs `DECKS_DIR` to be a git checkout (see step 2); otherwise nothing is pinned and
-a warning is logged. An archived year can be deleted in the teacher app (Courses → "Delete year…"); that removes
+decks assigned to them are pinned to a snapshot of the deck at that moment, so later edits do not
+change old courses. An archived year can be deleted in the teacher app (Courses → "Delete year…"); that removes
 all course data of the year (codes, assignments, participation, answers, sign-ins no longer needed). The roster
 files are not touched: remove the folder yourself afterwards.
 
@@ -324,7 +355,7 @@ teacher app with the new `VITE_STUDENT_URL` and update `PUBLIC_STUDENT_URL` on t
 
 ## 6. Smoke test (10 minutes, before the first lesson)
 
-1. Teacher: sign in → Decks → **Sync now** (shows the commit) → **Present** on the pilot deck.
+1. Teacher: sign in → Decks (imported in step 3b) → **Present** on the pilot deck.
 2. "Open presenter view" → title slide shows QR + code.
 3. Phone (school Wi-Fi, not your laptop): scan the QR → name → you see slide 1.
 4. Press → a few times: the phone unlocks only the slides *before* the projector slide; on the last slide that slide unlocks too.
@@ -343,7 +374,7 @@ scripts/deploy-teacher.sh
 
 The student app is mirrored and deployed by GitHub Actions when you push to `main` (step 5).
 
-New or changed slides: push to `<decks-repo>`, then **Sync now** in the teacher app (no restart needed). A deck
+New or changed slides edited in git: pull the checkout and run the import again (step 3b; no restart needed). A deck
 with an invalid exercise block shows its error in the deck list and keeps its last good version.
 
 ## Troubleshooting
@@ -357,8 +388,9 @@ with an invalid exercise block shows its error in the deck list and keeps its la
 | Student gets no mail | email must be on the course's student list and not revoked; check spam folder and the backend log |
 | Student got no mail although on the roster | the backend log has one line per request: `student sign-in: no mail (not on roster \| revoked \| year deleted \| course unknown) course=… email=…` tells why; `mail sent` means it left the server (check spam) |
 | No sign-in mail | backend log; without `SMTP_HOST` the link is only printed to the log |
-| "Sync now" → `SYNC_FAILED` | run `GIT_SSH_COMMAND="ssh -i ~/.ssh/slidebuddy_decks -o IdentitiesOnly=yes" git -C ~/slidebuddy-decks pull --ff-only` by hand; deploy key added to the right repo? |
-| Deck missing in the list | the file must be named `deck.md` and not sit below a hidden folder or `node_modules`; a front-matter `slug:` may only use `a-z 0-9 -`; a duplicate slug shows an error entry instead |
+| Import: a deck is `skipped` | it was edited in the app since the last import; `--force` overwrites it with the git version |
+| Import finds no themes | the theme folder is not `themes/`: pass `--themes resources/slidebuddy-themes` or set `DECKS_THEMES_DIR` |
+| Deck missing in the list | run the import (`--dry-run` shows what it finds): the file must be named `deck.md` and not sit below a hidden folder or `node_modules`; a front-matter `slug:` may only use `a-z 0-9 -`; a duplicate slug is reported as an error instead |
 | Reload of `/decks` gives 404 | `.htaccess` missing in `~/html` (rsync of `build/` incl. dotfiles) |
 | QR link opens a blank page | Pages built with the wrong base path / `VITE_API_URL` — check the public repo's variables and workflow run |
 | Images on slides missing | relative paths in `deck.md` (`![](images/x.png)`), file inside the deck's folder (or below it); allowed: png jpg jpeg gif svg webp |

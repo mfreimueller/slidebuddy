@@ -21,10 +21,12 @@ students are pulled in.
 
 - Spec: `.scratch/plans/presentation-spec.md`, tasks: `.scratch/tasks/phase-presentations.md`
 - Design: Figma "SlideBuddy UI", page "Screens – Presentations"; tokens in `.scratch/plans/design-tokens.md`
-- Decks: a private git repo cloned on the server at `DECKS_DIR`. Every folder with a `deck.md` (at any depth, e.g.
-  `POS/3xHIF/06_TDD_FIRST/deck.md`, + images) is a deck; theme CSS lives in `themes/` or `DECKS_THEMES_DIR`;
-  `slug:` in the front matter keeps course assignments stable when folders move. "Sync now" in the teacher app runs
-  `git pull --ff-only`. Locally `DECKS_DIR=fixtures/decks` (pilot deck `06-tdd-first`). Details: `docs/deployment.md` step 2.
+- Decks: stored in the database. The import tool (`npm run decks:import -- <dir> [--themes <dir>] [--dry-run] [--force]
+  [--pins-from-git]` in `backend/`) bulk-loads a checkout of the deck repo: every folder with a `deck.md` (at any
+  depth, e.g. `POS/3xHIF/06_TDD_FIRST/deck.md`, + images) is a deck; theme CSS lives in `themes/` or `DECKS_THEMES_DIR`;
+  `slug:` in the front matter keeps course assignments stable when folders move. Re-run it after editing in git (decks
+  edited in the app since are skipped unless `--force`). Locally `npm run decks:import -- fixtures/decks` (pilot deck
+  `06-tdd-first`). Details: `docs/deployment.md` steps 2 and 3b; spec: `docs/spec-deck-editor.md`.
 - Deployment (Uberspace + GitHub Pages): [`docs/deployment.md`](docs/deployment.md)
 - Original plan (exercise sets era): `.scratch/plans/slidebuddy-plan.md`
 - `.claude/skills/create-deck-exercises/` – skill (format, rules, validator) for agents that write `exercise` blocks into Marp decks

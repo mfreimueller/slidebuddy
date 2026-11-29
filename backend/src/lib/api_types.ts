@@ -5,7 +5,10 @@ import type { Exercise } from './exercises.js';
 import type { SlideKind } from './decks/parse.js';
 import type { ParticipantView } from './participants.js';
 import type { RunPhase } from './answers.js';
+import type { DeckAssetInfo, DeckSourceInfo, DeckSummary, SaveSourceResult } from './decks/store.js';
+import type { SlideError, SlidePreview } from './decks/preview.js';
 
+export type { DeckAssetInfo, DeckSourceInfo, DeckSummary, SaveSourceResult, SlideError };
 export type { SlideKind, PublicExercise, AnswerPayload, Exercise, ParticipantView, RunPhase };
 
 /** Error body of every failing request (AppError); some errors add extra fields. */
@@ -350,3 +353,41 @@ export interface CopyCourseDecksResponse {
 export interface NameSigninResponse {
   until: string;
 }
+
+// ---- Deck editing (teacher, docs/spec-deck-editor.md §4) ----
+
+/** GET /api/teacher/decks/:slug/source */
+export type DeckSourceResponse = DeckSourceInfo;
+/** PUT /api/teacher/decks/:slug/source body. */
+export interface SaveDeckSourceRequest {
+  markdown: string;
+  /** The revision the edit is based on. */
+  revision: number;
+}
+/** PUT /api/teacher/decks/:slug/source: the stored revision; `error` when the markdown does not render (it is stored anyway). */
+export type SaveDeckSourceResponse = SaveSourceResult;
+/** 409 REVISION_CONFLICT body (on top of ApiError). */
+export interface RevisionConflictBody extends ApiError {
+  revision: number;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+/** POST /api/teacher/decks body. */
+export interface CreateDeckRequest {
+  title: string;
+  folder?: string;
+}
+/** PATCH /api/teacher/decks/:slug body. */
+export interface UpdateDeckRequest {
+  title?: string;
+  folder?: string;
+}
+/** POST /api/teacher/decks/:slug/render body; `slide` is the 1-based authoring slide (dashboards not counted). */
+export interface RenderSlideRequest {
+  markdown: string;
+  slide: number;
+}
+/** Exercises are complete (solutions included): teacher side only. */
+export type RenderSlideResponse = SlidePreview;
+/** POST /api/teacher/decks/:slug/assets (multipart `file`, optional `path`). */
+export type UploadDeckAssetResponse = DeckAssetInfo;

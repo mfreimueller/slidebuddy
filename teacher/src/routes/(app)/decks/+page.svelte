@@ -3,18 +3,15 @@
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.js';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
-	import { relativeTime } from '#lib/courses.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { groupDecks } from '#lib/decks.js';
-	import type { CreatePresentationResponse, DeckListing, PresentationListItem, SyncResult } from '#lib/types.js';
+	import type { CreatePresentationResponse, DeckListing, PresentationListItem } from '#lib/types.js';
 
 	let listing = $state<DeckListing | null>(null);
 	let running = $state<PresentationListItem[]>([]);
 	let loadError = $state<string | null>(null);
-	let syncing = $state(false);
-	let syncMessage = $state<{ tone: 'ok' | 'error'; text: string } | null>(null);
 	let starting = $state<string | null>(null);
 	let startError = $state<string | null>(null);
 
@@ -36,20 +33,6 @@
 	}
 	onMount(load);
 
-	async function sync() {
-		syncing = true;
-		syncMessage = null;
-		try {
-			const res = await api<SyncResult>('/teacher/decks/sync', { method: 'POST', body: {} });
-			listing = res;
-			syncMessage = { tone: 'ok', text: res.message ?? t.decks.syncDefault };
-		} catch (e) {
-			syncMessage = { tone: 'error', text: errorText(e, t.decks.syncFailed) };
-		} finally {
-			syncing = false;
-		}
-	}
-
 	async function present(slug: string) {
 		starting = slug;
 		startError = null;
@@ -66,22 +49,8 @@
 
 <svelte:head><title>{t.common.pageTitle(t.decks.title)}</title></svelte:head>
 
-<PageHeader title={t.decks.title} subtitle={t.decks.subtitle}>
-	{#snippet actions()}
-		{#if listing}
-			<span class="t-body-s synced">
-				{t.decks.synced(relativeTime(listing.syncedAt), listing.commit ? listing.commit.slice(0, 7) : undefined)}
-			</span>
-		{/if}
-		<Button variant="secondary" loading={syncing} onclick={sync}>{t.decks.syncNow}</Button>
-	{/snippet}
-</PageHeader>
+<PageHeader title={t.decks.title} subtitle={t.decks.subtitle} />
 
-{#if syncMessage}
-	<p class="t-body-m notice" class:error={syncMessage.tone === 'error'} role={syncMessage.tone === 'error' ? 'alert' : 'status'}>
-		{syncMessage.text}
-	</p>
-{/if}
 {#if startError}<p class="t-body-m notice error" role="alert">{startError}</p>{/if}
 {#if loadError}<p class="t-body-m notice error" role="alert">{loadError}</p>{/if}
 
@@ -135,7 +104,6 @@
 {/if}
 
 <style>
-	.synced,
 	.muted,
 	.meta,
 	.footnote {
