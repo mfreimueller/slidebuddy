@@ -23,6 +23,9 @@
 		<p class="state">Not started</p>
 	{:else if run.phase === 'open'}
 		<p class="state">Answers are coming in… <strong class="num">{run.answeredBy}</strong> of {Math.max(online, run.answeredBy)}</p>
+	{:else if dist && (entry?.answered ?? 0) === 0}
+		<p class="prompt">{exercise.type === 'mc' ? exercise.question : exercise.type === 'text' ? exercise.prompt : exercise.description || exercise.title}</p>
+		<p class="state">No answers</p>
 	{:else if dist?.kind === 'mc'}
 		{@const total = dist.options.reduce((s, o) => s + o.count, 0)}
 		<p class="prompt">{exercise.type === 'mc' ? exercise.question : exercise.title}</p>
@@ -64,7 +67,7 @@
 	{:else if dist?.kind === 'parsons'}
 		<p class="prompt">{exercise.type === 'parsons' ? exercise.description || exercise.title : exercise.title}</p>
 		<p class="summary">
-			<span><strong class="num">{dist.correctCount}</strong> of {run.answeredBy} fully correct</span>
+			<span><strong class="num">{dist.correctCount}</strong> of {entry?.answered ?? 0} fully correct</span>
 			<span><strong class="num">{Math.round(dist.averageScore * 100)}%</strong> average score</span>
 		</p>
 	{/if}
