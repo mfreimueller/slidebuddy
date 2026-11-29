@@ -1,0 +1,29 @@
+{
+  "id": "0b6f2c1e-6d0a-4c43-9b5e-3f1a2d8e7c10",
+  "schoolYear": {
+    "id": "2026/27",
+    "startsOn": "2026-09-07",
+    "endsOn": "2027-07-02"
+  },
+  "class": "3EHIF",
+  "subject": "POS 3xHIF",
+  "name": "POS 3EHIF",
+  "teachers": [
+    "teacher@example.org",
+    "demo@example.org"
+  ],
+  "students": [
+    {
+      "email": "max.muster@example.org",
+      "name": "Max Muster"
+    },
+    {
+      "email": "anna.berger@example.org",
+      "name": "Anna Berger"
+    },
+    {
+      "email": "lena.huber@example.org",
+      "name": "Lena Huber"
+    }
+  ]
+}

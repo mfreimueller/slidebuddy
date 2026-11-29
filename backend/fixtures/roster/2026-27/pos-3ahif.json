@@ -1,0 +1,25 @@
+{
+  "id": "5d1e9a42-8c37-4f0b-a6d2-91e4b7c3f8a5",
+  "schoolYear": {
+    "id": "2026/27",
+    "startsOn": "2026-09-07",
+    "endsOn": "2027-07-02"
+  },
+  "class": "3AHIF",
+  "subject": "POS 3xHIF",
+  "name": "POS 3AHIF",
+  "teachers": [
+    "teacher@example.org",
+    "demo@example.org"
+  ],
+  "students": [
+    {
+      "email": "paul.wagner@example.org",
+      "name": "Paul Wagner"
+    },
+    {
+      "email": "sophie.gruber@example.org",
+      "name": "Sophie Gruber"
+    }
+  ]
+}

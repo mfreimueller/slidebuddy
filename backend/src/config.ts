@@ -10,9 +10,12 @@ export function config() {
       .map((o) => o.trim())
       .filter(Boolean),
     publicTeacherUrl: env.PUBLIC_TEACHER_URL ?? 'http://localhost:5174',
+    publicStudentUrl: env.PUBLIC_STUDENT_URL ?? 'http://localhost:5173',
     // Relative paths resolve against the process cwd (backend/). Empty = not configured.
     decksDir: env.DECKS_DIR ?? '',
     decksGitSshCommand: env.DECKS_GIT_SSH_COMMAND ?? '',
+    // Folder with the course JSON files. Empty = courses disabled. Holds personal data: keep it outside any repo.
+    rosterDir: env.ROSTER_DIR ?? '',
     smtp: {
       host: env.SMTP_HOST ?? '',
       port: Number(env.SMTP_PORT ?? 587),
