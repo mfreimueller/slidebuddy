@@ -34,6 +34,8 @@ export interface DeckSummary {
 	/** Display name of the teacher who saved last; null for an import. */
 	updatedBy: string | null;
 	source: 'import' | 'app';
+	/** Courses of non-archived school years that have the deck assigned. */
+	courses: number;
 }
 
 export interface DeckAssetInfo {

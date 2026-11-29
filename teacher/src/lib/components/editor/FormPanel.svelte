@@ -5,7 +5,7 @@
 	import BackgroundForm from './BackgroundForm.svelte';
 	import BulletsForm from './BulletsForm.svelte';
 	import CodeForm from './CodeForm.svelte';
-	import ExerciseSoon from './ExerciseSoon.svelte';
+	import ExerciseForm from './ExerciseForm.svelte';
 	import ImageForm from './ImageForm.svelte';
 	import TitleForm from './TitleForm.svelte';
 	import TwoColumnsForm from './TwoColumnsForm.svelte';
@@ -25,7 +25,7 @@
 	<header>
 		<div>
 			<p class="t-eyebrow eyebrow">{t.editor.panel.eyebrow(session.selected + 1, session.slideCountNow)}</p>
-			<h2 class="t-h3">{t.editor.types[form.type]}</h2>
+			<h2 class="t-h3">{form.type === 'exercise' && form.heading ? `${t.editor.types.exercise} · ${form.heading}` : t.editor.types[form.type]}</h2>
 		</div>
 		<div class="type">
 			<label class="t-label-s" for="{uid}-type">{t.editor.panel.changeType}</label>
@@ -48,12 +48,12 @@
 	{:else if form.type === 'background'}
 		<BackgroundForm {form} {session} onchange={set} />
 	{:else}
-		<ExerciseSoon {form} onmarkdown={() => (session.slideAsMarkdown = true)} />
+		{#key session.selected}
+			<ExerciseForm {session} {form} onchange={set} />
+		{/key}
 	{/if}
 
-	{#if form.type !== 'exercise'}
-		<button type="button" class="md" onclick={() => (session.slideAsMarkdown = true)}>{t.editor.panel.editMarkdown}</button>
-	{/if}
+	<button type="button" class="md" onclick={() => (session.slideAsMarkdown = true)}>{t.editor.panel.editMarkdown}</button>
 </div>
 
 <style>

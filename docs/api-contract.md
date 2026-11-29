@@ -77,7 +77,7 @@ edit all decks. Errors use the usual `{ error, message }` body.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), source ('import'\|'app')` |
+| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), source ('import'\|'app'), courses (number of courses of non-archived school years that have the deck assigned)` |
 | GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, error?: {message, slide} }` (`error` = the stored markdown does not render) |
 | PUT | `/:slug/source` | `{ markdown, revision }` | `{ revision, title, slideCount, exerciseSlideCount, error?: { message, slide } }` |
 | POST | `/` | `{ title, folder? }` | 201 `DeckSummary` |

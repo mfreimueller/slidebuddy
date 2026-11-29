@@ -1,4 +1,5 @@
 import type { Exercise } from '../exercises.js';
+import { slideRanges } from './separators.js';
 import { DeckError, parseDeck, type SlideKind } from './parse.js';
 
 // Preview of one authoring slide for the editor (docs/spec-deck-editor.md §4.5). The whole deck goes
@@ -19,42 +20,6 @@ export interface SlidePreview {
   /** Full exercises including solutions (teacher side). */
   exercises: Exercise[];
   errors: SlideError[];
-}
-
-const SEPARATOR_STAR_UNDERSCORE = /^ {0,3}([*_])(?:\s*\1){2,}\s*$/;
-const SEPARATOR_DASH = /^ {0,3}-{3,}\s*$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-
-/** Line ranges `[start, end)` of the authoring slides (Marp rules: `---` outside code fences, front matter is no separator). */
-export function slideRanges(lines: string[]): [number, number][] {
-  let i = 0;
-  if (lines[0] !== undefined && /^---\s*$/.test(lines[0])) {
-    const close = lines.findIndex((l, n) => n > 0 && /^---\s*$/.test(l));
-    if (close > 0) i = close + 1;
-  }
-  const ranges: [number, number][] = [];
-  let start = i;
-  let fence: string | null = null;
-  for (; i < lines.length; i++) {
-    const line = lines[i]!;
-    const f = FENCE.exec(line);
-    if (fence) {
-      if (f && f[1]![0] === fence[0] && f[1]!.length >= fence.length && line.trim() === f[1]) fence = null;
-      continue;
-    }
-    if (f) {
-      fence = f[1]!;
-      continue;
-    }
-    // A `---` right under a paragraph line is a setext heading, not a separator.
-    const prevBlank = i === start || lines[i - 1]!.trim() === '';
-    if (SEPARATOR_STAR_UNDERSCORE.test(line) || (SEPARATOR_DASH.test(line) && prevBlank)) {
-      ranges.push([start, i]);
-      start = i + 1;
-    }
-  }
-  ranges.push([start, lines.length]);
-  return ranges;
 }
 
 export interface PreviewInput {

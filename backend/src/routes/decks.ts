@@ -11,7 +11,19 @@ import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.j
 // Visible to every signed-in teacher (one school team).
 export const teacherDeckRoutes = new Hono<{ Variables: TeacherVariables }>();
 teacherDeckRoutes.use('*', teacherAuth);
-teacherDeckRoutes.get('/', async (c) => c.json(await getDeckStore().list()));
+
+/** Whether a course counts as in use: the roster knows it and its school year is not archived. */
+function liveCoursePredicate(): (courseId: string) => boolean {
+  const roster = getRoster();
+  const years = new Map((roster?.listing().years ?? []).map((y) => [y.id, y]));
+  return (id) => {
+    const course = roster?.course(id);
+    const year = course && years.get(course.schoolYearId);
+    return !!year && !isArchived(year);
+  };
+}
+
+teacherDeckRoutes.get('/', async (c) => c.json(await getDeckStore().list(liveCoursePredicate())));
 
 // ---- Editing (docs/spec-deck-editor.md §4) ----
 
@@ -54,21 +66,18 @@ teacherDeckRoutes.post('/', async (c) => {
 teacherDeckRoutes.patch('/:slug', async (c) => {
   const body = await parseJson(c, z.object({ title: titleSchema.optional(), folder: folderSchema.optional() }));
   if (body.title === undefined && body.folder === undefined) throw new AppError(400, 'VALIDATION', 'body: give a title and/or a folder.');
-  return c.json(deckOr404(await getDeckStore().updateDeckMeta(c.req.param('slug'), body, c.get('teacher').id)));
+  const store = getDeckStore();
+  const deck = deckOr404(await store.updateDeckMeta(c.req.param('slug'), body, c.get('teacher').id));
+  const isLive = liveCoursePredicate();
+  return c.json({ ...deck, courses: (await store.courseIdsOf(deck.slug)).filter(isLive).length });
 });
 
 teacherDeckRoutes.delete('/:slug', async (c) => {
   const store = getDeckStore();
   const slug = c.req.param('slug');
   deckOr404(await store.getSummary(slug));
-  const roster = getRoster();
-  const years = new Map((roster?.listing().years ?? []).map((y) => [y.id, y]));
   // A course the roster no longer knows (or one of an archived year) does not block the deletion.
-  const live = (await store.courseIdsOf(slug)).filter((id) => {
-    const course = roster?.course(id);
-    const year = course && years.get(course.schoolYearId);
-    return !!year && !isArchived(year);
-  });
+  const live = (await store.courseIdsOf(slug)).filter(liveCoursePredicate());
   if (live.length > 0) throw new AppError(409, 'DECK_IN_USE', 'The deck is assigned to a course of the current school year.', { courses: live.length });
   if (!(await store.softDeleteDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
   return c.body(null, 204);

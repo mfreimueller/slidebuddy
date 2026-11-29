@@ -4,6 +4,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ExercisePreview from '../ExercisePreview.svelte';
 	import SlideView from '../SlideView.svelte';
+	import PhoneExercises from './PhoneExercises.svelte';
 
 	interface Props {
 		session: EditorSession;
@@ -12,6 +13,9 @@
 
 	const n = $derived(session.selected + 1);
 	const total = $derived(session.slideCountNow);
+	let device = $state<'phone' | 'projector'>('phone');
+	const exerciseForm = $derived(session.form.type === 'exercise' && !session.slideAsMarkdown ? session.form : null);
+	const showPhone = $derived(exerciseForm !== null && device === 'phone');
 	const slideErrors = $derived(session.renderErrors.filter((e) => e.slide === n).map((e) => e.message));
 
 	function mountExercise(el: HTMLElement, k: number): () => void {
@@ -28,6 +32,16 @@
 		<span class="t-body-s hint">{t.editor.preview.hint}</span>
 	</div>
 
+	{#if exerciseForm}
+		<div class="device" role="group" aria-label={t.editor.preview.device}>
+			<button type="button" aria-pressed={device === 'phone'} onclick={() => (device = 'phone')}>{t.editor.preview.phone}</button>
+			<button type="button" aria-pressed={device === 'projector'} onclick={() => (device = 'projector')}>{t.editor.preview.projector}</button>
+		</div>
+	{/if}
+
+	{#if showPhone && exerciseForm}
+		<PhoneExercises entries={exerciseForm.exercises} heading={exerciseForm.heading} />
+	{:else}
 	<div class="frame">
 		{#if session.previewHtml}
 			<SlideView html={session.previewHtml} css={session.previewCss} {mountExercise} />
@@ -35,6 +49,7 @@
 			<div class="empty" role="status">{session.previewLoading ? t.editor.preview.loading : ''}</div>
 		{/if}
 	</div>
+	{/if}
 
 	{#if slideErrors.length > 0}
 		<div class="problem" role="alert">
@@ -79,6 +94,27 @@
 	h2,
 	.hint {
 		color: var(--color-text-muted);
+	}
+	.device {
+		display: inline-flex;
+		align-self: flex-start;
+		padding: 2px;
+		border: var(--border-width-thin) solid var(--color-border-default);
+		border-radius: var(--radius-full);
+		background: var(--color-bg-surface);
+	}
+	.device button {
+		padding: 5px 14px;
+		border: 0;
+		border-radius: var(--radius-full);
+		background: none;
+		color: var(--color-text-muted);
+		font: 700 14px/18px var(--font-sans);
+		cursor: pointer;
+	}
+	.device button[aria-pressed='true'] {
+		background: var(--color-bg-selected);
+		color: var(--color-text-info);
 	}
 	.frame {
 		overflow: hidden;

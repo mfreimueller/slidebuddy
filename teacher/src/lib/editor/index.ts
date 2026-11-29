@@ -8,3 +8,4 @@ export * from './lists';
 export * from './inline';
 export * from './offsets';
 export * from './reasons';
+export * from './exercises';

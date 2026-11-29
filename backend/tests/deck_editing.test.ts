@@ -400,3 +400,25 @@ describe('pure helpers', () => {
     expect(withTitle('# H\n', 'N$&')).toBe('---\nmarp: true\ntitle: "N$&"\n---\n\n# H\n');
   });
 });
+
+describe('deck list course usage', () => {
+  const cleanup: (() => void)[] = [];
+  afterAll(() => cleanup.forEach((f) => f()));
+
+  it('counts only courses of non-archived school years', async () => {
+    cleanup.push(await useCourseRoster());
+    const tc = await teacher();
+    const db = t.current().db;
+    await seedDeck('cnt-now', deckMd('# A'));
+    await seedDeck('cnt-old', deckMd('# A'));
+    await seedDeck('cnt-none', deckMd('# A'));
+    await db`INSERT INTO course_decks (course_id, deck_slug, position, added_at) VALUES (${COURSE_A}, 'cnt-now', 1, ${new Date()})`;
+    await db`INSERT INTO course_decks (course_id, deck_slug, position, added_at) VALUES (${COURSE_OLD}, 'cnt-old', 1, ${new Date()})`;
+    const { decks } = await json(await tc.call('GET', BASE));
+    const courses = (slug: string) => decks.find((d: { slug: string }) => d.slug === slug).courses;
+    expect(courses('cnt-now')).toBe(1);
+    expect(courses('cnt-old')).toBe(0);
+    expect(courses('cnt-none')).toBe(0);
+    await db`DELETE FROM course_decks WHERE deck_slug IN ('cnt-now', 'cnt-old')`;
+  });
+});

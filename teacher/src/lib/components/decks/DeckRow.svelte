@@ -55,6 +55,7 @@
 		{#if deck.error}<p class="t-body-s error-text">{deck.error}</p>{/if}
 	</div>
 	<div class="actions">
+		<Badge tone={deck.courses > 0 ? 'info' : 'neutral'}>{deck.courses > 0 ? t.decks.inCourses(deck.courses) : t.decks.notAssigned}</Badge>
 		{#if unloadable}
 			<Badge tone="incorrect">{t.decks.cantLoad}</Badge>
 		{:else if deck.error}

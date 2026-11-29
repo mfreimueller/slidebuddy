@@ -33,6 +33,8 @@ export interface DeckSummary {
   /** Display name of the teacher who saved last; null for an import. */
   updatedBy: string | null;
   source: DeckSource;
+  /** Courses of non-archived school years that have the deck assigned (filled by `list` and the route). */
+  courses: number;
 }
 
 export interface DeckListing {
@@ -118,6 +120,7 @@ function toSummary(r: DeckRow): DeckSummary {
     updatedAt: new Date(r.updatedAt).toISOString(),
     updatedBy: r.updatedBy,
     source: r.source,
+    courses: 0,
   };
 }
 
@@ -172,9 +175,10 @@ export class DeckStore {
   // ---- Read ----
 
   /** Every deck that is not deleted, from the summary columns only: nothing is parsed. */
-  async list(): Promise<DeckListing> {
+  async list(isLiveCourse: (courseId: string) => boolean = () => true): Promise<DeckListing> {
     const rows = await this.db()<DeckRow[]>`${rawSql(LIST_SQL)} WHERE d.deleted_at IS NULL ORDER BY d.slug`;
-    return { decks: rows.map(toSummary), syncedAt: new Date().toISOString() };
+    const counts = await this.liveCourseCounts(isLiveCourse);
+    return { decks: rows.map((r) => ({ ...toSummary(r), courses: counts.get(r.slug) ?? 0 })), syncedAt: new Date().toISOString() };
   }
 
   /** One deck's summary (no parsing); null when unknown or deleted. */
@@ -588,6 +592,14 @@ export class DeckStore {
       return true;
     });
     return found ? this.getSummary(slug) : null;
+  }
+
+  /** Number of live courses (per `isLive`) per deck slug: one query over course_decks. */
+  async liveCourseCounts(isLive: (courseId: string) => boolean): Promise<Map<string, number>> {
+    const rows = await this.db()<{ slug: string; courseId: string }[]>`SELECT deck_slug AS slug, course_id AS courseId FROM course_decks`;
+    const counts = new Map<string, number>();
+    for (const r of rows) if (isLive(r.courseId)) counts.set(r.slug, (counts.get(r.slug) ?? 0) + 1);
+    return counts;
   }
 
   /** Ids of the courses the deck is assigned to. */
