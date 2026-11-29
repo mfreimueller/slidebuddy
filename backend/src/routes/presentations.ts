@@ -15,6 +15,7 @@ import {
 } from '../lib/answers.js';
 import type {
   CreatePresentationResponse,
+  PresentationListItem,
   EndPresentationResponse,
   TeacherDeckResponse,
   TeacherDistribution,
@@ -30,6 +31,7 @@ import {
   createPresentation,
   endPresentation,
   goto,
+  listForTeacher,
   requireForTeacher,
   touch,
   type Presentation,
@@ -130,6 +132,21 @@ async function freshState(teacherId: number, id: number): Promise<TeacherPresent
   const p = await requireForTeacher(db, teacherId, id);
   return presentationState(db, p, await deckOf(p.deckSlug));
 }
+
+// Running presentations of this teacher, so the deck list can offer "Open control panel".
+teacherPresentationRoutes.get('/', async (c) => {
+  const list = await listForTeacher(getDb(), c.get('teacher').id);
+  const presentations: PresentationListItem[] = await Promise.all(
+    list.map(async (p) => ({
+      id: p.id,
+      deckSlug: p.deckSlug,
+      title: (await getDeckRepo().getDeck(p.deckSlug))?.title ?? p.deckSlug,
+      liveCode: p.liveCode,
+      startedAt: p.startedAt,
+    }))
+  );
+  return c.json({ presentations });
+});
 
 teacherPresentationRoutes.post('/', async (c) => {
   const { deck: slug } = await parseJson(c, createSchema);

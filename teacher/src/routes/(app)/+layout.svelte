@@ -141,7 +141,7 @@
 	}
 	@media (max-width: 900px) {
 		.app {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		aside {
 			flex-direction: row;
