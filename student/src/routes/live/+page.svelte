@@ -48,17 +48,10 @@
 	const slide = $derived(viewer && current ? viewer.slide(current) : undefined);
 	const isExercise = $derived(st?.kinds[current - 1] === 'exercise');
 	const answerNow = $derived(!!st?.running && st.running.slide === current);
-	// The first slide after the newest visible one is on the projector; only its number is known.
-	// Dashboard slides are never visible, so skip them when looking for it.
-	const lockedNumber = $derived.by(() => {
-		// While an exercise runs, the projector is on that (visible) slide: nothing is locked "on the projector".
-		if (!st || st.running) return null;
-		for (let i = newest + 1; i <= st.slideCount; i++) if (st.kinds[i - 1] !== 'dashboard') return i;
-		return null;
-	});
-	// A dashboard right after the newest slide means the teacher may be on the results slide, which
-	// students never see: the number of the projector slide is then not knowable.
-	const afterDashboard = $derived(!!st && st.kinds[newest] === 'dashboard');
+	// The projector slide is locked only when the student cannot see it (a visible one needs no note).
+	const lockedNumber = $derived(st && !visible.includes(st.projectorSlide) ? st.projectorSlide : null);
+	// On a results (dashboard) slide, which students never see, the projector number is not shown.
+	const afterDashboard = $derived(!!st && !!lockedNumber && st.kinds[lockedNumber - 1] === 'dashboard');
 	const onNewest = $derived(current === newest);
 
 	function onKey(e: KeyboardEvent) {

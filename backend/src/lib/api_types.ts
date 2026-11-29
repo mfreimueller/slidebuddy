@@ -117,6 +117,8 @@ export interface StudentState {
   kinds: SlideKind[];
   /** Slides the student may fetch. */
   visible: number[];
+  /** The slide on the projector (the teacher's current slide). */
+  projectorSlide: number;
   /** The open exercise run; students are pulled onto this slide. */
   running: { slide: number; phase: 'open' } | null;
   status: 'live';

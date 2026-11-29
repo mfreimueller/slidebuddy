@@ -34,6 +34,7 @@ export interface StudentState {
 	slideCount: number;
 	kinds: SlideKind[];
 	visible: number[];
+	projectorSlide: number;
 	running: { slide: number; phase: 'open' } | null;
 	status: 'live';
 }

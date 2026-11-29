@@ -116,6 +116,7 @@ studentRoutes.get('/p/:code/state', async (c) => {
     slideCount: deck.slides.length,
     kinds,
     visible: visibleSlides(kinds, { mode: 'live', maxReached: p.maxReached, runningSlide: runningSlideOf(p, runs) }),
+    projectorSlide: p.currentSlide,
     running: open ? { slide: open.slide, phase: 'open' } : null,
     status: 'live',
   };

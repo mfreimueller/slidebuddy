@@ -154,6 +154,12 @@ describe('visibility (spec criteria 2 and 3)', () => {
     const back = await l.goto(3);
     expect(back).toMatchObject({ currentSlide: 3, maxReached: 7 });
     expect(await l.visible()).toEqual(range(1, 6));
+    const st = (await (await l.student.get('/state')).json()) as StudentState;
+    expect(st.projectorSlide).toBe(3);
+    await l.goto(7);
+    const st7 = (await (await l.student.get('/state')).json()) as StudentState;
+    expect(st7.projectorSlide).toBe(7);
+    expect(st7.visible).not.toContain(7);
   });
 
   it('jumping ahead unlocks the skipped slides but never dashboards', async () => {
