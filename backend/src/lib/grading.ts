@@ -28,9 +28,9 @@ export type PublicExercise =
   | { id: string; type: 'text'; title: string; prompt: string }
   | { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] };
 
-/** Stable per session + exercise, so every poll (and every student) sees the same line order. */
-export function exerciseSeed(sessionId: number, exerciseId: string): number {
-  return seedFrom(`${sessionId}:${exerciseId}`);
+/** Stable per presentation + exercise, so every poll (and every student) sees the same line order. */
+export function exerciseSeed(presentationId: number, exerciseId: string): number {
+  return seedFrom(`${presentationId}:${exerciseId}`);
 }
 
 /** Solution lines and red herrings mixed; public ids are positions in the shuffled array. */
