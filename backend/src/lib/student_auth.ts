@@ -117,12 +117,21 @@ export async function requestStudentLogin(
   const link = `${config().publicStudentUrl}/#/signin?t=${token}`;
   void sendMail({
     to: email,
-    subject: `Your SlideBuddy sign-in for ${course.name}`,
+    subject: `Anmeldung bei SlideBuddy (${course.name})`,
     text:
+      `Hallo ${name},\n\nmit diesem Link meldest du dich bei SlideBuddy an (${course.name}):\n${link}\n\n` +
+      `Hast du die E-Mail auf einem anderen Gerät geöffnet? Gib stattdessen diesen Code in SlideBuddy ein:\n\n    ${pin}\n\n` +
+      `Link und Code funktionieren einmal und sind 60 Minuten gültig. Wenn du das nicht angefordert hast, ignoriere diese E-Mail.\n\n` +
+      `--------------------\n\n` +
       `Hi ${name},\n\nuse this link to sign in to SlideBuddy (${course.name}):\n${link}\n\n` +
       `Opened the mail on another device? Type this code into SlideBuddy instead:\n\n    ${pin}\n\n` +
       `The link and the code work once and are valid for 60 minutes. If you didn't ask for this, ignore this mail.`,
     html:
+      `<p>Hallo ${escapeHtml(name)},</p><p><a href="${link}">Bei SlideBuddy anmelden</a> (${escapeHtml(course.name)})</p>` +
+      `<p>Hast du die E-Mail auf einem anderen Gerät geöffnet? Gib stattdessen diesen Code in SlideBuddy ein:</p>` +
+      `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${pin}</p>` +
+      `<p>Link und Code funktionieren einmal und sind 60 Minuten gültig. Wenn du das nicht angefordert hast, ignoriere diese E-Mail.</p>` +
+      `<hr>` +
       `<p>Hi ${escapeHtml(name)},</p><p><a href="${link}">Sign in to SlideBuddy</a> (${escapeHtml(course.name)})</p>` +
       `<p>Opened the mail on another device? Type this code into SlideBuddy instead:</p>` +
       `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${pin}</p>` +

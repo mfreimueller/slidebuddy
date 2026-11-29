@@ -110,16 +110,26 @@ describe('POST /api/student/login', () => {
     expect(mails).toHaveLength(1);
     const m = mails[0]!;
     expect(m.to).toBe('anna@example.org');
-    expect(m.subject).toBe('Your SlideBuddy sign-in for POS 3EHIF');
+    expect(m.subject).toBe('Anmeldung bei SlideBuddy (POS 3EHIF)');
     expect(m.text).toContain('/#/signin?t=');
     expect(pinOf(m)).toMatch(/^\d{6}$/);
     expect(m.html).toContain(pinOf(m));
+    // German first, then English, with the same link and PIN in both parts.
+    for (const part of [m.text, m.html]) {
+      expect(part.indexOf('Hallo ')).toBeGreaterThanOrEqual(0);
+      expect(part.indexOf('Hallo ')).toBeLessThan(part.indexOf('Hi '));
+      expect(part).toMatch(/sign in to SlideBuddy/i);
+      expect(part.split(`/#/signin?t=${tokenOf(m)}`)).toHaveLength(3);
+      expect(part.split(pinOf(m))).toHaveLength(3);
+    }
   });
 
   it('link and PIN are valid for 60 minutes', async () => {
     await login('anna@example.org');
-    expect(mails[0]!.text).toContain('valid for 60 minutes');
-    expect(mails[0]!.html).toContain('valid for 60 minutes');
+    for (const part of [mails[0]!.text, mails[0]!.html]) {
+      expect(part).toContain('60 Minuten gültig');
+      expect(part).toContain('valid for 60 minutes');
+    }
     const rows = await t.current().db<{ e: Date }[]>`SELECT expires_at AS e FROM student_login_requests`;
     const left = new Date(rows[0]!.e).getTime() - Date.now();
     expect(left).toBeGreaterThan(59 * 60_000);
