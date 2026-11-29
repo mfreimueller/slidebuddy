@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { dndzone } from 'svelte-dnd-action';
+	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
 	import type { PublicLine } from '#lib/types.js';
 
@@ -76,6 +77,12 @@
 	>
 		{#each items as item (item.id)}{@render line(item, true)}{/each}
 	</div>
+	{#if value === null}
+		<div class="keep">
+			<Button variant="ghost" onclick={() => onchange?.(items.map((l) => l.id))}>Use this order</Button>
+			<span class="note">Drag the lines, or keep the order as shown.</span>
+		</div>
+	{/if}
 {/if}
 
 <style>
@@ -111,6 +118,13 @@
 		font: 400 16px/24px var(--font-mono);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+	.keep {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--space-3);
+		margin-top: var(--space-3);
 	}
 	.note {
 		color: var(--color-text-muted);
