@@ -1,12 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { app } from '../src/app.js';
 import { setMailSender, type Mail } from '../src/lib/mailer.js';
 import { resetRateLimits } from '../src/lib/rate_limit.js';
 import { JsonRosterSource, setRoster } from '../src/lib/roster/index.js';
-import { requireCourseAccess } from '../src/lib/student_auth.js';
+import { requestStudentLogin, requireCourseAccess } from '../src/lib/student_auth.js';
 import { addTeacher } from '../src/lib/teachers.js';
 import { createReviewCode } from '../src/lib/review_codes.js';
 import { useTestDb } from './helpers.js';
@@ -274,6 +274,103 @@ describe('requireCourseAccess', () => {
     await expect(requireCourseAccess(db, 'anna@example.org', COURSE_ID)).rejects.toMatchObject({
       status: 403,
       code: 'REVOKED',
+    });
+  });
+});
+
+describe('roster changes picked up without a teacher request', () => {
+  const NEW_COURSE_ID = '5d1f7a52-3c0e-4b8e-8f0a-9a7c1e2b4d33';
+  const NEW_CODE = 'N3W9XQ';
+  const courseFile = (students: { email: string; name: string }[], id = COURSE_ID, name = 'POS 3EHIF') =>
+    JSON.stringify({
+      id,
+      schoolYear: { id: '2026/27', startsOn: '2026-09-07', endsOn: '2027-07-02' },
+      class: '3EHIF',
+      subject: 'POS 3xHIF',
+      name,
+      teachers: ['teacher@example.org'],
+      students,
+    });
+  const bump = (file: string) => {
+    const when = new Date(Date.now() + 5000 + Math.floor(Math.random() * 1000));
+    utimesSync(file, when, when);
+  };
+  const flush = () => new Promise((r) => setTimeout(r, 20));
+
+  it('mails a student added to the file after the source was loaded', async () => {
+    expect((await login('carla@example.org')).status).toBe(202);
+    expect(mails).toHaveLength(0);
+
+    const file = path.join(dir, 'pos.json');
+    writeFileSync(
+      file,
+      courseFile([
+        { email: 'anna@example.org', name: 'Anna Aigner' },
+        { email: 'ben@example.org', name: 'Ben Bauer' },
+        { email: 'carla@example.org', name: 'Carla Cerny' },
+      ])
+    );
+    bump(file);
+
+    expect((await login('carla@example.org')).status).toBe(202);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.to).toBe('carla@example.org');
+    const res = await post('/api/student/login/verify', { token: tokenOf(mails[0]!) });
+    expect(await res.json()).toMatchObject({ email: 'carla@example.org', name: 'Carla Cerny' });
+  });
+
+  it('looks up the code of a course whose file was added after startup', async () => {
+    await t.current().db`INSERT INTO course_codes (course_id, code, created_at) VALUES (${NEW_COURSE_ID}, ${NEW_CODE}, ${new Date()})`;
+    expect((await post('/api/student/lookup', { code: NEW_CODE })).status).toBe(404);
+
+    const file = path.join(dir, 'later.json');
+    writeFileSync(file, courseFile([{ email: 'dora@example.org', name: 'Dora Dietl' }], NEW_COURSE_ID, 'Later course'));
+    bump(file);
+
+    const res = await post('/api/student/lookup', { code: NEW_CODE });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ kind: 'course', title: 'Later course', courseId: NEW_COURSE_ID });
+    expect((await login('dora@example.org', NEW_CODE)).status).toBe(202);
+    expect(mails.at(-1)!.to).toBe('dora@example.org');
+  });
+
+  describe('log lines', () => {
+    let info: MockInstance<typeof console.info>;
+    beforeEach(() => {
+      info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    });
+    afterEach(() => info.mockRestore());
+    const lines = () => info.mock.calls.map((c) => String(c[0]));
+
+    it('logs a sent mail', async () => {
+      expect((await login('anna@example.org')).status).toBe(202);
+      await flush();
+      expect(lines()).toContain(`student sign-in: mail sent course=${COURSE_ID} email=anna@example.org`);
+    });
+
+    it('logs why no mail went out, with the same response', async () => {
+      const unknown = await login('stranger@example.org');
+      expect(unknown.status).toBe(202);
+      expect(Object.keys((await unknown.json()) as object)).toEqual(['requestId']);
+      expect(lines()).toContain(`student sign-in: no mail (not on roster) course=${COURSE_ID} email=stranger@example.org`);
+
+      await t.current().db`
+        INSERT INTO course_blocks (course_id, email, blocked_at, blocked_by)
+        VALUES (${COURSE_ID}, 'anna@example.org', ${new Date()}, ${teacherId})`;
+      expect((await login('anna@example.org')).status).toBe(202);
+      expect(lines()).toContain(`student sign-in: no mail (revoked) course=${COURSE_ID} email=anna@example.org`);
+
+      await t.current().db`INSERT INTO school_years (id, deleted_at) VALUES ('2026/27', ${new Date()})`;
+      expect((await login('ben@example.org')).status).toBe(202);
+      expect(lines()).toContain(`student sign-in: no mail (year deleted) course=${COURSE_ID} email=ben@example.org`);
+      expect(mails).toHaveLength(0);
+    });
+
+    it('logs course unknown when the course is not on the roster', async () => {
+      const gone = '9c2e7b10-0000-4000-8000-000000000001';
+      await requestStudentLogin(t.current().db, gone, 'eva@example.org', '10.9.9.9');
+      expect(lines()).toContain(`student sign-in: no mail (course unknown) course=${gone} email=eva@example.org`);
+      expect(mails).toHaveLength(0);
     });
   });
 });

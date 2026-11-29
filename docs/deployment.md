@@ -204,7 +204,8 @@ ssh <user>@<server> 'find ~/slidebuddy-roster -type d -exec chmod 700 {} + && fi
 ```
 
 Changes are picked up when you click **Reload roster** on the Courses page, or automatically on the next load
-of the courses page (the backend compares file modification times). No restart needed. A broken file shows an
+of the courses page. Student sign-ins (and a signed-in student's course list) pick up changed files by
+themselves as well (the backend compares file modification times). No restart needed. A broken file shows an
 error with its file name and keeps its last good version.
 
 Teacher emails in the files must match the teacher login: every teacher listed in a file also needs an account
@@ -352,6 +353,7 @@ with an invalid exercise block shows its error in the deck list and keeps its la
 | No courses / "Roster folder does not exist" | `ROSTER_DIR` must be an absolute path readable by the service user; restart after changing `.env` |
 | Teacher sees no courses | their email must be in the file's `teachers` and in the `teachers` table (`add_teacher`) |
 | Student gets no mail | email must be on the course's student list and not revoked; check spam folder and the backend log |
+| Student got no mail although on the roster | the backend log has one line per request: `student sign-in: no mail (not on roster \| revoked \| year deleted \| course unknown) course=… email=…` tells why; `mail sent` means it left the server (check spam) |
 | No sign-in mail | backend log; without `SMTP_HOST` the link is only printed to the log |
 | "Sync now" → `SYNC_FAILED` | run `GIT_SSH_COMMAND="ssh -i ~/.ssh/slidebuddy_decks -o IdentitiesOnly=yes" git -C ~/slidebuddy-decks pull --ff-only` by hand; deploy key added to the right repo? |
 | Deck missing in the list | the file must be named `deck.md` and not sit below a hidden folder or `node_modules`; a front-matter `slug:` may only use `a-z 0-9 -`; a duplicate slug shows an error entry instead |

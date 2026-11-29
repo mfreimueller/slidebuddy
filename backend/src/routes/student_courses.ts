@@ -16,7 +16,7 @@ import { getDeckRepo } from '../lib/decks/repo.js';
 import { initials, joinAsStudent } from '../lib/participants.js';
 import { findLiveForCourse } from '../lib/presentations.js';
 import { getRoster, type Course } from '../lib/roster/index.js';
-import { requireCourseAccess } from '../lib/student_auth.js';
+import { refreshRoster, requireCourseAccess } from '../lib/student_auth.js';
 import { isSlideVisible, visibleSlides } from '../lib/visibility.js';
 import { studentSessionAuth, type StudentSessionVariables } from '../middleware/student_session.js';
 
@@ -35,6 +35,7 @@ function yearArchived(course: Course): boolean {
 studentCourseRoutes.get('/me', async (c) => {
   const db = getDb();
   const { email } = c.get('student');
+  await refreshRoster(db);
   const roster = getRoster();
   const mine = roster?.coursesOfStudent(email) ?? [];
   const blocked = new Set<string>();
@@ -83,8 +84,9 @@ async function accessFor(c: Context<{ Variables: StudentSessionVariables }>): Pr
 }
 
 studentCourseRoutes.get('/courses/:id', async (c) => {
-  const course = await accessFor(c);
   const db = getDb();
+  await refreshRoster(db);
+  const course = await accessFor(c);
   const repo = getDeckRepo();
   const running = await findLiveForCourse(db, course.id);
   const rows = (await listCourseDecks(db, course.id)).filter((d) => d.unlockedTo >= 1);

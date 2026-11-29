@@ -6,6 +6,7 @@ import { generateToken } from './token.js';
 import { hashToken } from './hash.js';
 import { sendMail } from './mailer.js';
 import { hit } from './rate_limit.js';
+import { ensureArchived } from './school_years.js';
 import { getRoster, normalizeEmail, type Course } from './roster/index.js';
 
 export const STUDENT_LOGIN_MS = 15 * 60 * 1000;
@@ -24,19 +25,39 @@ export async function courseIdByCode(db: SQLInstance, code: string): Promise<str
 
 export const REVOKED_MESSAGE = 'Your teacher removed your access to this course.';
 
-type Access = { ok: true; course: Course } | { ok: false; reason: 'unknown' | 'blocked' };
+type Access =
+  | { ok: true; course: Course }
+  | { ok: false; reason: 'unknown' | 'blocked'; why: 'course unknown' | 'not on roster' | 'year deleted' | 'revoked' };
+
+/**
+ * Picks up roster files added or changed since the last load (it only stats files, and reparses
+ * the changed ones), so a student a teacher just added can sign in without a teacher opening the
+ * courses page first. Never throws: sign-in then simply works with the roster as cached.
+ */
+export async function refreshRoster(db: SQLInstance): Promise<void> {
+  const roster = getRoster();
+  if (!roster) return;
+  try {
+    const before = roster.listing().loadedAt;
+    const after = (await roster.reloadIfChanged()).loadedAt;
+    if (after !== before) await ensureArchived(db);
+  } catch (err) {
+    console.error('roster refresh failed', err);
+  }
+}
 
 async function checkAccess(db: SQLInstance, email: string, courseId: string): Promise<Access> {
   const course = getRoster()?.course(courseId) ?? null;
-  if (!course || !course.students.some((s) => s.email === email)) return { ok: false, reason: 'unknown' };
+  if (!course) return { ok: false, reason: 'unknown', why: 'course unknown' };
+  if (!course.students.some((s) => s.email === email)) return { ok: false, reason: 'unknown', why: 'not on roster' };
   const deleted = await db<{ id: string }[]>`
     SELECT id FROM school_years WHERE id = ${course.schoolYearId} AND deleted_at IS NOT NULL
   `;
-  if (deleted.length > 0) return { ok: false, reason: 'unknown' };
+  if (deleted.length > 0) return { ok: false, reason: 'unknown', why: 'year deleted' };
   const blocked = await db<{ email: string }[]>`
     SELECT email FROM course_blocks WHERE course_id = ${courseId} AND email = ${email}
   `;
-  if (blocked.length > 0) return { ok: false, reason: 'blocked' };
+  if (blocked.length > 0) return { ok: false, reason: 'blocked', why: 'revoked' };
   return { ok: true, course };
 }
 
@@ -74,7 +95,10 @@ export async function requestStudentLogin(
   const requestId = generateToken().slice(0, 32);
 
   const access = await checkAccess(db, email, courseId);
-  if (!access.ok) return { requestId };
+  if (!access.ok) {
+    console.info(`student sign-in: no mail (${access.why}) course=${courseId} email=${email}`);
+    return { requestId };
+  }
 
   const course = access.course;
   const name = course.students.find((s) => s.email === email)?.name ?? '';
@@ -100,7 +124,10 @@ export async function requestStudentLogin(
       `<p>Opened the mail on another device? Type this code into SlideBuddy instead:</p>` +
       `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${pin}</p>` +
       `<p>The link and the code work once and are valid for 15 minutes. If you didn't ask for this, ignore this mail.</p>`,
-  }).catch((err) => console.error('student sign-in mail failed', err));
+  }).then(
+    () => console.info(`student sign-in: mail sent course=${courseId} email=${email}`),
+    (err) => console.error(`student sign-in mail failed course=${courseId} email=${email}`, err)
+  );
 
   return { requestId };
 }
@@ -124,6 +151,7 @@ export async function verifyStudentLogin(
   db: SQLInstance,
   proof: { token: string } | { requestId: string; pin: string }
 ): Promise<StudentSignIn> {
+  await refreshRoster(db);
   const now = new Date();
   let row: RequestRow | undefined;
 

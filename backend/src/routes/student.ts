@@ -24,7 +24,7 @@ import { cleanName, heartbeat, initials, joinPresentation } from '../lib/partici
 import { findByLiveCode, type Presentation } from '../lib/presentations.js';
 import { findActiveReviewCode } from '../lib/review_codes.js';
 import { getRoster } from '../lib/roster/index.js';
-import { courseIdByCode, deleteStudentSession, requestStudentLogin, verifyStudentLogin } from '../lib/student_auth.js';
+import { courseIdByCode, deleteStudentSession, refreshRoster, requestStudentLogin, verifyStudentLogin } from '../lib/student_auth.js';
 import { isSlideVisible, visibleSlides } from '../lib/visibility.js';
 import { studentAuth, type StudentVariables } from '../middleware/student_auth.js';
 import { studentSessionAuth } from '../middleware/student_session.js';
@@ -70,6 +70,7 @@ studentRoutes.post('/lookup', async (c) => {
     }
   }
   const courseId = normalised ? await courseIdByCode(db, normalised) : null;
+  if (courseId) await refreshRoster(db);
   const course = courseId ? getRoster()?.course(courseId) : null;
   if (course) return c.json({ kind: 'course', title: course.name, courseId: course.id } satisfies LookupResponse);
   return codeNotFound(c);
@@ -82,6 +83,7 @@ studentRoutes.post('/login', async (c) => {
   const normalised = normaliseCode(body.code);
   const db = getDb();
   const courseId = normalised ? await courseIdByCode(db, normalised) : null;
+  if (courseId) await refreshRoster(db);
   if (!courseId || !getRoster()?.course(courseId)) return codeNotFound(c);
   const result = await requestStudentLogin(db, courseId, body.email, clientIp(c));
   return c.json(result satisfies StudentLoginResponse, 202);
