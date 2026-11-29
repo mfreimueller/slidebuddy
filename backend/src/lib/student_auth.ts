@@ -9,7 +9,10 @@ import { hit } from './rate_limit.js';
 import { ensureArchived } from './school_years.js';
 import { getRoster, normalizeEmail, type Course } from './roster/index.js';
 
-export const STUDENT_LOGIN_MS = 15 * 60 * 1000;
+/** How long a mailed sign-in link and PIN stay valid (school mail is sometimes greylisted and arrives late). */
+export const STUDENT_LOGIN_MS = 60 * 60 * 1000;
+/** Window of the per-address / per-email request limits; independent of how long a link is valid. */
+const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
 export const STUDENT_SESSION_MS = 180 * 24 * 60 * 60 * 1000;
 const SLIDE_AFTER_MS = 60 * 60 * 1000;
 const MAX_PIN_ATTEMPTS = 5;
@@ -25,7 +28,7 @@ export async function courseIdByCode(db: SQLInstance, code: string): Promise<str
 
 export const REVOKED_MESSAGE = 'Your teacher removed your access to this course.';
 
-type Access =
+export type Access =
   | { ok: true; course: Course }
   | { ok: false; reason: 'unknown' | 'blocked'; why: 'course unknown' | 'not on roster' | 'year deleted' | 'revoked' };
 
@@ -46,7 +49,7 @@ export async function refreshRoster(db: SQLInstance): Promise<void> {
   }
 }
 
-async function checkAccess(db: SQLInstance, email: string, courseId: string): Promise<Access> {
+export async function checkAccess(db: SQLInstance, email: string, courseId: string): Promise<Access> {
   const course = getRoster()?.course(courseId) ?? null;
   if (!course) return { ok: false, reason: 'unknown', why: 'course unknown' };
   if (!course.students.some((s) => s.email === email)) return { ok: false, reason: 'unknown', why: 'not on roster' };
@@ -89,7 +92,7 @@ export async function requestStudentLogin(
   ip: string
 ): Promise<{ requestId: string }> {
   const email = normalizeEmail(rawEmail);
-  if (!hit(`student-login-ip:${ip}`, 20, STUDENT_LOGIN_MS) || !hit(`student-login-email:${email}`, 3, STUDENT_LOGIN_MS)) {
+  if (!hit(`student-login-ip:${ip}`, 20, LOGIN_RATE_WINDOW_MS) || !hit(`student-login-email:${email}`, 3, LOGIN_RATE_WINDOW_MS)) {
     throw new AppError(429, 'RATE_LIMITED', 'Too many sign-in requests. Please wait a few minutes.');
   }
   const requestId = generateToken().slice(0, 32);
@@ -118,12 +121,12 @@ export async function requestStudentLogin(
     text:
       `Hi ${name},\n\nuse this link to sign in to SlideBuddy (${course.name}):\n${link}\n\n` +
       `Opened the mail on another device? Type this code into SlideBuddy instead:\n\n    ${pin}\n\n` +
-      `The link and the code work once and are valid for 15 minutes. If you didn't ask for this, ignore this mail.`,
+      `The link and the code work once and are valid for 60 minutes. If you didn't ask for this, ignore this mail.`,
     html:
       `<p>Hi ${escapeHtml(name)},</p><p><a href="${link}">Sign in to SlideBuddy</a> (${escapeHtml(course.name)})</p>` +
       `<p>Opened the mail on another device? Type this code into SlideBuddy instead:</p>` +
       `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${pin}</p>` +
-      `<p>The link and the code work once and are valid for 15 minutes. If you didn't ask for this, ignore this mail.</p>`,
+      `<p>The link and the code work once and are valid for 60 minutes. If you didn't ask for this, ignore this mail.</p>`,
   }).then(
     () => console.info(`student sign-in: mail sent course=${courseId} email=${email}`),
     (err) => console.error(`student sign-in mail failed course=${courseId} email=${email}`, err)
@@ -202,12 +205,23 @@ export async function verifyStudentLogin(
   if (!access.ok) throw INVALID();
   const name = access.course.students.find((s) => s.email === row!.email)!.name;
 
+  const sessionToken = await createStudentSession(db, row.email, 'email', now);
+  return { sessionToken, email: row.email, name, courseId: row.courseId };
+}
+
+/** Stores a new session for the student and returns its token. */
+export async function createStudentSession(
+  db: SQLInstance,
+  email: string,
+  method: 'email' | 'name',
+  now = new Date()
+): Promise<string> {
   const sessionToken = generateToken();
   await db`
-    INSERT INTO student_sessions (email, token_hash, created_at, last_seen_at, expires_at)
-    VALUES (${row.email}, ${hashToken(sessionToken)}, ${now}, ${now}, ${new Date(now.getTime() + STUDENT_SESSION_MS)})
+    INSERT INTO student_sessions (email, token_hash, method, created_at, last_seen_at, expires_at)
+    VALUES (${email}, ${hashToken(sessionToken)}, ${method}, ${now}, ${now}, ${new Date(now.getTime() + STUDENT_SESSION_MS)})
   `;
-  return { sessionToken, email: row.email, name, courseId: row.courseId };
+  return sessionToken;
 }
 
 /** The signed-in student for a session token, or null. Slides the expiry at most once an hour. */

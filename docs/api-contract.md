@@ -16,6 +16,8 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 | POST | `/student/join` | none | `JoinResponse` |
 | POST | `/student/login` | none | `{ requestId: string }` |
 | POST | `/student/login/verify` | none | `StudentSessionResponse` (`student.ts`) |
+| POST | `/student/name-signin/list` | none (course code) | `NameSigninList` (`student.ts`); 403 `NAME_SIGNIN_CLOSED` when the teacher's window is closed |
+| POST | `/student/name-signin` | none (course code) | `StudentSessionResponse` (`student.ts`); body `{ code, studentId }`; 403 `NAME_SIGNIN_CLOSED`, 409 `ALREADY_TAKEN` |
 | POST | `/student/logout` | student session | empty |
 | GET | `/student/me` | student session | `StudentMe` (`student.ts`) |
 | GET | `/student/courses/:courseId` | student session | `StudentCourse` (`student.ts`) |
@@ -26,6 +28,8 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 | GET | `/student/p/:code/deck-css?v=<deckVersion>` | participant token | CSS text |
 | GET | `/student/p/:code/slides/:index?v=<deckVersion>` | participant token | `StudentSlideResponse` |
 | POST | `/student/p/:code/answers` | participant token | `SubmitAnswersResponse` |
+
+`POST /student/lookup` for a course code also returns `nameSignin: boolean` (the teacher has opened sign-in by name). The student ids in the name list are opaque (never the email) and only valid for the current window.
 
 Errors are JSON `{ error: <CODE>, message }`; the app reads `error` and `message`.
 

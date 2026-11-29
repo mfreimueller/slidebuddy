@@ -7,6 +7,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
+	import NameSigninToggle from '#lib/components/course/NameSigninToggle.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StageSlide from '#lib/components/StageSlide.svelte';

@@ -91,7 +91,13 @@
 				<CourseParticipation courseId={course.id} />
 			{/if}
 		</div>
-		<CourseCodeCard courseId={course.id} courseName={course.name} bind:code={course.code} />
+		<CourseCodeCard
+				courseId={course.id}
+				courseName={course.name}
+				bind:code={course.code}
+				bind:nameSigninUntil={course.nameSigninUntil}
+				{archived}
+			/>
 	</div>
 {:else}
 	<p class="t-body-m muted">Loading…</p>

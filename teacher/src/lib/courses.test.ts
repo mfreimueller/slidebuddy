@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { courseMoodleLine, formatCode } from './codes.js';
-import { accessOf, copyTargets, groupByYear, move, parseUnlocked, relativeTime, studentSummary } from './courses.js';
+import { accessOf, copyTargets, countdown, groupByYear, move, parseUnlocked, relativeTime, studentSummary } from './courses.js';
 import type { CourseListItem, CourseStudentState, CourseYearInfo } from './types.js';
 
 const year = (id: string, startsOn: string, archived: boolean): CourseYearInfo => ({ id, startsOn, endsOn: startsOn, archived });
@@ -8,7 +8,7 @@ const course = (id: string, name: string, schoolYearId: string): CourseListItem 
 	id, name, subject: 'POS', className: 'X', schoolYearId, studentCount: 1, deckCount: 0, livePresentationId: null
 });
 const student = (o: Partial<CourseStudentState>): CourseStudentState => ({
-	email: 'a@b.c', name: 'A', blocked: false, signedIn: false, lastSeenAt: null, attended: 0, ...o
+	email: 'a@b.c', name: 'A', blocked: false, signedIn: false, lastSeenAt: null, attended: 0, signInMethod: null, ...o
 });
 
 const list = {
@@ -78,5 +78,17 @@ describe('courseMoodleLine', () => {
 		expect(line).toContain('POS 3EHIF');
 		expect(line).toContain(formatCode('K7Q2MF'));
 		expect(line).toContain('?code=K7Q2MF');
+	});
+});
+
+describe('countdown', () => {
+	const now = Date.parse('2026-11-29T09:00:00Z');
+	it('shows minutes and seconds', () => {
+		expect(countdown('2026-11-29T09:14:05Z', now)).toBe('14:05');
+		expect(countdown('2026-11-29T09:00:07Z', now)).toBe('0:07');
+	});
+	it('rounds a started second up and never goes negative', () => {
+		expect(countdown('2026-11-29T09:00:00.400Z', now)).toBe('0:01');
+		expect(countdown('2026-11-29T08:59:00Z', now)).toBe('0:00');
 	});
 });

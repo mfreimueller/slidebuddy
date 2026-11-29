@@ -86,7 +86,7 @@ describe('lookup and join with a course code', () => {
   it('lookup answers kind course with the course name', async () => {
     const res = await post('/api/student/lookup', { code: 'k7q-2mf' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ kind: 'course', title: 'POS 3EHIF', courseId: expect.any(String) });
+    expect(await res.json()).toEqual({ kind: 'course', title: 'POS 3EHIF', courseId: expect.any(String), nameSignin: false });
   });
 
   it('join with a course code answers USE_COURSE', async () => {
@@ -114,6 +114,16 @@ describe('POST /api/student/login', () => {
     expect(m.text).toContain('/#/signin?t=');
     expect(pinOf(m)).toMatch(/^\d{6}$/);
     expect(m.html).toContain(pinOf(m));
+  });
+
+  it('link and PIN are valid for 60 minutes', async () => {
+    await login('anna@example.org');
+    expect(mails[0]!.text).toContain('valid for 60 minutes');
+    expect(mails[0]!.html).toContain('valid for 60 minutes');
+    const rows = await t.current().db<{ e: Date }[]>`SELECT expires_at AS e FROM student_login_requests`;
+    const left = new Date(rows[0]!.e).getTime() - Date.now();
+    expect(left).toBeGreaterThan(59 * 60_000);
+    expect(left).toBeLessThanOrEqual(60 * 60_000);
   });
 
   it('answers 202, sends nothing and stores nothing for an unknown email', async () => {
@@ -329,7 +339,7 @@ describe('roster changes picked up without a teacher request', () => {
 
     const res = await post('/api/student/lookup', { code: NEW_CODE });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ kind: 'course', title: 'Later course', courseId: NEW_COURSE_ID });
+    expect(await res.json()).toEqual({ kind: 'course', title: 'Later course', courseId: NEW_COURSE_ID, nameSignin: false });
     expect((await login('dora@example.org', NEW_CODE)).status).toBe(202);
     expect(mails.at(-1)!.to).toBe('dora@example.org');
   });

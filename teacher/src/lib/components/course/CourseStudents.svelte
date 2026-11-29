@@ -62,6 +62,7 @@
 						<td>
 							{#if access === 'revoked'}<Badge tone="incorrect">Revoked</Badge>
 							{:else if access === 'signed-in'}<Badge tone="correct">Signed in</Badge>
+								{#if s.signInMethod === 'name'}<span class="t-body-s muted by">by name</span>{/if}
 							{:else}<Badge>Never signed in</Badge>{/if}
 						</td>
 						<td class="t-body-s muted">{s.lastSeenAt ? relativeTime(s.lastSeenAt) : '—'}</td>
@@ -140,6 +141,9 @@
 	}
 	td strong {
 		display: block;
+	}
+	.by {
+		margin-left: var(--space-2);
 	}
 	.act {
 		text-align: right;

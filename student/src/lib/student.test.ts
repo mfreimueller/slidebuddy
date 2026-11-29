@@ -4,6 +4,7 @@ import {
 	cleanPin,
 	courseForCode,
 	courseSubtitle,
+	filterNames,
 	loadSession,
 	parseSigninHash,
 	reviewQuery,
@@ -107,5 +108,23 @@ describe('courseForCode', () => {
 	it('falls back to the name, current year first', () => {
 		expect(courseForCode(courses, 'POS 3EHIF')?.id).toBe('new');
 		expect(courseForCode(courses, 'unknown')).toBeUndefined();
+	});
+});
+
+describe('filterNames', () => {
+	const list = [
+		{ id: 'a', name: 'Anna Berger' },
+		{ id: 'b', name: 'Jörg Müller' },
+		{ id: 'c', name: 'Ben Aigner' }
+	];
+	it('returns everything for an empty search', () => {
+		expect(filterNames(list, '  ')).toEqual(list);
+	});
+	it('ignores case, accents and extra spaces', () => {
+		expect(filterNames(list, 'jorg  MULLER').map((s) => s.id)).toEqual(['b']);
+		expect(filterNames(list, 'ber').map((s) => s.id)).toEqual(['a']);
+	});
+	it('finds nothing for an unknown name', () => {
+		expect(filterNames(list, 'zed')).toEqual([]);
 	});
 });

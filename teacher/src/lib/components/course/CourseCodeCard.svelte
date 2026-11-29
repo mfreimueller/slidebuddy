@@ -3,14 +3,17 @@
 	import { copyText, courseMoodleLine, formatCode, joinLink } from '#lib/codes.js';
 	import Button from '../Button.svelte';
 	import Dialog from '../Dialog.svelte';
+	import NameSigninToggle from './NameSigninToggle.svelte';
 	import type { CourseCodeResponse } from '#lib/types.js';
 
 	interface Props {
 		courseId: string;
 		courseName: string;
 		code: string;
+		nameSigninUntil: string | null;
+		archived: boolean;
 	}
-	let { courseId, courseName, code = $bindable() }: Props = $props();
+	let { courseId, courseName, code = $bindable(), nameSigninUntil = $bindable(), archived }: Props = $props();
 
 	let copied = $state(false);
 	let confirmOpen = $state(false);
@@ -55,6 +58,7 @@
 	</div>
 	{#if error}<p class="t-body-s err" role="alert">{error}</p>{/if}
 	<p class="t-body-s muted">A new code stops the old one immediately. Students who are signed in stay signed in.</p>
+	<NameSigninToggle {courseId} bind:until={nameSigninUntil} {archived} />
 </aside>
 
 <Dialog bind:open={confirmOpen} title="Create a new course code?" width={440}>

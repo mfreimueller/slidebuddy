@@ -163,8 +163,8 @@ describe('GET /api/courses/:id', () => {
                     ('ben@example.org', 'h3', ${now}, ${seen}, ${new Date(now.getTime() - 1000)})`;
     const body = await (await teacher.call('GET', `/api/courses/${ID_A}`)).json();
     expect(body.students).toEqual([
-      { email: 'anna@example.org', name: 'Anna', attended: 0, blocked: false, signedIn: true, lastSeenAt: seen.toISOString() },
-      { email: 'ben@example.org', name: 'Ben', attended: 0, blocked: true, signedIn: false, lastSeenAt: null },
+      { email: 'anna@example.org', name: 'Anna', attended: 0, blocked: false, signedIn: true, lastSeenAt: seen.toISOString(), signInMethod: 'email' },
+      { email: 'ben@example.org', name: 'Ben', attended: 0, blocked: true, signedIn: false, lastSeenAt: null, signInMethod: null },
     ]);
   });
 });

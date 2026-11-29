@@ -11,6 +11,7 @@ import type {
   CourseDecksResponse,
   CourseDetailResponse,
   CourseListResponse,
+  NameSigninResponse,
   CourseStudentState,
 } from '../lib/api_types.js';
 import { getOrCreateCourseCode, rotateCourseCode } from '../lib/course_codes.js';
@@ -23,6 +24,7 @@ import {
   setUnlockedTo,
 } from '../lib/course_decks.js';
 import { isArchived, requireTeacherCourse } from '../lib/courses.js';
+import { closeNameSignin, nameSigninUntil, openNameSignin } from '../lib/name_signin.js';
 import { getDeckRepo } from '../lib/decks/repo.js';
 import { parseJson } from '../lib/http.js';
 import { attendanceOf, blockStudent, courseParticipation, participationCsv, unblockStudent } from '../lib/participation.js';
@@ -110,6 +112,7 @@ courseRoutes.get('/:id', async (c) => {
   const emails = course.students.map((s) => s.email);
   const blocked = new Set<string>();
   const seen = new Map<string, Date | null>();
+  const methods = new Map<string, 'email' | 'name'>();
   if (emails.length > 0) {
     const blocks = await db<{ email: string }[]>`
       SELECT email FROM course_blocks WHERE course_id = ${course.id}
@@ -120,6 +123,12 @@ courseRoutes.get('/:id', async (c) => {
       WHERE expires_at > ${new Date()} AND email IN ${sql(emails)} GROUP BY email
     `;
     for (const s of sessions) seen.set(s.email, s.lastSeenAt);
+    // Ordered by id, so the newest session wins.
+    const bySession = await db<{ email: string; method: 'email' | 'name' }[]>`
+      SELECT email, method FROM student_sessions
+      WHERE expires_at > ${new Date()} AND email IN ${sql(emails)} ORDER BY id
+    `;
+    for (const s of bySession) methods.set(s.email, s.method);
   }
 
   const { lessonCount, attended } = await attendanceOf(db, course.id);
@@ -132,6 +141,7 @@ courseRoutes.get('/:id', async (c) => {
       signedIn: last !== undefined,
       lastSeenAt: last ? new Date(last).toISOString() : null,
       attended: attended.get(s.email) ?? 0,
+      signInMethod: methods.get(s.email) ?? null,
     };
   });
   const archived = isArchived(year);
@@ -145,6 +155,7 @@ courseRoutes.get('/:id', async (c) => {
     className: course.className,
     schoolYear: yearInfo(year),
     code,
+    nameSigninUntil: (await nameSigninUntil(db, course.id))?.toISOString() ?? null,
     teachers: course.teachers,
     students,
     livePresentationId: (await findLiveForCourse(db, course.id))?.id ?? null,
@@ -156,6 +167,21 @@ courseRoutes.post('/:id/code', async (c) => {
   const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
   const body: CourseCodeResponse = { code: await rotateCourseCode(getDb(), course.id) };
   return c.json(body);
+});
+
+// Sign-in by name: a short window in which students may pick their name from the course list.
+courseRoutes.post('/:id/name-signin', async (c) => {
+  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const raw = await c.req.json().catch(() => ({}));
+  const { minutes } = z.object({ minutes: z.number().positive().finite().optional() }).catch({}).parse(raw ?? {});
+  const until = await openNameSignin(getDb(), course.id, minutes);
+  return c.json({ until: until.toISOString() } satisfies NameSigninResponse);
+});
+
+courseRoutes.delete('/:id/name-signin', async (c) => {
+  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  await closeNameSignin(getDb(), course.id);
+  return c.body(null, 204);
 });
 
 // Students: revoke / restore. Allowed for archived courses too (spec §8).

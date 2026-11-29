@@ -207,12 +207,31 @@ Lifetimes:
      not blocked, and the year not deleted. The response does not reveal which.
    - rate limit: max 3 requests per email per 15 min, max 20 per IP per 15 min (existing `rate_limit`).
 3. Mail contains a link `PUBLIC_STUDENT_URL/#/signin?t=<token>` (token in the fragment, so it never hits
-   server logs) and a 6-digit PIN. Both expire after 15 min, single use.
+   server logs) and a 6-digit PIN. Both expire after 60 min (school mail is sometimes greylisted and
+   arrives late), single use.
 4. Either the link is opened (`POST /api/student/login/verify { token }`) or the PIN is typed on the
    requesting device (`POST /api/student/login/verify { requestId, pin }`, 5 attempts, then the request is
    dead). Success → `{ sessionToken, email, name, courseId }`, the session is valid 180 days and sliding
    (`last_seen_at`, extended on use).
 5. The app stores the session token in `localStorage` and opens the course home.
+
+### Fallback: sign-in by name
+
+If the mail does not arrive (greylisting), the teacher may open a short window (default 15 min, max 60;
+`POST /api/courses/:id/name-signin { minutes? }`, closed early with `DELETE`; stored as
+`course_codes.name_signin_until`). While it is open, `lookup` answers `nameSignin: true` and students may pick
+their name from the course list instead of using the mail:
+
+- `POST /api/student/name-signin/list { code }` → `{ courseName, until, students: [{ id, name }] }`, or 403
+  `NAME_SIGNIN_CLOSED`. Listed are roster students who are not revoked, have no valid session yet and have not
+  taken their name in this window. `id` is opaque (first 16 hex of `sha256(courseId:email)`), never the email.
+- `POST /api/student/name-signin { code, studentId }` claims the name atomically (`name_signin_claims`, one
+  claim per student and window; a second attempt gets 409 `ALREADY_TAKEN`) and answers like `login/verify`.
+  The session has `method = 'name'`; the teacher's student list shows "by name" next to "Signed in".
+
+This trades certainty for convenience: anyone with the course code who is quicker than the real student can take
+a name while the window is open, so the teacher keeps it short and closes it afterwards. The guess limiter and a
+per-address rate limit apply as for `lookup`.
 
 Signing in on a second device creates a second session. `POST /api/student/logout` deletes the current
 session.

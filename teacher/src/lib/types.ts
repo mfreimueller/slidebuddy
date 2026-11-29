@@ -166,6 +166,8 @@ export interface CourseStudentState {
 	lastSeenAt: string | null;
 	/** Number of the course's presentations the student joined. */
 	attended: number;
+	/** How the newest valid session was created; null when not signed in. */
+	signInMethod: 'email' | 'name' | null;
 }
 
 export interface ParticipationLesson {
@@ -208,6 +210,8 @@ export interface CourseDetailResponse {
 	className: string;
 	schoolYear: CourseYearInfo;
 	code: string;
+	/** End of the open sign-in-by-name window (ISO), null when closed or past. */
+	nameSigninUntil: string | null;
 	teachers: string[];
 	students: CourseStudentState[];
 	livePresentationId: number | null;
@@ -237,4 +241,8 @@ export interface CourseDecksResponse {
 
 export interface CopyCourseDecksResponse {
 	results: { courseId: string; added: string[]; skipped: string[] }[];
+}
+
+export interface NameSigninResponse {
+	until: string;
 }

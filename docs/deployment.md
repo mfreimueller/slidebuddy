@@ -215,7 +215,9 @@ sign in to see the course.
 **Mail check (do this before the first lesson):** students receive their sign-in link and PIN at their school
 address, and school mail systems may filter the Uberspace sender as spam. Create a test course whose only student
 is your own address, enter its course code in the student app and check that the mail arrives (and not in the
-spam folder). If it does not, ask the school IT to allow the sender.
+spam folder). If it does not, ask the school IT to allow the sender. Greylisting only delays mails (links stay valid for 60
+minutes); in the lesson the teacher can open **Allow sign-in by name** on the course page so students without the
+mail pick their name from the list for a few minutes.
 
 Run it as a supervisord service — `~/etc/services.d/slidebuddy.ini`:
 

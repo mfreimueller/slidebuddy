@@ -108,7 +108,7 @@ export interface ReviewCodeListItem {
 export type LookupResponse =
   | { kind: 'live'; title: string }
   | { kind: 'review'; title: string; maxSlide: number }
-  | { kind: 'course'; title: string; courseId: string };
+  | { kind: 'course'; title: string; courseId: string; /** The teacher has opened sign-in by name. */ nameSignin: boolean };
 
 /** POST /api/student/courses/:id/live/join: like JoinResponse plus the code for the /p/:code/* live API. */
 export interface CourseJoinResponse extends JoinResponse {
@@ -139,6 +139,14 @@ export interface StudentCourseResponse {
   archived: boolean;
   live: { slug: string; title: string } | null;
   decks: { slug: string; title: string; unlockedTo: number; slideCount: number }[];
+}
+
+/** POST /api/student/name-signin/list. `id` is opaque (never the email). */
+export interface NameSigninListResponse {
+  courseName: string;
+  /** End of the window (ISO). */
+  until: string;
+  students: { id: string; name: string }[];
 }
 
 export interface StudentLoginResponse {
@@ -244,6 +252,8 @@ export interface CourseStudentState {
   lastSeenAt: string | null;
   /** Number of the course's presentations the student joined. */
   attended: number;
+  /** How the newest valid session was created; null when not signed in. */
+  signInMethod: 'email' | 'name' | null;
 }
 
 export interface ParticipationLesson {
@@ -284,6 +294,8 @@ export interface CourseDetailResponse {
   students: CourseStudentState[];
   /** Id of the running course presentation, if any. */
   livePresentationId: number | null;
+  /** End of the open sign-in-by-name window (ISO), null when closed or past. */
+  nameSigninUntil: string | null;
   /** Archived year whose decks could not be pinned to a commit: they may change under the course. */
   pinWarning: boolean;
 }
@@ -312,4 +324,8 @@ export interface CourseDecksResponse {
 
 export interface CopyCourseDecksResponse {
   results: { courseId: string; added: string[]; skipped: string[] }[];
+}
+
+export interface NameSigninResponse {
+  until: string;
 }

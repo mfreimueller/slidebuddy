@@ -70,3 +70,14 @@ export function move<T>(items: T[], i: number, delta: -1 | 1): T[] {
 	[out[i], out[j]] = [out[j]!, out[i]!];
 	return out;
 }
+
+/** Time left of a window as "m:ss" (never negative). */
+export function countdown(untilIso: string, now: number = Date.now()): string {
+	const secs = Math.max(0, Math.ceil((new Date(untilIso).getTime() - now) / 1000));
+	return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+}
+
+/** Local clock time of the window end, "09:47". */
+export function clockTime(iso: string): string {
+	return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}

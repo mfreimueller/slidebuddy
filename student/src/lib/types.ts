@@ -23,7 +23,7 @@ export type LookupResponse =
 	| { kind: 'live'; title: string }
 	| { kind: 'review'; title: string; maxSlide: number }
 	/** `courseId` is optional for older backends; the app then matches by name. */
-	| { kind: 'course'; title: string; courseId?: string };
+	| { kind: 'course'; title: string; courseId?: string; /** The teacher opened sign-in by name; absent on older backends. */ nameSignin?: boolean };
 
 export interface JoinResponse {
 	token: string;

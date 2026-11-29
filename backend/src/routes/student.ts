@@ -8,6 +8,7 @@ import type {
   ExerciseSolution,
   JoinResponse,
   LookupResponse,
+  NameSigninListResponse,
   StudentLoginResponse,
   StudentSessionResponse,
   StudentSlideResponse,
@@ -20,6 +21,8 @@ import { getDeckRepo } from '../lib/decks/repo.js';
 import type { Exercise } from '../lib/exercises.js';
 import { answerSchema, exerciseSeed, grade, parsonsLines, publicView } from '../lib/grading.js';
 import { clientIp, parseJson } from '../lib/http.js';
+import { listNameSignin, nameSigninUntil, signInByName } from '../lib/name_signin.js';
+import { hit } from '../lib/rate_limit.js';
 import { cleanName, heartbeat, initials, joinPresentation } from '../lib/participants.js';
 import { findByLiveCode, type Presentation } from '../lib/presentations.js';
 import { findActiveReviewCode } from '../lib/review_codes.js';
@@ -40,6 +43,8 @@ const verifySchema = z.union([
   z.object({ token: z.string().min(1).max(200) }),
   z.object({ requestId: z.string().length(32), pin: z.string().regex(/^\d{6}$/) }),
 ]);
+const nameListSchema = z.object({ code: z.string().max(40) });
+const nameSigninSchema = z.object({ code: z.string().max(40), studentId: z.string().min(1).max(64) });
 const answersSchema = z.object({
   slide: z.number().int().min(1),
   answers: z
@@ -72,7 +77,10 @@ studentRoutes.post('/lookup', async (c) => {
   const courseId = normalised ? await courseIdByCode(db, normalised) : null;
   if (courseId) await refreshRoster(db);
   const course = courseId ? getRoster()?.course(courseId) : null;
-  if (course) return c.json({ kind: 'course', title: course.name, courseId: course.id } satisfies LookupResponse);
+  if (course) {
+    const nameSignin = (await nameSigninUntil(db, course.id)) !== null;
+    return c.json({ kind: 'course', title: course.name, courseId: course.id, nameSignin } satisfies LookupResponse);
+  }
   return codeNotFound(c);
 });
 
@@ -92,6 +100,37 @@ studentRoutes.post('/login', async (c) => {
 studentRoutes.post('/login/verify', async (c) => {
   const proof = await parseJson(c, verifySchema);
   return c.json((await verifyStudentLogin(getDb(), proof)) satisfies StudentSessionResponse);
+});
+
+// Sign-in by name: only while the teacher keeps the window open. A class shares one school IP,
+// so the limits are generous; they only stop scripts.
+const NAME_RATE_WINDOW_MS = 10 * 60_000;
+
+async function nameSigninCourse(c: Context, code: string): Promise<string> {
+  assertNotGuessing(c);
+  const normalised = normaliseCode(code);
+  const db = getDb();
+  const courseId = normalised ? await courseIdByCode(db, normalised) : null;
+  if (!courseId) return codeNotFound(c);
+  return courseId;
+}
+
+studentRoutes.post('/name-signin/list', async (c) => {
+  const body = await parseJson(c, nameListSchema);
+  if (!hit(`name-signin-list-ip:${clientIp(c)}`, 300, NAME_RATE_WINDOW_MS)) {
+    throw new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment.');
+  }
+  const courseId = await nameSigninCourse(c, body.code);
+  return c.json((await listNameSignin(getDb(), courseId)) satisfies NameSigninListResponse);
+});
+
+studentRoutes.post('/name-signin', async (c) => {
+  const body = await parseJson(c, nameSigninSchema);
+  if (!hit(`name-signin-ip:${clientIp(c)}`, 100, NAME_RATE_WINDOW_MS)) {
+    throw new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment.');
+  }
+  const courseId = await nameSigninCourse(c, body.code);
+  return c.json((await signInByName(getDb(), courseId, body.studentId)) satisfies StudentSessionResponse);
 });
 
 studentRoutes.post('/logout', studentSessionAuth, async (c) => {

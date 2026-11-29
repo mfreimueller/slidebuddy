@@ -60,7 +60,7 @@ describe('runMigrations', () => {
     for (const name of [
       'teachers', 'login_tokens', 'teacher_sessions',
       'presentations', 'participants', 'exercise_runs', 'answers', 'review_codes',
-      'course_codes', 'course_decks', 'course_blocks', 'student_login_requests', 'student_sessions', 'school_years',
+      'course_codes', 'course_decks', 'course_blocks', 'student_login_requests', 'student_sessions', 'school_years', 'name_signin_claims',
     ]) {
       expect(names).toContain(name);
     }
@@ -111,7 +111,7 @@ describe('runMigrations', () => {
       expect(Number(counts[0]!.a)).toBe(0);
       expect(Number(counts[0]!.t)).toBe(1);
       const versions = await db<{ version: number }[]>`SELECT version FROM schema_migrations ORDER BY version`;
-      expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     } finally {
       await dropTestDb({ db, dbName });
     }
