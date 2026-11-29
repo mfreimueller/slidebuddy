@@ -105,8 +105,9 @@
 <style>
 	.badge {
 		position: absolute;
-		top: 40px;
-		right: 56px;
+		/* On the heading row, left of the deck theme's logo (top right): the space under the heading is the exercise content. */
+		top: 68px;
+		right: 120px;
 		display: inline-flex;
 		align-items: center;
 		gap: 10px;
