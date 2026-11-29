@@ -108,7 +108,11 @@
 			{/if}
 			<span class="online">{online} online</span>
 			{#if ps}
-				<span class="chip">{studentHost()} <strong>{formatCode(ps.liveCode)}</strong></span>
+				{#if ps.course}
+					<span class="chip">Students: open SlideBuddy → <strong>{ps.course.name}</strong></span>
+				{:else}
+					<span class="chip">{studentHost()} <strong>{formatCode(ps.liveCode)}</strong></span>
+				{/if}
 			{/if}
 		</div>
 	</header>
@@ -119,12 +123,20 @@
 				<StageSlide {deck} state={ps} {slide}>
 					{#snippet overlay()}
 						{#if slide === 1}
-							<div class="join">
-								<p class="join-title">Join the presentation</p>
-								{#if qr}<img src={qr} alt="QR code for {joinLink(ps.liveCode)}" width="240" height="240" />{/if}
-								<p class="join-code">{formatCode(ps.liveCode)}</p>
-								<p class="join-host">or go to {studentHost()}</p>
-							</div>
+							{#if ps.course}
+								<div class="join course">
+									<p class="join-title">Join the lesson</p>
+									<p class="join-course">Students: open SlideBuddy → <strong>{ps.course.name}</strong></p>
+									<p class="join-host">{studentHost()}</p>
+								</div>
+							{:else}
+								<div class="join">
+									<p class="join-title">Join the presentation</p>
+									{#if qr}<img src={qr} alt="QR code for {joinLink(ps.liveCode)}" width="240" height="240" />{/if}
+									<p class="join-code">{formatCode(ps.liveCode)}</p>
+									<p class="join-host">or go to {studentHost()}</p>
+								</div>
+							{/if}
 						{/if}
 					{/snippet}
 				</StageSlide>
@@ -269,6 +281,11 @@
 		margin: 0;
 		font: 700 52px/56px var(--font-mono);
 		letter-spacing: 0.04em;
+	}
+	.join-course {
+		margin: 0;
+		font: 400 22px/30px var(--font-sans);
+		text-align: center;
 	}
 	.join-host {
 		margin: 0;

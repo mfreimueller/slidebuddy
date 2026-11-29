@@ -73,19 +73,21 @@
 		ending = true;
 		endError = null;
 		const title = ps.title;
+		const courseId = ps.course?.id ?? null;
 		// Stop polling first: the 404 after ending must not bounce us away from the result dialog.
 		live.stop();
 		try {
 			const res = await api<EndPresentationResponse>(`/teacher/presentations/${live.id}/end`, {
 				method: 'POST',
-				body: { review: choice }
+				// Course presentations unlock slides in the course instead of creating a review code.
+				body: { review: courseId ? 'none' : choice }
 			});
 			endOpen = false;
-			if (res.reviewCode) {
+			if (res.reviewCode && !courseId) {
 				result = { ...res.reviewCode, title };
 				resultOpen = true;
 			} else {
-				await goto('/decks');
+				await goto(courseId ? `/courses/${encodeURIComponent(courseId)}` : '/decks');
 			}
 		} catch (e) {
 			endError = e instanceof ApiError ? e.message : 'Could not end the presentation.';
@@ -116,7 +118,7 @@
 <svelte:head><title>{ps?.title ?? 'Presentation'} · SlideBuddy</title></svelte:head>
 
 {#if ps}
-	<PageHeader title={ps.title} subtitle="Live since {liveSince(ps.startedAt)} · students join with {formatCode(ps.liveCode)}">
+	<PageHeader title={ps.title} subtitle="Live since {liveSince(ps.startedAt)} · {ps.course ? `students open SlideBuddy → ${ps.course.name}` : `students join with ${formatCode(ps.liveCode)}`}">
 		{#snippet actions()}
 			<Badge tone="live" dot>Live</Badge>
 			<Button variant="secondary" onclick={openPresenter}>
@@ -203,17 +205,30 @@
 		</div>
 
 		<div class="rail">
-			<section class="card">
-				<div class="row">
-					<h2 class="t-h3">Join code</h2>
-					<Badge tone="live" dot>Joining open</Badge>
-				</div>
-				<p class="t-code-display code">{formatCode(ps.liveCode)}</p>
-				<p class="t-body-s muted">
-					Shown on the title slide with a QR code. Students on a PC open {studentHost()} and type it in.
-				</p>
-				<p class="t-body-s"><a href={joinLink(ps.liveCode)} target="_blank" rel="noreferrer">{joinLink(ps.liveCode)}</a></p>
-			</section>
+			{#if ps.course}
+				<section class="card">
+					<div class="row">
+						<h2 class="t-h3">How students join</h2>
+						<Badge tone="live" dot>Joining open</Badge>
+					</div>
+					<p class="t-body-l"><strong>Students: open SlideBuddy → {ps.course.name}</strong></p>
+					<p class="t-body-s muted">
+						No code needed: students are signed in with their school email and see this course on {studentHost()}.
+					</p>
+				</section>
+			{:else}
+				<section class="card">
+					<div class="row">
+						<h2 class="t-h3">Join code</h2>
+						<Badge tone="live" dot>Joining open</Badge>
+					</div>
+					<p class="t-code-display code">{formatCode(ps.liveCode)}</p>
+					<p class="t-body-s muted">
+						Shown on the title slide with a QR code. Students on a PC open {studentHost()} and type it in.
+					</p>
+					<p class="t-body-s"><a href={joinLink(ps.liveCode)} target="_blank" rel="noreferrer">{joinLink(ps.liveCode)}</a></p>
+				</section>
+			{/if}
 
 			<section class="card">
 				<h2 class="t-h3">Connected</h2>
@@ -255,6 +270,12 @@
 </Dialog>
 
 <Dialog bind:open={endOpen} title="End presentation?" width={520}>
+	{#if ps?.course}
+		<p class="t-body-m">
+			Students see “Presentation ended”. Slides 1–{ps.currentSlide} of “{ps.title}” are now unlocked for review in {ps.course.name}.
+			Exercise and results slides stay hidden. Attendance and answers stay in the course participation.
+		</p>
+	{:else}
 	<p class="t-body-m">Answers and the list of who was connected are deleted for good. Students see “Presentation ended”.</p>
 	<fieldset>
 		<legend class="t-eyebrow muted">Review code for Moodle</legend>
@@ -268,6 +289,7 @@
 			</label>
 		{/each}
 	</fieldset>
+	{/if}
 	{#if endError}<p class="notice" role="alert">{endError}</p>{/if}
 	<div class="dialog-actions">
 		<Button variant="ghost" onclick={() => (endOpen = false)}>Cancel</Button>

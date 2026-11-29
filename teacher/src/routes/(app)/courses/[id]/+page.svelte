@@ -86,7 +86,7 @@
 					<CourseDecks courseId={course.id} {archived} livePresentationId={course.livePresentationId} refreshCourse={load} />
 				{/key}
 			{:else if tab === 'students'}
-				<CourseStudents courseId={course.id} students={course.students} onchange={load} />
+				<CourseStudents courseId={course.id} students={course.students} lessonCount={course.lessonCount} onchange={load} />
 			{:else}
 				<CourseParticipation courseId={course.id} />
 			{/if}

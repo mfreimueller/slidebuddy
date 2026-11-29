@@ -5,7 +5,9 @@
 	import Button from '#lib/components/Button.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { courseMeta, groupByYear, plural } from '#lib/courses.js';
-	import type { CourseListResponse } from '#lib/types.js';
+	import DeleteYearDialog from '#lib/components/course/DeleteYearDialog.svelte';
+	import { commonFolder } from '#lib/participation.js';
+	import type { CourseListResponse, DeleteYearResponse } from '#lib/types.js';
 
 	let list = $state<CourseListResponse | null>(null);
 	let loadError = $state<string | null>(null);
@@ -35,6 +37,27 @@
 		}
 	}
 
+	let deleteYear = $state<{ id: string; courseNames: string[] } | null>(null);
+	let deleteOpen = $state(false);
+	let deletedNotice = $state<string | null>(null);
+
+	function askDelete(id: string, courseNames: string[]) {
+		deleteYear = { id, courseNames };
+		deleteOpen = true;
+	}
+
+	async function onDeleted(res: DeleteYearResponse) {
+		const folder = commonFolder(res.rosterFiles);
+		const where =
+			folder != null
+				? `the folder “${folder}” in ROSTER_DIR`
+				: res.rosterFiles.length > 0
+					? `these roster files from ROSTER_DIR: ${res.rosterFiles.join(', ')}`
+					: 'the roster files of that year from ROSTER_DIR';
+		deletedNotice = `School year ${res.yearId} deleted (${plural(res.deletedCourses, 'course')}). You can now remove ${where}. SlideBuddy ignores that year from now on.`;
+		await load();
+	}
+
 	const hhmm = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 </script>
 
@@ -55,6 +78,7 @@
 </PageHeader>
 
 {#if loadError}<p class="t-body-m banner" role="alert">{loadError}</p>{/if}
+{#if deletedNotice}<p class="t-body-m success" role="status">{deletedNotice}</p>{/if}
 
 {#if list}
 	{#if !list.enabled}
@@ -86,9 +110,23 @@
 
 		{#each groups as { year, courses } (year.id)}
 			<section>
-				<h2 class="t-eyebrow muted">
-					{year.id} · {year.archived ? 'Archived — students can still review' : 'Current year'}
-				</h2>
+				<div class="year-head">
+					<h2 class="t-eyebrow muted">
+						{year.id} · {year.archived ? 'Archived — students can still review' : 'Current year'}
+					</h2>
+					{#if year.archived}
+						<Button
+							variant="ghost"
+							onclick={() =>
+								askDelete(
+									year.id,
+									courses.map((c) => c.name)
+								)}
+						>
+							Delete year…
+						</Button>
+					{/if}
+				</div>
 				<ul class="rows">
 					{#each courses as c (c.id)}
 						<li class="row">
@@ -120,6 +158,10 @@
 	<p class="t-body-m muted">Loading…</p>
 {/if}
 
+{#if deleteYear}
+	<DeleteYearDialog bind:open={deleteOpen} yearId={deleteYear.id} courseNames={deleteYear.courseNames} ondeleted={onDeleted} />
+{/if}
+
 <style>
 	.muted {
 		color: var(--color-text-muted);
@@ -131,6 +173,20 @@
 		border-radius: var(--radius-lg);
 		background: var(--color-bg-incorrect);
 		color: var(--color-text-danger);
+	}
+	.success {
+		margin-bottom: var(--space-6);
+		padding: var(--space-4);
+		border: var(--border-width-thin) solid var(--color-border-default);
+		border-radius: var(--radius-lg);
+		background: var(--color-bg-correct);
+		color: var(--color-text-correct);
+	}
+	.year-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
 	}
 	.banner ul {
 		margin: var(--space-1) 0 0;

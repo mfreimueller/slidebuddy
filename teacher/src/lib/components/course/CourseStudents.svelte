@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api, ApiError } from '#lib/api.js';
-	import { accessOf, relativeTime, studentSummary } from '#lib/courses.js';
+	import { accessOf, plural, relativeTime, studentSummary } from '#lib/courses.js';
 	import type { CourseStudentState } from '#lib/types.js';
 	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
@@ -9,10 +9,12 @@
 	interface Props {
 		courseId: string;
 		students: CourseStudentState[];
+		/** Presentations held in the course. */
+		lessonCount: number;
 		/** Called after a revoke/restore so the page reloads the course. */
 		onchange: () => Promise<void>;
 	}
-	let { courseId, students, onchange }: Props = $props();
+	let { courseId, students, lessonCount, onchange }: Props = $props();
 
 	let confirming = $state<CourseStudentState | null>(null);
 	let confirmOpen = $state(false);
@@ -47,7 +49,7 @@
 	<div class="table-wrap">
 		<table>
 			<thead>
-				<tr><th>Student</th><th>Access</th><th>Last seen</th><th><span class="sr-only">Actions</span></th></tr>
+				<tr><th>Student</th><th>Access</th><th>Last seen</th><th>Participation</th><th><span class="sr-only">Actions</span></th></tr>
 			</thead>
 			<tbody>
 				{#each students as s (s.email)}
@@ -63,6 +65,7 @@
 							{:else}<Badge>Never signed in</Badge>{/if}
 						</td>
 						<td class="t-body-s muted">{s.lastSeenAt ? relativeTime(s.lastSeenAt) : '—'}</td>
+						<td class="t-body-s">{s.attended} of {plural(lessonCount, 'lesson')}</td>
 						<td class="act">
 							{#if access === 'revoked'}
 								<Button variant="secondary" loading={busy === s.email} onclick={() => run(s, 'restore')}>Restore</Button>

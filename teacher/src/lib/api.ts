@@ -1,5 +1,6 @@
 import { goto } from '$app/navigation';
 import { auth } from './auth.svelte.js';
+import { filenameFromDisposition } from './participation.js';
 
 const API = import.meta.env.VITE_API_URL ?? '/api';
 
@@ -19,6 +20,33 @@ interface Options {
 	body?: unknown;
 	/** Send the session token and sign out on 401. Default true. */
 	auth?: boolean;
+}
+
+/** Fetches an authenticated file and saves it through a temporary link. */
+export async function download(path: string, fallbackName: string): Promise<void> {
+	let res: Response;
+	try {
+		res = await fetch(`${API}${path}`, { headers: auth.token ? { Authorization: `Bearer ${auth.token}` } : {} });
+	} catch {
+		throw new ApiError(0, 'NETWORK', 'Cannot reach the server. Check your connection and try again.');
+	}
+	if (!res.ok) {
+		if (res.status === 401) {
+			auth.clear();
+			await goto('/login');
+		}
+		const data = await res.json().catch(() => ({}));
+		throw new ApiError(res.status, data.error ?? 'ERROR', data.message ?? 'Download failed.', data);
+	}
+	const name = filenameFromDisposition(res.headers.get('Content-Disposition')) ?? fallbackName;
+	const url = URL.createObjectURL(await res.blob());
+	const a = document.createElement('a');
+	a.href = url;
+	a.download = name;
+	document.body.append(a);
+	a.click();
+	a.remove();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
