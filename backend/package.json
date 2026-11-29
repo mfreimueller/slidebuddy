@@ -16,7 +16,7 @@
     "decks:import": "tsx --env-file-if-exists=.env src/scripts/import_decks.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^1.14.0",
+    "@hono/node-server": "^2.1.11",
     "@marp-team/marp-core": "^4.4.0",
     "fflate": "0.8.3",
     "hono": "^4.7.0",
