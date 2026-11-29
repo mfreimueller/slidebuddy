@@ -247,7 +247,7 @@ describe('participation', () => {
 describe('participationCsv', () => {
   it('quotes commas and quotes, uses the Vienna date and keeps umlauts', () => {
     const csv = participationCsv({
-      lessons: [{ presentationId: 1, startedAt: '2030-03-05T23:30:00.000Z', endedAt: null, deckSlug: 'x', title: 'Say "Hi", Größe', runsOpened: 2 }],
+      lessons: [{ presentationId: 1, startedAt: '2030-03-05T23:30:00.000Z', endedAt: null, deckSlug: 'x', title: 'Say "Hi", Größe', runsOpened: 2, openAnswers: 0 }],
       students: [{ email: 'a@x.at', name: 'Müller, Anna', blocked: false, attended: 1, cells: [{ present: true, answered: 1 }] }],
     });
     expect(csv).toBe(

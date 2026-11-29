@@ -13,7 +13,9 @@ export type Exercise =
 			description: string;
 			solution: { code: string; indent: number }[];
 			redHerrings: { code: string; indent: number }[];
-	  };
+	  }
+	/** Never graded: students write free text (`input: 'text'`) or only tap Done (`'none'`). */
+	| { id: string; type: 'open'; title: string; prompt: string; input: 'text' | 'none'; placeholder?: string };
 
 export interface DeckSummary {
 	slug: string;
@@ -75,13 +77,29 @@ export type TeacherDistribution =
 			wrongCount: number;
 			groups: { answer: string; count: number; correct?: boolean }[];
 	  }
-	| { kind: 'parsons'; correctCount: number; averageScore: number };
+	| { kind: 'parsons'; correctCount: number; averageScore: number }
+	/** Texts only, in submission order; never names. `texts` is empty for input 'none'. */
+	| { kind: 'open'; input: 'text' | 'none'; count: number; texts: string[] };
 
 export interface TeacherRunState {
 	slide: number;
 	phase: RunPhase;
 	answeredBy: number;
 	exercises: { id: string; answered: number; distribution?: TeacherDistribution }[];
+}
+
+/** GET /api/teacher/presentations/:id/open-answers[?slide=n]: answers with names (teacher only), newest first. */
+export interface OpenAnswersResponse {
+	exercises: {
+		slide: number;
+		exerciseId: string;
+		title: string;
+		prompt: string;
+		input: 'text' | 'none';
+		answers: { name: string; text?: string; done?: true; submittedAt: string }[];
+		/** Names of the (not kicked) participants without an answer. */
+		missing: string[];
+	}[];
 }
 
 export interface ParticipantView {
@@ -178,6 +196,8 @@ export interface ParticipationLesson {
 	/** The slug itself when the deck is no longer in the repo. */
 	title: string;
 	runsOpened: number;
+	/** Answers to open exercises in this lesson. */
+	openAnswers: number;
 }
 
 export interface ParticipationStudent {

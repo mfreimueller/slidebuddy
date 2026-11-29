@@ -57,3 +57,24 @@ export function fitFactor(available: number, needed: number): number {
 	if (!(needed > 0) || !(available > 0)) return 1;
 	return Math.min(1, Math.max(MIN_FIT_FACTOR, available / needed));
 }
+
+/** Answer cards on the projector before the rest collapses into "+ N more". */
+export const MAX_WALL_CARDS = 16;
+
+export interface WallLayout {
+	cards: string[];
+	/** Text for the "more" card; null when everything fits. */
+	more: string | null;
+}
+
+/** The anonymous answer wall of an open exercise: submission order, capped, never sorted by author. */
+export function wallLayout(texts: readonly string[], cap = MAX_WALL_CARDS): WallLayout {
+	const rest = texts.length - cap;
+	return { cards: texts.slice(0, cap), more: rest > 0 ? `+ ${rest} more` : null };
+}
+
+/** Header line of an open exercise on the projector. */
+export function openSummary(input: 'text' | 'none', count: number, present: number): string {
+	if (input === 'none') return `${count} of ${Math.max(present, count)} done`;
+	return `${count} ${count === 1 ? 'answer' : 'answers'}`;
+}

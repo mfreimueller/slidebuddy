@@ -6,6 +6,7 @@
 	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
 	import Icon from '../Icon.svelte';
+	import OpenAnswersDialog from './OpenAnswersDialog.svelte';
 
 	interface Props {
 		courseId: string;
@@ -36,6 +37,13 @@
 		}
 	}
 
+	let answersFor = $state<{ id: number; label: string } | null>(null);
+	let answersOpen = $state(false);
+	function showOpenAnswers(l: { presentationId: number; startedAt: string; title: string }) {
+		answersFor = { id: l.presentationId, label: lessonHeader(l) };
+		answersOpen = true;
+	}
+
 	const fullDate = (iso: string) => new Date(iso).toLocaleString();
 </script>
 
@@ -62,7 +70,12 @@
 					<tr>
 						<th class="sticky">Student</th>
 						{#each data.lessons as l (l.presentationId)}
-							<th title="{fullDate(l.startedAt)} · {l.title}">{lessonHeader(l)}</th>
+							<th title="{fullDate(l.startedAt)} · {l.title}">
+								{lessonHeader(l)}
+								{#if l.openAnswers > 0}
+									<button type="button" class="link" onclick={() => showOpenAnswers(l)}>Open answers ({l.openAnswers})</button>
+								{/if}
+							</th>
 						{/each}
 						<th>Total</th>
 					</tr>
@@ -87,6 +100,10 @@
 	{/if}
 {:else if !error}
 	<p class="t-body-m muted">Loading…</p>
+{/if}
+
+{#if answersFor}
+	<OpenAnswersDialog bind:open={answersOpen} presentationId={answersFor.id} lesson={answersFor.label} />
 {/if}
 
 <style>
@@ -129,6 +146,18 @@
 		text-align: left;
 		text-transform: uppercase;
 		white-space: nowrap;
+	}
+	.link {
+		display: block;
+		margin-top: 2px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--color-text-action);
+		font: 600 12px/16px var(--font-sans);
+		letter-spacing: normal;
+		text-transform: none;
+		cursor: pointer;
 	}
 	td {
 		padding: var(--space-3) var(--space-4);

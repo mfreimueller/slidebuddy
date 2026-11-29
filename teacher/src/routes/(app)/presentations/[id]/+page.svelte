@@ -11,10 +11,11 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StageSlide from '#lib/components/StageSlide.svelte';
+	import OpenAnswerList from '#lib/components/OpenAnswerList.svelte';
 	import TextAnswerList from '#lib/components/TextAnswerList.svelte';
 	import { nav } from '#lib/nav.svelte.js';
 	import { LivePresentation } from '#lib/presentation.svelte.js';
-	import { onlineCount, slideTitle, visibilityHint } from '#lib/presenting.js';
+	import { onlineCount, onlyOpenExercises, slideTitle, visibilityHint } from '#lib/presenting.js';
 	import type { EndPresentationResponse, ParticipantView } from '#lib/types.js';
 
 	const live = new LivePresentation(Number(page.params.id));
@@ -40,7 +41,8 @@
 				index: s.index,
 				n: i + 1,
 				title: slideTitle(s.html, `Exercise slide ${s.index}`),
-				count: s.exercises.length
+				count: s.exercises.length,
+				nothingToReveal: onlyOpenExercises(s.exercises)
 			}))
 	);
 
@@ -200,7 +202,7 @@
 										<Button variant="secondary" disabled={live.busy} onclick={() => live.closeExercise(ex.index)}>Close</Button>
 									{:else}
 										<Badge tone={run.phase === 'revealed' ? 'correct' : 'neutral'}>{run.phase === 'revealed' ? 'Revealed' : 'Closed'}</Badge>
-										{#if run.phase === 'closed'}
+										{#if run.phase === 'closed' && !ex.nothingToReveal}
 											<Button variant="secondary" disabled={live.busy} onclick={() => live.revealExercise(ex.index)}>Reveal</Button>
 										{/if}
 										<Button variant="ghost" disabled={live.busy} onclick={() => live.goto(ex.index + 1)}>Show results</Button>
@@ -213,6 +215,7 @@
 			</section>
 
 			{#if deck}<TextAnswerList {deck} state={ps} />{/if}
+			{#if deck}<OpenAnswerList presentationId={live.id} {deck} {ps} />{/if}
 		</div>
 
 		<div class="rail">

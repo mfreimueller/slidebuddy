@@ -10,7 +10,8 @@
 	let { exercise, n }: Props = $props();
 
 	const SHOWN_LINES = 4;
-	const kindLabel = { mc: 'Multiple choice', text: 'Text answer', parsons: 'Parsons puzzle' } as const;
+	const kindLabel = (ex: Exercise) =>
+		ex.type === 'open' ? (ex.input === 'none' ? 'Discussion' : 'Open question') : { mc: 'Multiple choice', text: 'Text answer', parsons: 'Parsons puzzle' }[ex.type];
 
 	// Deterministic scramble so the projector never shows the solution order.
 	function scrambled<T>(items: T[], seed: string): T[] {
@@ -28,7 +29,7 @@
 </script>
 
 <div class="exercise">
-	<p class="eyebrow">{n} · {kindLabel[exercise.type]}</p>
+	<p class="eyebrow">{n} · {kindLabel(exercise)}</p>
 	{#if exercise.type === 'mc'}
 		<p class="prompt">{exercise.question}</p>
 		<ul>
@@ -39,6 +40,11 @@
 	{:else if exercise.type === 'text'}
 		<p class="prompt">{exercise.prompt}</p>
 		<div class="field" aria-hidden="true">Type your answer on your device</div>
+	{:else if exercise.type === 'open'}
+		<p class="prompt wrap">{exercise.prompt}</p>
+		<div class="field" aria-hidden="true">
+			{exercise.input === 'none' ? 'Discuss it, then tap Done on your device' : (exercise.placeholder ?? 'Write your answer on your device')}
+		</div>
 	{:else}
 		<p class="prompt">{exercise.description || exercise.title}</p>
 		<ul>
@@ -61,6 +67,9 @@
 		color: var(--color-text-primary);
 		font-family: var(--font-sans);
 		text-align: left;
+	}
+	.wrap {
+		white-space: pre-line;
 	}
 	.eyebrow {
 		margin: 0;

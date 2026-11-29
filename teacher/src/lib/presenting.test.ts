@@ -51,3 +51,25 @@ describe('visibilityHint', () => {
 		);
 	});
 });
+
+describe('open exercises helpers', async () => {
+	const { onlyOpenExercises, openAnswersSlide } = await import('./presenting.js');
+	it('onlyOpenExercises', () => {
+		expect(onlyOpenExercises([])).toBe(false);
+		expect(onlyOpenExercises([{ type: 'open' }])).toBe(true);
+		expect(onlyOpenExercises([{ type: 'open' }, { type: 'mc' }])).toBe(false);
+	});
+	const slides = [
+		{ index: 1, kind: 'slide' as const, exercises: [] },
+		{ index: 2, kind: 'exercise' as const, exercises: [{ type: 'open' }] },
+		{ index: 3, kind: 'dashboard' as const, exercises: [] },
+		{ index: 4, kind: 'exercise' as const, exercises: [{ type: 'mc' }] }
+	];
+	it('openAnswersSlide picks the started open exercise slide, also from its results slide', () => {
+		expect(openAnswersSlide(slides, 2, [{ slide: 2 }])).toBe(2);
+		expect(openAnswersSlide(slides, 3, [{ slide: 2 }])).toBe(2);
+		expect(openAnswersSlide(slides, 2, [])).toBeNull();
+		expect(openAnswersSlide(slides, 4, [{ slide: 4 }])).toBeNull();
+		expect(openAnswersSlide(slides, 1, [{ slide: 2 }])).toBeNull();
+	});
+});

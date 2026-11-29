@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
-	import { chipLayout, CHIP_FONT_PX, fitFactor } from '#lib/results.js';
+	import { chipLayout, CHIP_FONT_PX, fitFactor, openSummary, wallLayout } from '#lib/results.js';
 	import type { Exercise, TeacherRunState } from '#lib/types.js';
 
 	interface Props {
@@ -16,6 +16,7 @@
 	const dist = $derived(entry?.distribution);
 	const revealed = $derived(run?.phase === 'revealed');
 	const pct = (n: number, total: number) => (total === 0 ? 0 : Math.round((n / total) * 100));
+	const wall = $derived(dist?.kind === 'open' ? wallLayout(dist.texts) : undefined);
 	const layout = $derived(dist?.kind === 'text' ? chipLayout(dist.groups) : undefined);
 
 	// Shrink the results so that all result blocks of the slide fit above its bottom padding.
@@ -59,7 +60,7 @@
 	{:else if run.phase === 'open'}
 		<p class="state">Answers are coming in… <strong class="num">{run.answeredBy}</strong> of {Math.max(online, run.answeredBy)}</p>
 	{:else if dist && (entry?.answered ?? 0) === 0}
-		<p class="prompt">{exercise.type === 'mc' ? exercise.question : exercise.type === 'text' ? exercise.prompt : exercise.description || exercise.title}</p>
+		<p class="prompt">{exercise.type === 'mc' ? exercise.question : exercise.type === 'text' || exercise.type === 'open' ? exercise.prompt : exercise.description || exercise.title}</p>
 		<p class="state">No answers</p>
 	{:else if dist?.kind === 'mc'}
 		{@const total = dist.options.reduce((s, o) => s + o.count, 0)}
@@ -98,6 +99,19 @@
 				<li class="chip more">{layout.more}</li>
 			{/if}
 		</ul>
+	{:else if dist?.kind === 'open'}
+		<p class="prompt wrap">{exercise.type === 'open' ? exercise.prompt : exercise.title}</p>
+		<p class="summary"><span><strong class="num">{openSummary(dist.input, dist.count, online)}</strong></span></p>
+		{#if dist.input === 'text'}
+			<ul class="wall">
+				{#each wall?.cards ?? [] as t, i (i)}
+					<li class="card">{t}</li>
+				{/each}
+				{#if wall?.more}
+					<li class="card more">{wall.more}</li>
+				{/if}
+			</ul>
+		{/if}
 	{:else if dist?.kind === 'parsons'}
 		<p class="prompt">{exercise.type === 'parsons' ? exercise.description || exercise.title : exercise.title}</p>
 		<p class="summary">
@@ -239,6 +253,34 @@
 		background: transparent;
 		color: var(--color-text-muted);
 		font-size: 22px;
+	}
+	.wrap {
+		white-space: pre-line;
+	}
+	.results ul.wall {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: stretch;
+		gap: 10px 12px;
+	}
+	.results li.card {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 4;
+		line-clamp: 4;
+		overflow: hidden;
+		flex: 1 1 280px;
+		max-width: 100%;
+		box-sizing: border-box;
+		padding: 12px 18px;
+		border-radius: 14px;
+		font: 400 24px/30px var(--font-sans);
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	.results li.card.more {
+		flex: 0 0 auto;
+		align-items: center;
 	}
 	.sr {
 		position: absolute;

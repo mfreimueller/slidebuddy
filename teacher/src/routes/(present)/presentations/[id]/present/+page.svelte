@@ -7,7 +7,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import StageSlide from '#lib/components/StageSlide.svelte';
 	import { LivePresentation } from '#lib/presentation.svelte.js';
-	import { onlineCount, visibilityHint } from '#lib/presenting.js';
+	import { onlineCount, onlyOpenExercises, visibilityHint } from '#lib/presenting.js';
 
 	const live = new LivePresentation(Number(page.params.id));
 	const ps = $derived(live.state);
@@ -83,6 +83,8 @@
 			return null;
 		}
 		if (kind === 'dashboard' && run) {
+			// Nothing to reveal when every exercise on the slide is open (the backend answers 409).
+			if (onlyOpenExercises(deck?.slides[sourceSlide - 1]?.exercises ?? [])) return null;
 			if (run.phase === 'closed') return { label: 'Reveal answers to students', primary: false, run: () => live.revealExercise(sourceSlide) };
 			if (run.phase === 'revealed') return { label: 'Answers revealed', primary: false, done: true, run: () => Promise.resolve() };
 		}

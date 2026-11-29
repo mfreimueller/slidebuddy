@@ -283,6 +283,8 @@ export interface ParticipationLesson {
   /** The slug itself when the deck is no longer in the repo. */
   title: string;
   runsOpened: number;
+  /** Answers to open exercises in this lesson. */
+  openAnswers: number;
 }
 
 export interface ParticipationStudent {

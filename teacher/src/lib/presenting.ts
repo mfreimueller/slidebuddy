@@ -39,3 +39,25 @@ export function onlineCount(ps: ParticipantView[]): number {
 export function activeParticipants(ps: ParticipantView[]): ParticipantView[] {
 	return ps.filter((p) => !p.kicked);
 }
+
+/** True when the slide has exercises and every one of them is `open` (nothing to reveal). */
+export function onlyOpenExercises(exercises: readonly { type: string }[]): boolean {
+	return exercises.length > 0 && exercises.every((e) => e.type === 'open');
+}
+
+/**
+ * The exercise slide whose open answers the control panel lists: the current exercise slide, or
+ * the one right before the current results slide, when it was started and has `open` exercises.
+ */
+export function openAnswersSlide(
+	slides: readonly { index: number; kind: SlideKind; exercises: readonly { type: string }[] }[],
+	currentSlide: number,
+	runs: readonly { slide: number }[]
+): number | null {
+	const cur = slides[currentSlide - 1];
+	if (!cur) return null;
+	const src = cur.kind === 'dashboard' ? slides[currentSlide - 2] : cur;
+	if (!src || src.kind !== 'exercise') return null;
+	if (!src.exercises.some((e) => e.type === 'open')) return null;
+	return runs.some((r) => r.slide === src.index) ? src.index : null;
+}

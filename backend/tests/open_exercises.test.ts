@@ -347,6 +347,12 @@ describe('open answers for course presentations', () => {
     expect((await courseTeacher.call('GET', `${base}/open-answers.csv`)).status).toBe(200);
     expect((await other.call('GET', `${base}/open-answers`)).status).toBe(404);
     expect((await teacher.call('GET', `${base}/open-answers`)).status).toBe(404);
+
+    // The participation tab only links lessons that have open answers.
+    const part = (await (await courseTeacher.call('GET', `/api/courses/${COURSE_A}/participation`)).json()) as {
+      lessons: { presentationId: number; openAnswers: number }[];
+    };
+    expect(part.lessons.find((l) => l.presentationId === id)).toMatchObject({ openAnswers: 1 });
   });
 });
 

@@ -44,6 +44,7 @@ export async function courseParticipation(db: SQLInstance, course: Course): Prom
   const runsOpened = new Map<number, number>();
   const present = new Set<string>();
   const answered = new Map<string, number>();
+  const openAnswers = new Map<number, number>();
   if (ids.length > 0) {
     const runs = await db<{ id: number; n: number }[]>`
       SELECT presentation_id AS id, COUNT(*) AS n FROM exercise_runs WHERE presentation_id IN ${sql(ids)} GROUP BY presentation_id
@@ -61,6 +62,13 @@ export async function courseParticipation(db: SQLInstance, course: Course): Prom
       GROUP BY pa.presentation_id, pa.student_email
     `;
     for (const a of answers) answered.set(cellKey(Number(a.id), a.email), Number(a.n));
+    const open = await db<{ id: number; n: number }[]>`
+      SELECT pa.presentation_id AS id, COUNT(*) AS n
+      FROM answers a JOIN participants pa ON pa.id = a.participant_id
+      WHERE pa.presentation_id IN ${sql(ids)} AND JSON_UNQUOTE(JSON_EXTRACT(a.payload, '$.type')) = 'open'
+      GROUP BY pa.presentation_id
+    `;
+    for (const o of open) openAnswers.set(Number(o.id), Number(o.n));
   }
 
   const blockRows = await db<{ email: string }[]>`SELECT email FROM course_blocks WHERE course_id = ${course.id}`;
@@ -74,6 +82,7 @@ export async function courseParticipation(db: SQLInstance, course: Course): Prom
     deckSlug: l.deckSlug,
     title: titles.get(l.deckSlug) ?? l.deckSlug,
     runsOpened: runsOpened.get(Number(l.id)) ?? 0,
+    openAnswers: openAnswers.get(Number(l.id)) ?? 0,
   }));
 
   const students = course.students.map((s) => {
