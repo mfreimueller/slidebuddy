@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import type { EndPresentationResponse, ReviewCodeListItem, ReviewResponse } from '../src/lib/api_types.js';
 import type { RenderedDeck } from '../src/lib/decks/parse.js';
+import { getDeckStore } from '../src/lib/decks/store.js';
 import { resetRateLimits } from '../src/lib/rate_limit.js';
 import { useTestDb, type TestTeacher } from './helpers.js';
 import { raw } from '../src/db/sql.js';
@@ -13,7 +14,9 @@ let teacher: TestTeacher;
 let other: TestTeacher;
 
 beforeAll(async () => {
-  deck = await usePilotDeck();
+  await usePilotDeck();
+  // Review codes serve the current revision (not the snapshot the presentation ran on).
+  deck = (await getDeckStore().getDeck(PILOT))!;
   teacher = await newTeacher(t.current().db, 'end-a@example.com');
   other = await newTeacher(t.current().db, 'end-b@example.com');
 });

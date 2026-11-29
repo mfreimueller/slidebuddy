@@ -1,26 +1,16 @@
 import { sql, type SQLInstance } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { isArchived } from './courses.js';
-import { getDeckRepo } from './decks/repo.js';
+import { getDeckStore } from './decks/store.js';
 import { getRoster, markYearDeleted, normalizeEmail } from './roster/index.js';
 
 // Year state the roster cannot hold (table school_years): archiving pins decks, deleting wipes course data.
 
-let pinningWarned = false;
-
-/** The deck repo, or null when DECKS_DIR is not configured. */
-function deckRepoOrNull() {
-  try {
-    return getDeckRepo();
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Archives every roster year whose end date has passed and that is not archived yet: records
- * `archived_at` and pins each deck of the year's courses to the deck's current commit (spec §8).
- * Without a git checkout nothing can be pinned; `pinned_commit` stays NULL and a warning is logged once.
+ * `archived_at` and pins each deck of the year's courses to a snapshot of the deck's current version
+ * (spec §8). A deck that is gone or does not render cannot be pinned; its `pinned_snapshot_id` stays
+ * NULL and a warning is logged.
  * Returns the ids of the years archived by this call.
  */
 export async function ensureArchived(db: SQLInstance, now: Date = new Date()): Promise<string[]> {
@@ -38,16 +28,15 @@ export async function ensureArchived(db: SQLInstance, now: Date = new Date()): P
     if (done.has(year.id)) continue;
     const courseIds = courses.filter((c) => c.schoolYearId === year.id).map((c) => c.id);
 
-    // Resolve the commits before the transaction: git calls don't belong inside it.
-    const repo = deckRepoOrNull();
-    const available = repo ? await repo.pinningAvailable() : false;
-    if (!available && !pinningWarned) {
-      pinningWarned = true;
-      console.warn('school years: the deck folder is not a git checkout, archived courses cannot be pinned to a deck version');
-    }
-    const commits = new Map<string, string | null>();
-    if (repo && available) {
-      for (const slug of await slugsOf(db, courseIds)) commits.set(slug, await repo.currentCommit(slug));
+    // Snapshots are created before the transaction; they are immutable and deduplicated, so a retry is harmless.
+    const snapshots = new Map<string, number>();
+    for (const slug of await slugsOf(db, courseIds)) {
+      try {
+        snapshots.set(slug, await getDeckStore().snapshot(slug));
+      } catch (err) {
+        if (!(err instanceof AppError)) throw err;
+        console.warn(`school years: deck ${slug} of ${year.id} cannot be pinned (${err.message})`);
+      }
     }
 
     await db.begin(async (tx) => {
@@ -55,12 +44,11 @@ export async function ensureArchived(db: SQLInstance, now: Date = new Date()): P
         INSERT INTO school_years (id, archived_at) VALUES (${year.id}, ${now})
         ON DUPLICATE KEY UPDATE archived_at = VALUES(archived_at)
       `;
-      for (const [slug, commit] of commits) {
-        if (!commit || courseIds.length === 0) continue;
+      for (const [slug, snapshotId] of snapshots) {
         for (const courseId of courseIds) {
           await tx`
-            UPDATE course_decks SET pinned_commit = ${commit}
-            WHERE course_id = ${courseId} AND deck_slug = ${slug} AND pinned_commit IS NULL
+            UPDATE course_decks SET pinned_snapshot_id = ${snapshotId}
+            WHERE course_id = ${courseId} AND deck_slug = ${slug} AND pinned_snapshot_id IS NULL
           `;
         }
       }
@@ -77,11 +65,6 @@ async function slugsOf(db: SQLInstance, courseIds: string[]): Promise<string[]> 
     for (const r of rows) slugs.add(r.slug);
   }
   return [...slugs];
-}
-
-/** For tests: forget that the missing-checkout warning was logged. */
-export function resetPinningWarning(): void {
-  pinningWarned = false;
 }
 
 export interface DeleteYearResult {

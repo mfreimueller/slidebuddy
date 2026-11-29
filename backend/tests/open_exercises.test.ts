@@ -1,9 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DeckError, parseDeck } from '../src/lib/decks/parse.js';
-import { DeckRepo, setDeckRepo } from '../src/lib/decks/repo.js';
+import { seedDeck } from './deck_fixtures.js';
 import type {
   OpenAnswersResponse,
   StudentSlideResponse,
@@ -121,17 +118,13 @@ describe('open grading', () => {
 
 // ---- HTTP ----
 const t = useTestDb();
-let root: string;
 let cleanup: () => void;
 let teacher: TestTeacher;
 let other: TestTeacher;
 let courseTeacher: TestTeacher;
 
 beforeAll(async () => {
-  root = mkdtempSync(path.join(tmpdir(), 'open-'));
-  mkdirSync(path.join(root, 'decks/open'), { recursive: true });
-  writeFileSync(path.join(root, 'decks/open/deck.md'), DECK_MD);
-  setDeckRepo(new DeckRepo(root));
+  await seedDeck('open', DECK_MD);
   cleanup = await useCourseRoster();
   const db = t.current().db;
   teacher = await signedInTeacher(db, 'open-a@example.com', 'A');
@@ -140,8 +133,6 @@ beforeAll(async () => {
 });
 afterAll(() => {
   cleanup();
-  setDeckRepo(null);
-  rmSync(root, { recursive: true, force: true });
 });
 
 async function start(who: TestTeacher, names: string[]) {

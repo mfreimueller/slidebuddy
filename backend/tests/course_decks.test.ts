@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { listCourseDecks, raiseUnlockedTo } from '../src/lib/course_decks.js';
-import { DeckRepo, setDeckRepo } from '../src/lib/decks/repo.js';
 import { JsonRosterSource, setRoster } from '../src/lib/roster/index.js';
+import { seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
 
 const A = '0b6f2c1e-6d0a-4c43-9b5e-3f1a2d8e7c10';
@@ -13,17 +13,11 @@ const FOREIGN = '5d1e9a42-8c37-4f0b-a6d2-91e4b7c3f8a5';
 const OLD = 'c1d2e3f4-0000-4000-8000-000000000001';
 
 const rosterDir = mkdtempSync(path.join(tmpdir(), 'course-decks-roster-'));
-const deckRoot = mkdtempSync(path.join(tmpdir(), 'course-decks-repo-'));
 const t = useTestDb();
 let teacher: TestTeacher;
 
 const slides = (n: number) =>
   `---\nmarp: true\ntitle: Deck of ${n}\n---\n\n` + Array.from({ length: n }, (_, i) => `# S${i + 1}`).join('\n\n---\n\n') + '\n';
-
-function writeDeck(slug: string, md: string) {
-  mkdirSync(path.join(deckRoot, 'decks', slug), { recursive: true });
-  writeFileSync(path.join(deckRoot, 'decks', slug, 'deck.md'), md);
-}
 
 function course(id: string, teachers: string[], year = { id: '2099/00', startsOn: '2099-09-01', endsOn: '2100-07-01' }) {
   return { id, schoolYear: year, class: '3EHIF', subject: 'POS', name: `C ${id.slice(0, 4)}`, teachers, students: [] };
@@ -38,10 +32,9 @@ const slugsOf = async (id = A) => (await listCourseDecks(t.current().db, id)).ma
 
 beforeAll(async () => {
   teacher = await signedInTeacher(t.current().db, 'teacher@example.org', 'T');
-  writeDeck('one', slides(3));
-  writeDeck('two', slides(5));
-  writeDeck('three', slides(2));
-  setDeckRepo(new DeckRepo(deckRoot));
+  await seedDeck('one', slides(3));
+  await seedDeck('two', slides(5));
+  await seedDeck('three', slides(2));
   put('a.json', course(A, ['teacher@example.org']));
   put('a2.json', course(A2, ['teacher@example.org']));
   put('f.json', course(FOREIGN, ['other@example.org']));
@@ -53,9 +46,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   setRoster(undefined);
-  setDeckRepo(null);
   rmSync(rosterDir, { recursive: true, force: true });
-  rmSync(deckRoot, { recursive: true, force: true });
 });
 
 beforeEach(async () => {

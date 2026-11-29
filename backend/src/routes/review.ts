@@ -4,7 +4,7 @@ import { AppError } from '../errors.js';
 import { normaliseCode } from '../lib/access_code.js';
 import type { ReviewCodeListItem, ReviewResponse } from '../lib/api_types.js';
 import { assertNotGuessing, codeNotFound } from '../lib/code_guess.js';
-import { getDeckRepo } from '../lib/decks/repo.js';
+import { getDeckStore } from '../lib/decks/store.js';
 import { parseId } from '../lib/http.js';
 import { findActiveReviewCode, listReviewCodes, revokeReviewCode } from '../lib/review_codes.js';
 import { visibleSlides } from '../lib/visibility.js';
@@ -15,13 +15,13 @@ teacherReviewCodeRoutes.use('*', teacherAuth);
 
 teacherReviewCodeRoutes.get('/', async (c) => {
   const codes = await listReviewCodes(getDb(), c.get('teacher').id);
-  const repo = getDeckRepo();
+  const store = getDeckStore();
   const items: ReviewCodeListItem[] = await Promise.all(
     codes.map(async (rc) => ({
       id: rc.id,
       deckSlug: rc.deckSlug,
       // The deck may have been deleted from the repo since; the slug still identifies it.
-      deckTitle: (await repo.getDeck(rc.deckSlug))?.title ?? rc.deckSlug,
+      deckTitle: (await store.getSummary(rc.deckSlug))?.title ?? rc.deckSlug,
       code: rc.code,
       maxSlide: rc.maxSlide,
       label: rc.label,
@@ -48,7 +48,7 @@ reviewRoutes.get('/:code', async (c) => {
   const code = normaliseCode(c.req.param('code'));
   const review = code ? await findActiveReviewCode(getDb(), code) : null;
   if (!review) return codeNotFound(c);
-  const deck = await getDeckRepo().getDeck(review.deckSlug);
+  const deck = await getDeckStore().getDeck(review.deckSlug);
   if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'This deck is no longer available.');
 
   const allowed = new Set(visibleSlides(deck.slides.map((s) => s.kind), { mode: 'review', maxSlide: review.maxSlide }));

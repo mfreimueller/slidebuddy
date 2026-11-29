@@ -17,7 +17,7 @@ import type {
 } from '../lib/api_types.js';
 import { assertNotGuessing, codeNotFound } from '../lib/code_guess.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
-import { getDeckRepo } from '../lib/decks/repo.js';
+import { getDeckStore, presentationDeck } from '../lib/decks/store.js';
 import type { Exercise } from '../lib/exercises.js';
 import { answerSchema, exerciseSeed, grade, parsonsLines, publicView } from '../lib/grading.js';
 import { clientIp, parseJson } from '../lib/http.js';
@@ -53,13 +53,13 @@ const answersSchema = z.object({
     .max(50),
 });
 
-async function deckOf(slug: string): Promise<RenderedDeck> {
-  const deck = await getDeckRepo().getDeck(slug);
+async function deckOf(p: Presentation): Promise<RenderedDeck> {
+  const deck = await presentationDeck(p);
   if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'This deck is no longer available.');
   return deck;
 }
 
-const deckTitle = async (slug: string): Promise<string> => (await getDeckRepo().getDeck(slug))?.title ?? slug;
+const deckTitle = async (slug: string): Promise<string> => (await getDeckStore().getSummary(slug))?.title ?? slug;
 
 studentRoutes.post('/lookup', async (c) => {
   const { code } = await parseJson(c, lookupSchema);
@@ -179,7 +179,7 @@ studentRoutes.get('/p/:code/state', async (c) => {
   const participant = c.get('participant');
   const p = await presentationFor(c);
   await heartbeat(db, participant.id);
-  const deck = await deckOf(p.deckSlug);
+  const deck = await deckOf(p);
 
   // Answers do not bump rev, so the student's own answer count rides along in the ETag.
   // The deck version too: a sync during the lesson does not bump rev either.
@@ -207,7 +207,7 @@ studentRoutes.get('/p/:code/state', async (c) => {
 
 studentRoutes.get('/p/:code/deck-css', async (c) => {
   const p = await presentationFor(c);
-  const deck = await deckOf(p.deckSlug);
+  const deck = await deckOf(p);
   // The client passes ?v=<deckVersion>, so a given URL never changes content.
   return c.body(deck.css, 200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
 });
@@ -238,7 +238,7 @@ studentRoutes.get('/p/:code/slides/:i', async (c) => {
   const db = getDb();
   const participant = c.get('participant');
   const p = await presentationFor(c);
-  const deck = await deckOf(p.deckSlug);
+  const deck = await deckOf(p);
   const i = Number(c.req.param('i'));
   const slide = Number.isInteger(i) ? deck.slides[i - 1] : undefined;
   if (!slide) throw new AppError(404, 'NOT_FOUND', 'No such slide.');
@@ -285,7 +285,7 @@ studentRoutes.post('/p/:code/answers', async (c) => {
   const open = await findOpenRun(db, p.id);
   if (!open || open.slide !== body.slide) throw new AppError(409, 'NOT_OPEN', 'This exercise is not open for answers.');
 
-  const deck = await deckOf(p.deckSlug);
+  const deck = await deckOf(p);
   const exercises = new Map((deck.slides[body.slide - 1]?.exercises ?? []).map((ex) => [ex.id, ex]));
   const seen = new Set<string>();
   const graded = body.answers.map((a) => {

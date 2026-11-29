@@ -25,7 +25,7 @@ import {
 } from '../lib/course_decks.js';
 import { isArchived, requireTeacherCourse } from '../lib/courses.js';
 import { closeNameSignin, nameSigninUntil, openNameSignin } from '../lib/name_signin.js';
-import { getDeckRepo } from '../lib/decks/repo.js';
+import { getDeckStore } from '../lib/decks/store.js';
 import { parseJson } from '../lib/http.js';
 import { attendanceOf, blockStudent, courseParticipation, participationCsv, unblockStudent } from '../lib/participation.js';
 import { createPresentation, findLiveForCourse, liveIdsForCourses } from '../lib/presentations.js';
@@ -145,7 +145,7 @@ courseRoutes.get('/:id', async (c) => {
     };
   });
   const archived = isArchived(year);
-  const pinWarning = archived && (await listCourseDecks(db, course.id)).some((d) => !d.pinnedCommit);
+  const pinWarning = archived && (await listCourseDecks(db, course.id)).some((d) => !d.pinnedSnapshotId);
   const body: CourseDetailResponse = {
     pinWarning,
     lessonCount,
@@ -238,12 +238,12 @@ function requireWritableCourse(teacherEmail: string, courseId: string) {
 }
 
 async function deckInfo(slug: string) {
-  return (await getDeckRepo().list()).decks.find((d) => d.slug === slug);
+  return getDeckStore().getSummary(slug);
 }
 
 courseRoutes.get('/:id/decks', async (c) => {
   const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
-  const [rows, listing] = await Promise.all([listCourseDecks(getDb(), course.id), getDeckRepo().list()]);
+  const [rows, listing] = await Promise.all([listCourseDecks(getDb(), course.id), getDeckStore().list()]);
   const bySlug = new Map(listing.decks.map((d) => [d.slug, d]));
   const decks: CourseDeckItem[] = rows.map((r) => {
     const d = bySlug.get(r.deckSlug);
@@ -265,7 +265,7 @@ courseRoutes.get('/:id/decks', async (c) => {
 courseRoutes.post('/:id/decks', async (c) => {
   const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   const { slug } = await parseJson(c, z.object({ slug: slugSchema }));
-  if (!(await getDeckRepo().getDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'Deck not found.');
+  if (!(await getDeckStore().getSummary(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'Deck not found.');
   await addCourseDeck(getDb(), course.id, slug);
   return c.json({ slug }, 201);
 });
@@ -330,11 +330,11 @@ courseRoutes.post('/:id/presentations', async (c) => {
   if (!(await listCourseDecks(db, course.id)).some((d) => d.deckSlug === slug)) {
     throw new AppError(404, 'NOT_ASSIGNED', 'This deck is not assigned to the course.');
   }
-  if (!(await getDeckRepo().getDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+  if (!(await getDeckStore().getSummary(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
   const running = await findLiveForCourse(db, course.id);
   if (running) {
     throw new AppError(409, 'ALREADY_LIVE', 'This course already has a running presentation.', { presentationId: running.id });
   }
-  const p = await createPresentation(db, teacher.id, slug, course.id);
+  const p = await createPresentation(db, teacher.id, slug, course.id, await getDeckStore().snapshot(slug));
   return c.json({ id: p.id, liveCode: p.liveCode! } satisfies CreatePresentationResponse, 201);
 });

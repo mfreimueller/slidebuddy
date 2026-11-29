@@ -12,7 +12,7 @@ import type {
 import { listCourseDecks, type CourseDeckRow } from '../lib/course_decks.js';
 import { isArchived } from '../lib/courses.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
-import { getDeckRepo } from '../lib/decks/repo.js';
+import { getDeckStore } from '../lib/decks/store.js';
 import { initials, joinAsStudent } from '../lib/participants.js';
 import { findLiveForCourse } from '../lib/presentations.js';
 import { getRoster, type Course } from '../lib/roster/index.js';
@@ -87,15 +87,15 @@ studentCourseRoutes.get('/courses/:id', async (c) => {
   const db = getDb();
   await refreshRoster(db);
   const course = await accessFor(c);
-  const repo = getDeckRepo();
+  const store = getDeckStore();
   const running = await findLiveForCourse(db, course.id);
   const rows = (await listCourseDecks(db, course.id)).filter((d) => d.unlockedTo >= 1);
   const decks: StudentCourseResponse['decks'] = [];
   for (const r of rows) {
-    const deck = await repo.getDeck(r.deckSlug);
+    const deck = await store.getDeck(r.deckSlug);
     if (deck) decks.push({ slug: r.deckSlug, title: deck.title, unlockedTo: r.unlockedTo, slideCount: deck.slides.length });
   }
-  const liveDeck = running ? await repo.getDeck(running.deckSlug) : null;
+  const liveDeck = running ? await store.getDeck(running.deckSlug) : null;
   const body: StudentCourseResponse = {
     id: course.id,
     name: course.name,
@@ -128,8 +128,8 @@ studentCourseRoutes.post('/courses/:id/live/join', async (c) => {
 interface Reviewable {
   row: CourseDeckRow;
   deck: RenderedDeck;
-  /** Commit the deck is served at (archived course with a pin), else null = current version. */
-  pinnedAt: string | null;
+  /** Snapshot the deck is served at (archived course with a pin), else null = current version. */
+  pinnedSnapshotId: number | null;
 }
 
 async function reviewable(c: Context<{ Variables: StudentSessionVariables }>): Promise<Reviewable> {
@@ -138,11 +138,12 @@ async function reviewable(c: Context<{ Variables: StudentSessionVariables }>): P
   const row = (await listCourseDecks(getDb(), course.id)).find((d) => d.deckSlug === slug);
   // Not assigned and not unlocked look the same.
   if (!row || row.unlockedTo < 1) throw new AppError(404, 'NOT_FOUND', 'Not found.');
-  // Archived year: serve the deck as it was at the pinned commit; fall back to the current version if that is gone.
-  const pinned = row.pinnedCommit && yearArchived(course) ? await getDeckRepo().getDeckAt(row.deckSlug, row.pinnedCommit) : null;
-  const deck = pinned ?? (await getDeckRepo().getDeck(row.deckSlug));
+  // Archived year: serve the deck as it was when the year was archived; fall back to the current version if that is gone.
+  const store = getDeckStore();
+  const pinned = row.pinnedSnapshotId && yearArchived(course) ? await store.getSnapshot(row.pinnedSnapshotId) : null;
+  const deck = pinned ?? (await store.getDeck(row.deckSlug));
   if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'This deck is no longer available.');
-  return { row, deck, pinnedAt: pinned ? row.pinnedCommit : null };
+  return { row, deck, pinnedSnapshotId: pinned ? row.pinnedSnapshotId : null };
 }
 
 const reviewContext = (row: CourseDeckRow) => ({ mode: 'review', maxSlide: row.unlockedTo }) as const;
@@ -177,7 +178,7 @@ studentCourseRoutes.get('/courses/:id/decks/:slug/deck-css', async (c) => {
 
 // Images of a deck the student may review (the public /api/decks/:slug/assets route stays as it is).
 studentCourseRoutes.get('/courses/:id/decks/:slug/assets/*', async (c) => {
-  const { row, pinnedAt } = await reviewable(c);
+  const { row, pinnedSnapshotId } = await reviewable(c);
   const marker = `/${row.deckSlug}/assets/`;
   let rel: string;
   try {
@@ -185,9 +186,9 @@ studentCourseRoutes.get('/courses/:id/decks/:slug/assets/*', async (c) => {
   } catch {
     return c.notFound();
   }
-  const asset = pinnedAt
-    ? await getDeckRepo().readAssetAt(row.deckSlug, pinnedAt, rel)
-    : await getDeckRepo().readAsset(row.deckSlug, rel);
+  const asset = pinnedSnapshotId
+    ? await getDeckStore().readSnapshotAsset(pinnedSnapshotId, rel, row.deckSlug)
+    : await getDeckStore().readAsset(row.deckSlug, rel);
   if (!asset) return c.notFound();
   return new Response(new Uint8Array(asset.body), {
     headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'private, max-age=3600' },

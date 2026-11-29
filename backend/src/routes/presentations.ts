@@ -23,7 +23,7 @@ import type {
   TeacherRunState,
 } from '../lib/api_types.js';
 import { openAnswers, openAnswersCsv } from '../lib/open_answers.js';
-import { getDeckRepo } from '../lib/decks/repo.js';
+import { getDeckStore, presentationDeck } from '../lib/decks/store.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
 import { aggregate, type Distribution } from '../lib/grading.js';
 import { parseId, parseJson } from '../lib/http.js';
@@ -55,9 +55,9 @@ const endSchema = z.object({
 });
 const slideSchema = z.object({ slide: z.number().int() });
 
-/** The deck of a presentation; it may have vanished from the repo since the presentation started. */
-async function deckOf(slug: string): Promise<RenderedDeck> {
-  const deck = await getDeckRepo().getDeck(slug);
+/** The deck of a presentation: the snapshot it started with, so later edits never shift it. */
+async function deckOf(p: Presentation): Promise<RenderedDeck> {
+  const deck = await presentationDeck(p);
   if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'The deck of this presentation is no longer available.');
   return deck;
 }
@@ -143,7 +143,7 @@ async function presentationState(db: SQLInstance, p: Presentation, deck: Rendere
 async function freshState(teacherId: number, id: number): Promise<TeacherPresentationState> {
   const db = getDb();
   const p = await requireForTeacher(db, teacherId, id);
-  return presentationState(db, p, await deckOf(p.deckSlug));
+  return presentationState(db, p, await deckOf(p));
 }
 
 // Running presentations of this teacher, so the deck list can offer "Open control panel".
@@ -153,7 +153,7 @@ teacherPresentationRoutes.get('/', async (c) => {
     list.map(async (p) => ({
       id: p.id,
       deckSlug: p.deckSlug,
-      title: (await getDeckRepo().getDeck(p.deckSlug))?.title ?? p.deckSlug,
+      title: (await presentationDeck(p))?.title ?? p.deckSlug,
       liveCode: requireLiveCode(p),
       startedAt: p.startedAt,
       course: courseRef(p),
@@ -164,14 +164,14 @@ teacherPresentationRoutes.get('/', async (c) => {
 
 teacherPresentationRoutes.post('/', async (c) => {
   const { deck: slug } = await parseJson(c, createSchema);
-  if (!(await getDeckRepo().getDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
-  const p = await createPresentation(getDb(), c.get('teacher').id, slug);
+  const snapshotId = await getDeckStore().snapshot(slug);
+  const p = await createPresentation(getDb(), c.get('teacher').id, slug, null, snapshotId);
   return c.json({ id: p.id, liveCode: requireLiveCode(p) } satisfies CreatePresentationResponse, 201);
 });
 
 teacherPresentationRoutes.get('/:id/deck', async (c) => {
   const p = await requireForTeacher(getDb(), c.get('teacher').id, parseId(c.req.param('id')));
-  const deck = await deckOf(p.deckSlug);
+  const deck = await deckOf(p);
   const etag = `"${deck.version}"`;
   if (c.req.header('If-None-Match') === etag) return c.body(null, 304, { ETag: etag });
   const body: TeacherDeckResponse = {
@@ -192,7 +192,7 @@ teacherPresentationRoutes.get('/:id', async (c) => {
   const p = await requireForTeacher(db, c.get('teacher').id, parseId(c.req.param('id')));
   // The teacher's 2 s poll is what keeps a presentation from expiring.
   await touch(db, p.id);
-  return c.json(await presentationState(db, p, await deckOf(p.deckSlug)));
+  return c.json(await presentationState(db, p, await deckOf(p)));
 });
 
 teacherPresentationRoutes.post('/:id/goto', async (c) => {
@@ -200,7 +200,7 @@ teacherPresentationRoutes.post('/:id/goto', async (c) => {
   const teacherId = c.get('teacher').id;
   const p = await requireForTeacher(db, teacherId, parseId(c.req.param('id')));
   const { slide } = await parseJson(c, slideSchema);
-  const deck = await deckOf(p.deckSlug);
+  const deck = await deckOf(p);
   if (slide < 1 || slide > deck.slides.length) {
     throw new AppError(400, 'VALIDATION', `slide: must be between 1 and ${deck.slides.length}.`);
   }
@@ -215,7 +215,7 @@ for (const action of ['start', 'close', 'reveal'] as const) {
     const teacherId = c.get('teacher').id;
     const p = await requireForTeacher(db, teacherId, parseId(c.req.param('id')));
     const { slide } = await parseJson(c, slideSchema);
-    const deck = await deckOf(p.deckSlug);
+    const deck = await deckOf(p);
     if (deck.slides[slide - 1]?.kind !== 'exercise') {
       throw new AppError(400, 'NOT_AN_EXERCISE', 'This slide has no exercises.');
     }
@@ -258,13 +258,13 @@ teacherPresentationRoutes.get('/:id/open-answers', async (c) => {
     slide = Number(raw);
     if (!Number.isInteger(slide) || slide < 1) throw new AppError(400, 'VALIDATION', 'slide: must be a positive integer.');
   }
-  return c.json(await openAnswers(db, p.id, await deckOf(p.deckSlug), slide));
+  return c.json(await openAnswers(db, p.id, await deckOf(p), slide));
 });
 
 teacherPresentationRoutes.get('/:id/open-answers.csv', async (c) => {
   const db = getDb();
   const p = await requireOpenAnswersAccess(db, c.get('teacher'), parseId(c.req.param('id')));
-  const csv = openAnswersCsv(await openAnswers(db, p.id, await deckOf(p.deckSlug)));
+  const csv = openAnswersCsv(await openAnswers(db, p.id, await deckOf(p)));
   const filename = `${p.deckSlug.replace(/[^A-Za-z0-9 ._-]+/g, '_').trim() || 'deck'} open answers.csv`;
   return c.body(csv, 200, {
     'Content-Type': 'text/csv; charset=utf-8',
@@ -291,7 +291,7 @@ teacherPresentationRoutes.post('/:id/end', async (c) => {
   let reviewCode: EndPresentationResponse['reviewCode'] = null;
   if (review !== 'none') {
     // 'current': the class saw the slide the teacher is on, via the projector.
-    const maxSlide = review === 'all' ? (await deckOf(p.deckSlug)).slides.length : p.currentSlide;
+    const maxSlide = review === 'all' ? (await deckOf(p)).slides.length : p.currentSlide;
     const created = await createReviewCode(db, teacher.id, p.deckSlug, maxSlide, label ?? null);
     reviewCode = { code: created.code, maxSlide: created.maxSlide };
   }

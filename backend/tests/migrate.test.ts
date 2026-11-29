@@ -111,7 +111,7 @@ describe('runMigrations', () => {
       expect(Number(counts[0]!.a)).toBe(0);
       expect(Number(counts[0]!.t)).toBe(1);
       const versions = await db<{ version: number }[]>`SELECT version FROM schema_migrations ORDER BY version`;
-      expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     } finally {
       await dropTestDb({ db, dbName });
     }

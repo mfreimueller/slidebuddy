@@ -1,8 +1,7 @@
-import { realpath, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-// Serves files from one deck folder only. Every check is on the resolved real path, so
-// `..`, encoded dots and symlinks that point elsewhere all end up as "not found".
+// Path rules for deck assets: what may be served, and as which content type. The bytes live in the
+// database (deck_blobs), so `..` and symlinks cannot reach anything; the syntax checks keep odd paths out anyway.
 
 const TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -14,10 +13,6 @@ const TYPES: Record<string, string> = {
 };
 
 export const SLUG_PATTERN = /^[a-z0-9-]+$/;
-
-function inside(root: string, file: string): boolean {
-  return file.startsWith(root + path.sep);
-}
 
 /** Content type of a servable asset path, or null for anything that must never be served (syntax checks only, no disk access). */
 export function assetContentType(rel: string): string | null {
@@ -32,22 +27,6 @@ export function assetContentType(rel: string): string | null {
 export interface DeckAsset {
   body: Buffer;
   contentType: string;
-}
-
-/** `folder` is the deck's folder relative to `decksDir`; `rel` the already URL-decoded path below it. Returns null for anything not servable. */
-export async function readDeckAsset(decksDir: string, folder: string, rel: string): Promise<DeckAsset | null> {
-  const contentType = assetContentType(rel);
-  if (!contentType) return null;
-
-  try {
-    const decksRoot = await realpath(path.resolve(decksDir));
-    const deckRoot = await realpath(path.join(decksRoot, folder));
-    if (!inside(decksRoot, deckRoot)) return null;
-    const file = await realpath(path.resolve(deckRoot, rel));
-    if (!inside(deckRoot, file)) return null;
-    if (!(await stat(file)).isFile()) return null;
-    return { body: await readFile(file), contentType };
-  } catch {
-    return null;
-  }
+  /** sha256 of the bytes (hex); the asset routes use it as the ETag. */
+  sha256: string;
 }

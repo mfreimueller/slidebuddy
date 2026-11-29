@@ -1,20 +1,19 @@
-import path from 'node:path';
 import { app } from '../src/app.js';
-import { DeckRepo } from '../src/lib/decks/repo.js';
 import type { RenderedDeck } from '../src/lib/decks/parse.js';
-import { setDeckRepo } from '../src/lib/decks/repo.js';
+import { getDeckStore } from '../src/lib/decks/store.js';
 import type { Exercise } from '../src/lib/exercises.js';
 import type { AnswerPayload, PublicExercise } from '../src/lib/grading.js';
 import type { SQLInstance } from '../src/db/sql.js';
+import { FIXTURE_DECKS, loadDeckFolder } from './deck_fixtures.js';
 import { signedInTeacher, type TestTeacher } from './helpers.js';
 
 export const PILOT = '06-tdd-first';
 
-/** Points the deck singleton at fixtures/decks and returns the pilot deck. */
+/** Loads fixtures/decks into the test database and returns the pilot deck as a presentation sees it (its snapshot). */
 export async function usePilotDeck(): Promise<RenderedDeck> {
-  const repo = new DeckRepo(path.resolve(import.meta.dirname, '../fixtures/decks'));
-  setDeckRepo(repo);
-  const deck = await repo.getDeck(PILOT);
+  await loadDeckFolder(FIXTURE_DECKS);
+  const store = getDeckStore();
+  const deck = await store.getSnapshot(await store.snapshot(PILOT));
   if (!deck) throw new Error('pilot deck missing');
   return deck;
 }

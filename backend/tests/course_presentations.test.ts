@@ -8,7 +8,6 @@ import type {
   StudentSlideResponse,
   TeacherPresentationState,
 } from '../src/lib/api_types.js';
-import { setDeckRepo } from '../src/lib/decks/repo.js';
 import { createPresentation, expireStale, findPresentationById } from '../src/lib/presentations.js';
 import {
   COURSE_A,
@@ -45,7 +44,6 @@ beforeAll(async () => {
 });
 afterAll(() => {
   cleanup();
-  setDeckRepo(null);
 });
 beforeEach(async () => {
   const db = t.current().db;

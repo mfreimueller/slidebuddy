@@ -6,7 +6,6 @@ import { app } from '../src/app.js';
 import { raw } from '../src/db/sql.js';
 import type { CourseListResponse } from '../src/lib/api_types.js';
 import { JsonRosterSource, setDeletedYears, setRoster } from '../src/lib/roster/index.js';
-import { setDeckRepo } from '../src/lib/decks/repo.js';
 import { createPresentation } from '../src/lib/presentations.js';
 import { getOrCreateCourseCode } from '../src/lib/course_codes.js';
 import { COURSE_A, COURSE_OLD, TEACHER_EMAIL, assignDeck, studentSession, useCourseRoster, type TestStudentSession } from './course_fixtures.js';
@@ -29,7 +28,6 @@ beforeAll(async () => {
 afterAll(() => {
   cleanup();
   setDeletedYears([]);
-  setDeckRepo(null);
 });
 beforeEach(async () => {
   const db = t.current().db;

@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CourseDetailResponse, CourseJoinResponse, ParticipationResponse } from '../src/lib/api_types.js';
-import { setDeckRepo } from '../src/lib/decks/repo.js';
 import { participationCsv } from '../src/lib/participation.js';
 import { createPresentation } from '../src/lib/presentations.js';
 import {
@@ -36,7 +35,6 @@ beforeAll(async () => {
 });
 afterAll(() => {
   cleanup();
-  setDeckRepo(null);
 });
 beforeEach(async () => {
   const db = t.current().db;

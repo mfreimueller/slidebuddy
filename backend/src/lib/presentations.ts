@@ -10,6 +10,8 @@ export interface Presentation {
   id: number;
   teacherId: number;
   deckSlug: string;
+  /** Version of the deck the presentation runs on; null for one that started before snapshots existed. */
+  deckSnapshotId: number | null;
   /** Null once a course presentation has ended: the code is free again. */
   liveCode: string | null;
   /** Course the presentation belongs to; null = ad-hoc. */
@@ -29,6 +31,7 @@ interface PresentationRow {
   id: number;
   teacherId: number;
   deckSlug: string;
+  deckSnapshotId: number | null;
   liveCode: string | null;
   courseId: string | null;
   currentSlide: number;
@@ -41,7 +44,7 @@ interface PresentationRow {
 }
 
 const SELECT = `
-  SELECT id, teacher_id AS teacherId, deck_slug AS deckSlug, live_code AS liveCode,
+  SELECT id, teacher_id AS teacherId, deck_slug AS deckSlug, deck_snapshot_id AS deckSnapshotId, live_code AS liveCode,
          course_id AS courseId, current_slide AS currentSlide, max_reached AS maxReached, rev, status,
          started_at AS startedAt, last_activity_at AS lastActivityAt,
          ended_at AS endedAt
@@ -53,6 +56,7 @@ function toPresentation(r: PresentationRow): Presentation {
     id: r.id,
     teacherId: r.teacherId,
     deckSlug: r.deckSlug,
+    deckSnapshotId: r.deckSnapshotId === null ? null : Number(r.deckSnapshotId),
     liveCode: r.liveCode,
     courseId: r.courseId,
     currentSlide: Number(r.currentSlide),
@@ -71,12 +75,13 @@ export function requireLiveCode(p: Presentation): string {
   return p.liveCode;
 }
 
-/** Starts a presentation on slide 1 under a fresh live code. courseId null = ad-hoc. */
+/** Starts a presentation on slide 1 under a fresh live code, running on the given deck snapshot. courseId null = ad-hoc. */
 export async function createPresentation(
   db: SQLInstance,
   teacherId: number,
   deckSlug: string,
-  courseId: string | null = null
+  courseId: string | null = null,
+  deckSnapshotId: number | null = null
 ): Promise<Presentation> {
   // DATETIME has second precision; truncate so the returned value equals what a later read gives.
   const now = new Date(Math.floor(Date.now() / 1000) * 1000);
@@ -86,13 +91,14 @@ export async function createPresentation(
     if (await codeTaken(db, liveCode)) continue;
     try {
       const res = await db`
-        INSERT INTO presentations (teacher_id, deck_slug, course_id, live_code, current_slide, max_reached, rev, status, started_at, last_activity_at)
-        VALUES (${teacherId}, ${deckSlug}, ${courseId}, ${liveCode}, 1, 1, 1, 'live', ${now}, ${now})
+        INSERT INTO presentations (teacher_id, deck_slug, deck_snapshot_id, course_id, live_code, current_slide, max_reached, rev, status, started_at, last_activity_at)
+        VALUES (${teacherId}, ${deckSlug}, ${deckSnapshotId}, ${courseId}, ${liveCode}, 1, 1, 1, 'live', ${now}, ${now})
       `;
       return {
         id: res.lastInsertRowid,
         teacherId,
         deckSlug,
+        deckSnapshotId,
         liveCode,
         courseId,
         currentSlide: 1,

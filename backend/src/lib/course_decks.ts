@@ -9,7 +9,8 @@ export interface CourseDeckRow {
   deckSlug: string;
   position: number;
   unlockedTo: number;
-  pinnedCommit: string | null;
+  /** Snapshot the deck is served at once the year is archived; null = not pinned. */
+  pinnedSnapshotId: number | null;
   addedAt: Date;
 }
 
@@ -25,10 +26,15 @@ const notAssigned = () => new AppError(404, 'NOT_FOUND', 'This deck is not assig
 
 export async function listCourseDecks(db: Db, courseId: string): Promise<CourseDeckRow[]> {
   const rows = await db<CourseDeckRow[]>`
-    SELECT deck_slug AS deckSlug, position, unlocked_to AS unlockedTo, pinned_commit AS pinnedCommit, added_at AS addedAt
+    SELECT deck_slug AS deckSlug, position, unlocked_to AS unlockedTo, pinned_snapshot_id AS pinnedSnapshotId, added_at AS addedAt
     FROM course_decks WHERE course_id = ${courseId} ORDER BY position, deck_slug
   `;
-  return rows.map((r) => ({ ...r, position: Number(r.position), unlockedTo: Number(r.unlockedTo) }));
+  return rows.map((r) => ({
+    ...r,
+    position: Number(r.position),
+    unlockedTo: Number(r.unlockedTo),
+    pinnedSnapshotId: r.pinnedSnapshotId === null ? null : Number(r.pinnedSnapshotId),
+  }));
 }
 
 async function appendDeck(tx: TransactionSQL, courseId: string, slug: string): Promise<boolean> {

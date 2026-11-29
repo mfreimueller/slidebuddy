@@ -1,6 +1,6 @@
 import { sql, type SQLInstance } from '../db/sql.js';
 import type { ParticipationResponse } from './api_types.js';
-import { getDeckRepo } from './decks/repo.js';
+import { getDeckStore } from './decks/store.js';
 import type { Course } from './roster/index.js';
 
 /** Blocks a student in a course. Idempotent: the first block keeps its time and teacher. */
@@ -74,7 +74,7 @@ export async function courseParticipation(db: SQLInstance, course: Course): Prom
   const blockRows = await db<{ email: string }[]>`SELECT email FROM course_blocks WHERE course_id = ${course.id}`;
   const blocked = new Set(blockRows.map((b) => b.email));
 
-  const titles = new Map((await getDeckRepo().list()).decks.map((d) => [d.slug, d.title]));
+  const titles = new Map((await getDeckStore().list()).decks.map((d) => [d.slug, d.title]));
   const lessons = lessonRows.map((l) => ({
     presentationId: Number(l.id),
     startedAt: new Date(l.startedAt).toISOString(),
