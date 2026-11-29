@@ -28,11 +28,11 @@ describe('parseSigninHash', () => {
 
 describe('slideRangeText', () => {
 	it('says all when fully unlocked', () => {
-		expect(slideRangeText(24, 24)).toBe('All 24 slides');
-		expect(slideRangeText(30, 24)).toBe('All 24 slides');
+		expect(slideRangeText(24, 24)).toBe('Alle 24 Folien');
+		expect(slideRangeText(30, 24)).toBe('Alle 24 Folien');
 	});
 	it('shows the range otherwise', () => {
-		expect(slideRangeText(16, 28)).toBe('Slides 1–16 of 28');
+		expect(slideRangeText(16, 28)).toBe('Folien 1–16 von 28');
 	});
 });
 
@@ -44,8 +44,8 @@ describe('cleanPin', () => {
 
 describe('courseSubtitle', () => {
 	it('distinguishes archived courses', () => {
-		expect(courseSubtitle({ schoolYearId: '2026/27', archived: false, deckCount: 5 })).toBe('2026/27 · 5 decks to review');
-		expect(courseSubtitle({ schoolYearId: '2025/26', archived: true, deckCount: 1 })).toBe('Review only · 1 deck');
+		expect(courseSubtitle({ schoolYearId: '2026/27', archived: false, deckCount: 5 })).toBe('2026/27 · 5 Foliensätze zum Nachlesen');
+		expect(courseSubtitle({ schoolYearId: '2025/26', archived: true, deckCount: 1 })).toBe('Nur Nachlesen · 1 Foliensatz');
 	});
 });
 

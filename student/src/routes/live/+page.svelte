@@ -12,6 +12,7 @@
 	import SlideStage from '#lib/components/SlideStage.svelte';
 	import SlideView from '#lib/components/SlideView.svelte';
 	import TopBar from '#lib/components/TopBar.svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import { LiveViewer, slideTitle } from '#lib/live.svelte.js';
 	import { clearJoined, loadJoined } from '#lib/session.svelte.js';
 	import type { AnswerPayload } from '#lib/types.js';
@@ -65,8 +66,8 @@
 	}
 
 	function titleOf(i: number): string {
-		const t = slideTitle(viewer?.slide(i)?.html);
-		return t ?? `Slide ${i}`;
+		const title = slideTitle(viewer?.slide(i)?.html);
+		return title ?? t.common.slideN(i);
 	}
 
 	async function submit(answers: { exerciseId: string; payload: AnswerPayload }[]) {
@@ -80,7 +81,7 @@
 
 <svelte:window onkeydown={onKey} />
 <svelte:head>
-	<title>{st?.title ?? 'Live'} · SlideBuddy</title>
+	<title>{st?.title ?? t.live.pageTitle} · SlideBuddy</title>
 	{#if viewer?.css}
 		{@html `<style id="deck-css">${withApiOriginCss(viewer.css).replace(/<\/style/gi, '')}</style>`}
 	{/if}
@@ -94,32 +95,31 @@
 		<main class="over">
 			<div class="seal"><Icon name={viewer.problem === 'ended' ? 'check' : 'x'} size={56} /></div>
 			{#if viewer.problem === 'ended'}
-				<h1 class="t-h1">Presentation over</h1>
+				<h1 class="t-h1">{t.live.endedHeading}</h1>
 				<p class="t-body-l">
-					{lastTitle ? `“${lastTitle}” has` : 'The presentation has'} ended. If your teacher posts a review code, you can look
-					through the slides again.
+					{lastTitle ? t.live.endedLeadTitled(lastTitle) : t.live.endedLead}
 				</p>
 			{:else}
-				<h1 class="t-h1">You were removed</h1>
-				<p class="t-body-l">Your teacher removed you from this presentation. Ask them if this was a mistake.</p>
+				<h1 class="t-h1">{t.live.removedHeading}</h1>
+				<p class="t-body-l">{t.live.removedLead}</p>
 			{/if}
-			<Button variant="secondary" size="l" block onclick={joinAnother}>Join another presentation</Button>
+			<Button variant="secondary" size="l" block onclick={joinAnother}>{t.live.joinAnother}</Button>
 		</main>
 	</div>
 {:else if !st}
 	<TopBar name={joined?.name} />
 	<main class="boot" aria-busy="true">
-		{#if viewer?.offline}<p class="banner offline" role="status">Reconnecting…</p>{:else}<p>Loading…</p>{/if}
+		{#if viewer?.offline}<p class="banner offline" role="status">{t.live.reconnecting}</p>{:else}<p>{t.common.loading}</p>{/if}
 	</main>
 {:else}
 	<div class="viewer">
 		<TopBar name={joined?.name} />
-		{#if viewer?.offline}<p class="banner offline" role="status">Reconnecting…</p>{/if}
+		{#if viewer?.offline}<p class="banner offline" role="status">{t.live.reconnecting}</p>{/if}
 		<div class="layout">
 			<aside class="rail">
 				<div class="rail-head">
 					<h2 class="t-label-l mono">{st.title}</h2>
-					<p class="t-body-s muted">{visible.length} of {st.slideCount} slides unlocked</p>
+					<p class="t-body-s muted">{t.live.unlocked(visible.length, st.slideCount)}</p>
 				</div>
 				{@render list()}
 			</aside>
@@ -127,7 +127,7 @@
 			<section class="main">
 				<div class="titlebar">
 					<h1 class="t-label-l mono">{st.title}</h1>
-					<Badge tone="live" dot>Live</Badge>
+					<Badge tone="live" dot>{t.common.live}</Badge>
 				</div>
 
 				<SlideStage
@@ -136,12 +136,12 @@
 					{hasNext}
 					onprev={() => viewer?.step(-1)}
 					onnext={() => viewer?.step(1)}
-					position="Slide {current}{onNewest ? ' · newest' : ` of ${newest}`}"
+					position={onNewest ? t.live.positionNewest(current) : t.live.position(current, newest)}
 				>
 					{#snippet banner()}
 						{#if answerNow}
 							<p class="banner answer" role="status">
-								<strong>Answer now</strong><span>Your teacher started this exercise.</span>
+								<strong>{t.live.answerNow}</strong><span>{t.live.answerNowLead}</span>
 							</p>
 						{/if}
 					{/snippet}
@@ -160,9 +160,9 @@
 						<Icon name="eye" size={22} />
 						<div>
 							<p class="t-label-m">
-								{afterDashboard ? 'Look up — your teacher is still presenting' : `Look up — slide ${lockedNumber} is on the projector`}
+								{afterDashboard ? t.live.lookUpPresenting : t.live.lookUpProjector(lockedNumber)}
 							</p>
-							<p class="t-body-m muted">It unlocks here as soon as your teacher moves on.</p>
+							<p class="t-body-m muted">{t.live.unlocksSoon}</p>
 						</div>
 					</div>
 				{/if}
@@ -174,21 +174,21 @@
 {/if}
 
 {#snippet list()}
-	<h2 class="t-eyebrow list-title">Slides</h2>
+	<h2 class="t-eyebrow list-title">{t.common.slides}</h2>
 	<ol class="slides">
 		{#each visible as i (i)}
 			<li>
 				<button class="item" class:active={i === current} aria-current={i === current ? 'true' : undefined} onclick={() => viewer?.goTo(i)}>
 					<span class="num mono">{i}</span>
 					<span class="ttl">{titleOf(i)}</span>
-					{#if st?.kinds[i - 1] === 'exercise'}<Badge tone="info">Exercise</Badge>{/if}
+					{#if st?.kinds[i - 1] === 'exercise'}<Badge tone="info">{t.live.exercise}</Badge>{/if}
 				</button>
 			</li>
 		{/each}
 		{#if lockedNumber}
-			<li class="item locked" aria-label="Slide {lockedNumber}, locked">
+			<li class="item locked" aria-label={t.live.lockedSlide(lockedNumber)}>
 				<span class="num mono">{lockedNumber}</span>
-				<span class="ttl">{afterDashboard ? 'Coming up' : 'On the projector now'}</span>
+				<span class="ttl">{afterDashboard ? t.live.comingUp : t.live.onProjector}</span>
 				<Icon name="lock" size={18} />
 			</li>
 		{/if}

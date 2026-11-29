@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Logo from './Logo.svelte';
+	import LanguageSwitch from './LanguageSwitch.svelte';
 
 	// The name chip shows the student's own name: fine on their own device.
 	let { name }: { name?: string } = $props();
@@ -7,9 +8,12 @@
 
 <header>
 	<Logo />
-	{#if name}
-		<span class="chip"><span class="dot" aria-hidden="true"></span>{name}</span>
-	{/if}
+	<div class="right">
+		<LanguageSwitch />
+		{#if name}
+			<span class="chip"><span class="dot" aria-hidden="true"></span>{name}</span>
+		{/if}
+	</div>
 </header>
 
 <style>
@@ -20,11 +24,18 @@
 		gap: var(--space-3);
 		padding: var(--space-5);
 	}
+	.right {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-width: 0;
+	}
 	.chip {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-		max-width: 50%;
+		min-width: 0;
+		max-width: 100%;
 		padding: 6px 14px;
 		border: var(--border-width-default) solid var(--color-border-strong);
 		border-radius: var(--radius-full);

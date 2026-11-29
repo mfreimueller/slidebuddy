@@ -5,6 +5,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import TopBar from '#lib/components/TopBar.svelte';
 	import { handleSignedOut } from '#lib/course_guard.js';
 	import { courseSubtitle, firstName, loadSession, sapi, signOut, type StudentMe } from '#lib/student.js';
@@ -21,7 +22,7 @@
 		try {
 			me = await sapi<StudentMe>('/student/me');
 		} catch (err) {
-			if (!handleSignedOut(err)) error = err instanceof Error ? err.message : 'Something went wrong.';
+			if (!handleSignedOut(err)) error = errorText(err);
 		}
 	});
 
@@ -40,31 +41,31 @@
 	}
 </script>
 
-<svelte:head><title>Your courses · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.courses.pageTitle}</title></svelte:head>
 
 <TopBar name={firstName(me?.name || session?.name || '')} />
 <main>
-	<h1 class="t-h1">Your courses</h1>
+	<h1 class="t-h1">{t.common.yourCourses}</h1>
 	{#if error}
 		<p class="err" role="alert">{error}</p>
 	{:else if !me}
-		<p class="muted" aria-busy="true">Loading…</p>
+		<p class="muted" aria-busy="true">{t.common.loading}</p>
 	{:else}
 		{#if me.courses.length === 0}
-			<p class="t-body-l muted">You are not on any course list yet. Ask your teacher whether your school address is on it.</p>
+			<p class="t-body-l muted">{t.courses.empty}</p>
 		{/if}
 		{#each current as c (c.id)}
 			{@render card(c)}
 		{/each}
 		{#each archived as [year, list] (year)}
-			<h2 class="t-eyebrow muted">{year} · archived</h2>
+			<h2 class="t-eyebrow muted">{t.courses.archivedYear(year)}</h2>
 			{#each list as c (c.id)}
 				{@render card(c)}
 			{/each}
 		{/each}
-		<Button variant="secondary" size="l" block href={resolve('/') + '?add=1'}>Add a course code</Button>
-		<p class="t-body-s muted">Signed in as {me.email} on this device.</p>
-		<Button variant="ghost" block onclick={doSignOut}>Sign out</Button>
+		<Button variant="secondary" size="l" block href={resolve('/') + '?add=1'}>{t.courses.addCode}</Button>
+		<p class="t-body-s muted">{t.courses.signedInAs(me.email)}</p>
+		<Button variant="ghost" block onclick={doSignOut}>{t.common.signOut}</Button>
 	{/if}
 </main>
 
@@ -74,7 +75,7 @@
 			<span class="t-label-l">{c.name}</span>
 			<span class="t-body-s muted">{courseSubtitle(c)}</span>
 		</span>
-		{#if c.live}<Badge tone="live" dot>Live</Badge>{/if}
+		{#if c.live}<Badge tone="live" dot>{t.common.live}</Badge>{/if}
 		<Icon name="arrow-right" />
 	</a>
 {/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Icon from './Icon.svelte';
 
 	interface Props {
@@ -18,31 +19,31 @@
 
 {#if input === 'text'}
 	<div class="task">
-		<label for="{uid}-input">Your answer</label>
+		<label for="{uid}-input">{t.exercise.yourAnswer}</label>
 		<textarea
 			id="{uid}-input"
 			rows="6"
 			maxlength={MAX}
 			{readonly}
 			value={text}
-			placeholder={readonly ? undefined : (placeholder ?? 'Write your answer')}
+			placeholder={readonly ? undefined : (placeholder ?? t.exercise.openPlaceholder)}
 			oninput={(e) => onchange?.({ text: e.currentTarget.value })}
 		></textarea>
 		{#if !readonly && text.length >= COUNTER_FROM}
-			<p class="counter" class:limit={text.length >= MAX} aria-live="polite">{text.length} of {MAX}</p>
+			<p class="counter" class:limit={text.length >= MAX} aria-live="polite">{t.exercise.counter(text.length, MAX)}</p>
 		{/if}
 	</div>
 {:else if readonly}
 	<p class="doneRead">
 		{#if done}
-			<Icon name="check" size={16} /><span>Marked as done</span>
+			<Icon name="check" size={16} /><span>{t.exercise.markedDone}</span>
 		{:else}
-			<span class="muted">Not marked as done</span>
+			<span class="muted">{t.exercise.notMarkedDone}</span>
 		{/if}
 	</p>
 {:else}
 	<button type="button" class="toggle" class:on={done} aria-pressed={done} onclick={() => onchange?.(done ? {} : { done: true })}>
-		{done ? 'Done ✓' : 'Done'}
+		{done ? t.exercise.doneOn : t.exercise.done}
 	</button>
 {/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Icon from './Icon.svelte';
 
 	// Reports the chosen option upward; the exercise slide submits all answers together.
@@ -15,7 +16,7 @@
 	const revealed = $derived(correctIndex !== undefined);
 </script>
 
-<div class="options" role="radiogroup" aria-label="Answer options">
+<div class="options" role="radiogroup" aria-label={t.exercise.answerOptions}>
 	{#each options as option, i (i)}
 		{@const isCorrect = revealed && i === correctIndex}
 		{@const isWrongPick = revealed && value === i && i !== correctIndex}
@@ -34,9 +35,9 @@
 			<span class="marker" aria-hidden="true">{String.fromCharCode(65 + i)}</span>
 			<span class="text">{option}</span>
 			{#if isCorrect}
-				<span class="mark good"><Icon name="check" size={22} label="Correct answer" /></span>
+				<span class="mark good"><Icon name="check" size={22} label={t.exercise.correctAnswer} /></span>
 			{:else if isWrongPick}
-				<span class="mark bad"><Icon name="x" size={22} label="Your answer, not correct" /></span>
+				<span class="mark bad"><Icon name="x" size={22} label={t.exercise.wrongAnswer} /></span>
 			{/if}
 		</button>
 	{/each}

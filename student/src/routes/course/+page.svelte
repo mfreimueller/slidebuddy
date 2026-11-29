@@ -7,6 +7,7 @@
 	import AccessRevoked from '#lib/components/AccessRevoked.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import TopBar from '#lib/components/TopBar.svelte';
 	import { handleSignedOut, isRevoked } from '#lib/course_guard.js';
 	import { saveJoined } from '#lib/session.svelte.js';
@@ -35,7 +36,7 @@
 			else if (err instanceof ApiError && err.status === 404) view = 'notfound';
 			else {
 				view = 'error';
-				error = err instanceof Error ? err.message : 'Something went wrong.';
+				error = errorText(err);
 			}
 		}
 	});
@@ -52,7 +53,7 @@
 		} catch (err) {
 			if (handleSignedOut(err)) return;
 			if (isRevoked(err)) view = 'revoked';
-			else error = err instanceof ApiError && err.code === 'NOT_LIVE' ? 'The presentation just ended.' : err instanceof Error ? err.message : 'Something went wrong.';
+			else error = errorText(err);
 		} finally {
 			joining = false;
 		}
@@ -62,41 +63,41 @@
 	const name = $derived(firstName(session?.name ?? ''));
 </script>
 
-<svelte:head><title>{course?.name ?? 'Course'} · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.course.pageTitle(course?.name ?? null)}</title></svelte:head>
 
 {#if view === 'revoked'}
 	<AccessRevoked {name} />
 {:else}
 	<TopBar {name} />
 	<main>
-		<a class="back" href={resolve('/courses')}><Icon name="arrow-left" size={18} />Your courses</a>
+		<a class="back" href={resolve('/courses')}><Icon name="arrow-left" size={18} />{t.common.yourCourses}</a>
 		{#if view === 'loading'}
-			<p class="muted" aria-busy="true">Loading…</p>
+			<p class="muted" aria-busy="true">{t.common.loading}</p>
 		{:else if view === 'notfound'}
-			<h1 class="t-h1">We couldn’t find this course</h1>
-			<p class="t-body-l muted">It may not be one of your courses (any more).</p>
-			<Button variant="secondary" size="l" block href={resolve('/courses')}>Your courses</Button>
+			<h1 class="t-h1">{t.course.notFoundHeading}</h1>
+			<p class="t-body-l muted">{t.course.notFoundLead}</p>
+			<Button variant="secondary" size="l" block href={resolve('/courses')}>{t.common.yourCourses}</Button>
 		{:else if view === 'error' || !course}
 			<p class="err" role="alert">{error}</p>
 		{:else}
 			<div class="head">
 				<h1 class="t-h1">{course.name}</h1>
-				<p class="t-body-m muted">{course.subject} · {course.schoolYearId}{course.archived ? ' · archived' : ''}</p>
+				<p class="t-body-m muted">{course.subject} · {course.schoolYearId}{course.archived ? ` · ${t.course.archived}` : ''}</p>
 			</div>
 
 			{#if course.live && !course.archived}
-				<section class="live" aria-label="Live now">
-					<p class="t-label-m livelbl"><span class="dot" aria-hidden="true"></span>Live now</p>
+				<section class="live" aria-label={t.course.liveNow}>
+					<p class="t-label-m livelbl"><span class="dot" aria-hidden="true"></span>{t.course.liveNow}</p>
 					<h2 class="t-h2">{course.live.title}</h2>
-					<p class="t-body-m">Your teacher is presenting. Join to follow along and answer exercises.</p>
-					<Button size="l" block loading={joining} onclick={join}>Join</Button>
+					<p class="t-body-m">{t.course.liveLead}</p>
+					<Button size="l" block loading={joining} onclick={join}>{t.course.join}</Button>
 					{#if error}<p class="err" role="alert">{error}</p>{/if}
 				</section>
 			{/if}
 
-			<h2 class="t-eyebrow muted">Review</h2>
+			<h2 class="t-eyebrow muted">{t.course.reviewHeading}</h2>
 			{#if course.decks.length === 0}
-				<p class="t-body-m muted">Nothing to review yet. Decks appear here as your teacher presents them.</p>
+				<p class="t-body-m muted">{t.course.nothingToReview}</p>
 			{/if}
 			{#each course.decks as d (d.slug)}
 				<a class="card" href={deckHref(d.slug)}>
@@ -108,7 +109,7 @@
 				</a>
 			{/each}
 			{#if course.decks.length > 0}
-				<p class="t-body-s muted">Exercises are only shown live. More decks appear here as your teacher presents them.</p>
+				<p class="t-body-s muted">{t.course.exercisesLiveOnly}</p>
 			{/if}
 		{/if}
 	</main>

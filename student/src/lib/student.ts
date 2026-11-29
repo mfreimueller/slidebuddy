@@ -1,6 +1,7 @@
 // Student account (course sign-in): the session in localStorage, the API calls that need it and a few
 // pure helpers. Live participation keeps using the per-presentation token of session.svelte.ts.
 import { api, ApiError } from './api.js';
+import { t } from './i18n/index.svelte.js';
 import type { ReviewResponse } from './types.js';
 
 const SESSION_KEY = 'slidebuddy.student.session';
@@ -141,16 +142,16 @@ export function cleanPin(input: string): string {
 	return input.replace(/\D/g, '').slice(0, 6);
 }
 
-/** "All 24 slides" or "Slides 1–16 of 28". */
+/** "Alle 24 Folien" or "Folien 1–16 von 28". */
 export function slideRangeText(unlockedTo: number, slideCount: number): string {
-	if (unlockedTo >= slideCount) return `All ${slideCount} slides`;
-	return `Slides 1–${unlockedTo} of ${slideCount}`;
+	if (unlockedTo >= slideCount) return t.course.allSlides(slideCount);
+	return t.course.slideRange(unlockedTo, slideCount);
 }
 
-/** The "2026/27 · 5 decks to review" line of the course list. */
+/** The "2026/27 · 5 Foliensätze zum Nachlesen" line of the course list. */
 export function courseSubtitle(c: Pick<StudentMeCourse, 'schoolYearId' | 'archived' | 'deckCount'>): string {
-	const n = `${c.deckCount} deck${c.deckCount === 1 ? '' : 's'}`;
-	return c.archived ? `Review only · ${n}` : `${c.schoolYearId} · ${n} to review`;
+	const n = t.courses.decks(c.deckCount);
+	return c.archived ? t.courses.reviewOnly(n) : t.courses.toReview(c.schoolYearId, n);
 }
 
 export function firstName(name: string): string {
