@@ -11,7 +11,9 @@
 		| 'log-out'
 		| 'hourglass'
 		| 'grip'
-		| 'play';
+		| 'play'
+		| 'arrow-left'
+		| 'maximize';
 </script>
 
 <script lang="ts">
@@ -68,6 +70,10 @@
 			<circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" />
 			<circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
 		</g>
+	{:else if name === 'arrow-left'}
+		<path d="M19 12H5M12 19l-7-7 7-7" />
+	{:else if name === 'maximize'}
+		<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3" />
 	{:else if name === 'play'}
 		<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z" fill="currentColor" />
 	{/if}

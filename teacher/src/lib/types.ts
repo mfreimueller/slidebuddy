@@ -1,0 +1,114 @@
+// Mirrors backend/src/lib/api_types.ts (teacher-facing part). Keep in sync by hand.
+
+export type SlideKind = 'slide' | 'exercise' | 'dashboard';
+export type RunPhase = 'open' | 'closed' | 'revealed';
+
+export type Exercise =
+	| { id: string; type: 'mc'; title: string; question: string; options: string[]; correctIndex: number }
+	| { id: string; type: 'text'; title: string; prompt: string; accepted: string[]; caseSensitive: boolean }
+	| {
+			id: string;
+			type: 'parsons';
+			title: string;
+			description: string;
+			solution: { code: string; indent: number }[];
+			redHerrings: { code: string; indent: number }[];
+	  };
+
+export interface DeckSummary {
+	slug: string;
+	title: string;
+	slideCount: number;
+	exerciseSlideCount: number;
+	version: string;
+	/** Set when the current files do not parse. */
+	error?: string;
+}
+
+export interface DeckListing {
+	decks: DeckSummary[];
+	syncedAt: string;
+	commit?: string;
+}
+
+export interface SyncResult extends DeckListing {
+	pulled: boolean;
+	message?: string;
+}
+
+export interface PresentationListItem {
+	id: number;
+	deckSlug: string;
+	title: string;
+	liveCode: string;
+	startedAt: string;
+}
+
+export interface CreatePresentationResponse {
+	id: number;
+	liveCode: string;
+}
+
+export interface TeacherDeckResponse {
+	slug: string;
+	title: string;
+	version: string;
+	css: string;
+	slides: { index: number; kind: SlideKind; html: string; exercises: Exercise[] }[];
+}
+
+export type TeacherDistribution =
+	| { kind: 'mc'; options: { text: string; count: number; correct?: boolean }[] }
+	| {
+			kind: 'text';
+			correctCount: number;
+			wrongCount: number;
+			groups: { answer: string; count: number; correct?: boolean }[];
+	  }
+	| { kind: 'parsons'; correctCount: number; averageScore: number };
+
+export interface TeacherRunState {
+	slide: number;
+	phase: RunPhase;
+	answeredBy: number;
+	exercises: { id: string; answered: number; distribution?: TeacherDistribution }[];
+}
+
+export interface ParticipantView {
+	id: number;
+	name: string;
+	initials: string;
+	kicked: boolean;
+	online: boolean;
+	lastSeenAt: string;
+}
+
+export interface TeacherPresentationState {
+	id: number;
+	deckSlug: string;
+	title: string;
+	liveCode: string;
+	currentSlide: number;
+	maxReached: number;
+	rev: number;
+	deckVersion: string;
+	slideCount: number;
+	studentVisible: number[];
+	participants: ParticipantView[];
+	runs: TeacherRunState[];
+}
+
+export interface EndPresentationResponse {
+	reviewCode: { code: string; maxSlide: number } | null;
+}
+
+export interface ReviewCodeListItem {
+	id: number;
+	deckSlug: string;
+	deckTitle: string;
+	code: string;
+	maxSlide: number;
+	label: string | null;
+	createdAt: string;
+	revokedAt: string | null;
+}
