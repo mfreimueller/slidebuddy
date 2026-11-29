@@ -94,3 +94,13 @@ P10 student: review viewer + PDF print route; teacher PDF.
   (`correctIndex`, `accepted`, `solution`, `redHerrings`). Marp runs with `html: true` (teacher repo is trusted).
   Marp CSS is scoped to `div.marpit > section` — viewers must wrap slide html in `<div class="marpit">`.
   `visibleSlides(kinds, ctx)` / `isSlideVisible(kinds, ctx, i)` in `src/lib/visibility.ts`.
+- P2 (merged): libs `presentations.ts` (create/find/requireForTeacher/goto/bumpRev/touch/endPresentation/expireStale),
+  `participants.ts` (joinPresentation, findParticipantByToken, heartbeat, listParticipants → {name, initials, online},
+  kickParticipant), `answers.ts` (runs: startRun/closeRun/revealRun/findOpenRun/runsForPresentation; answers:
+  upsertAnswer/ownAnswers/answersForExercise/answerCounts), `review_codes.ts`. Live and review codes share one
+  namespace (`codeTaken`). One open run at a time (409 RUN_ACTIVE), a slide can't be restarted (409 RUN_EXISTS).
+  `goto` doesn't know the slide count → the route must bound it by the deck. Answers don't bump `rev` → the student
+  state ETag must combine `rev` with the participant's own answer state (e.g. `${rev}-${ownAnswerCount}`),
+  otherwise "answer received" never shows. Student heartbeats don't touch `last_activity_at`; teacher polls should.
+  `upsertAnswer` trusts the caller: the route checks run open + participant belongs to presentation + exercise id
+  belongs to the running slide.
