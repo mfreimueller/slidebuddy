@@ -258,7 +258,7 @@
 				{#each addGroups as group (group.label)}
 					<h4 class="t-label-s group-title">{group.label}</h4>
 					<ul>
-						{#each group.decks as d (d.path)}
+						{#each group.decks as d (d.slug)}
 							<li>
 								<label>
 									<input type="checkbox" value={d.slug} bind:group={selected} />
