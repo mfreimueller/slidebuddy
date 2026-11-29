@@ -84,3 +84,13 @@ Update `.claude/skills/create-exercise-json` to output `exercise` fenced blocks 
 P7 teacher: deck list + sync + start. P8 teacher: presentation view (stage, initials, controls, dashboard slide,
 end dialog), management view, review codes. P9 student: join + live viewer + exercise slide + read-only past exercise.
 P10 student: review viewer + PDF print route; teacher PDF.
+
+## Notes from reviews
+
+- P1 (merged): `parseDeck({slug, markdown, themes, assetBase, version}) → RenderedDeck`, `DeckError(message, slide?)`.
+  `Slide.exercises` still contain solutions → always map through `publicView` before sending to students.
+  `data-exercise="k"` is the 0-based index into `slide.exercises`. Exercise ids hash the *source* slide ordinal
+  (before dashboards), so they are stable across dashboard insertion. Exercise JSON uses the real schema
+  (`correctIndex`, `accepted`, `solution`, `redHerrings`). Marp runs with `html: true` (teacher repo is trusted).
+  Marp CSS is scoped to `div.marpit > section` — viewers must wrap slide html in `<div class="marpit">`.
+  `visibleSlides(kinds, ctx)` / `isSlideVisible(kinds, ctx, i)` in `src/lib/visibility.ts`.
