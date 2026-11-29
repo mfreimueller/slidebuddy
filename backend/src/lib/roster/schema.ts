@@ -22,7 +22,7 @@ const schoolYear = z
 
 export const courseFileSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.guid(),
     schoolYear,
     class: nonEmpty,
     subject: nonEmpty,
