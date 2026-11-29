@@ -143,3 +143,17 @@ Student: delete the old session page; keep the code-entry page restyled. `npm ru
   Public: `/api/review/:code`. Unknown token / ended → 410 PRESENTATION_ENDED, kicked → 403 KICKED,
   locked slide → 403 SLIDE_LOCKED. A started exercise slide stays visible while the teacher is on it (close/reveal).
   Distributions only for closed/revealed; `correct` flags only when revealed.
+
+## P11 — Fixes from the conductor's end-to-end run (2026-11-29, Chrome, pilot deck)
+Verified working: join via ?code=, remember-me, gating (teacher on 7 → student 1–6, server 403 on 7/8), forced jump,
+answer, close (neutral bars), reveal (projector + own verdict), end with review code, data deleted, no console errors.
+- F1 Presenter view drops key presses while a goto request is in flight (6× → only 1 step). Keep a local target
+  index, update the stage optimistically, coalesce: send goto for the latest target, ignore stale responses.
+- F2 Student "Look up — slide N is on the projector" is wrong when the teacher is on a slide the student can see
+  (slide 1, a running/closed exercise slide, or after going back). Add `projectorSlide` (= currentSlide) to
+  StudentState (backend + types + test); show the locked item/note only when projectorSlide isn't visible, with its number.
+- F3 Results slide: an exercise nobody answered shows "0 of 1 fully correct · 0%". Per-exercise answered counts must
+  be used; with 0 answers show "No answers".
+- F4 Projector exercise slide: the "2 exercises"/"Answer now" badge overlaps the deck theme's logo (top right). Move it
+  out of the logo area (e.g. under the heading, left-aligned).
+- F5 Teacher sidebar: "Decks" should stay active on /presentations/*.
