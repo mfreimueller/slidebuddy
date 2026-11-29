@@ -272,6 +272,25 @@ New sidebar entry **Courses** (replaces **Review codes**).
   `course_decks.unlocked_to` to `max(unlocked_to, max_reached)` (also on idle expiry).
 - **Ad-hoc**: the existing "Present" on the Decks page still creates an anonymous live-code presentation.
 
+### Designs
+
+Figma file `IIYNY7PYqcsWEPXcY57CAP` ("SlideBuddy UI"), page **Screens – Courses** (`61:852`). Same tokens,
+text styles and components as the rest of the redesign (page "Components").
+
+| Screen | Node |
+|---|---|
+| C1 Courses list (roster error banner, current + archived year) | `62:10` |
+| C2 Course – decks tab (order, unlocked-to, copy, present, code card) | `63:29` |
+| C3 Course – students tab (access state, revoke/restore) | `64:95` |
+| C4 Course – participation tab (lessons × students, CSV) | `64:331` |
+| C5 Copy deck to courses dialog | `65:188` |
+| C6 Delete school year dialog | `65:332` |
+| S1 Course code → school email | `66:290` |
+| S2 Check your mail + PIN | `66:319` |
+| S3 Your courses | `66:355` |
+| S4 Course home (live banner, review decks) | `66:403` |
+| S5 Access revoked | `66:452` |
+
 Authorisation: a teacher may manage a course only if their email is in `course.teachers`; otherwise 404.
 The teacher still has to exist in `teachers` (`npm run teacher:add`).
 
