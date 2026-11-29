@@ -52,8 +52,8 @@
 	<p class="t-code-m link">{joinLink(code).replace(/^https?:\/\//, '')}</p>
 	<p class="t-body-s">{t.courseCode.text}</p>
 	<div class="buttons">
-		<Button onclick={copy}>{copied ? t.common.copied : t.courseCode.copyForMoodle}</Button>
-		<Button variant="ghost" onclick={() => (confirmOpen = true)}>{t.courseCode.newCode}</Button>
+		<Button block onclick={copy}>{copied ? t.common.copied : t.courseCode.copyForMoodle}</Button>
+		<Button block variant="ghost" onclick={() => (confirmOpen = true)}>{t.courseCode.newCode}</Button>
 	</div>
 	{#if error}<p class="t-body-s err" role="alert">{error}</p>{/if}
 	<p class="t-body-s muted">{t.courseCode.rotateNote}</p>
@@ -93,8 +93,8 @@
 	}
 	.buttons {
 		display: flex;
-		align-items: center;
-		gap: var(--space-3);
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 	.err {
 		color: var(--color-text-danger);
