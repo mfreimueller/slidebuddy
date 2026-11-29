@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answeredCount, exerciseStatus, hasUnsavedChanges, timeText } from './exercise.js';
+import { answeredCount, normalizePayload, exerciseStatus, hasUnsavedChanges, timeText } from './exercise.js';
 import type { AnswerPayload } from './types.js';
 
 const mc = (choice: number): AnswerPayload => ({ type: 'mc', choice });
@@ -46,5 +46,22 @@ describe('timeText', () => {
 	it('returns null for missing or invalid input', () => {
 		expect(timeText(null)).toBeNull();
 		expect(timeText('nope')).toBeNull();
+	});
+});
+
+describe('open exercises', () => {
+	const open = (text: string): AnswerPayload => ({ type: 'open', text });
+	const done: AnswerPayload = { type: 'open', done: true };
+	it('counts text and done, not blank text or an untoggled Done', () => {
+		expect(answeredCount(['a'], { a: open('hello') })).toBe(1);
+		expect(answeredCount(['a'], { a: done })).toBe(1);
+		expect(answeredCount(['a'], { a: open('  \n ') })).toBe(0);
+		expect(answeredCount(['a'], { a: { type: 'open' } })).toBe(0);
+	});
+	it('normalises text (trim, LF) and compares normalised', () => {
+		expect(normalizePayload(open('  a\r\nb \n'))).toEqual({ type: 'open', text: 'a\nb' });
+		expect(normalizePayload(done)).toEqual(done);
+		expect(hasUnsavedChanges(['a'], { a: open(' hi\r\n') }, { a: open('hi') })).toBe(false);
+		expect(hasUnsavedChanges(['a'], { a: done }, { a: open('hi') })).toBe(true);
 	});
 });

@@ -1,15 +1,16 @@
 <script lang="ts">
 	import { withApiOrigin } from '#lib/assets.js';
 	import { untrack } from 'svelte';
-	import { answeredCount, exerciseStatus, hasUnsavedChanges, timeText } from '#lib/exercise.js';
+	import { answeredCount, exerciseStatus, isFilled, normalizePayload, hasUnsavedChanges, timeText } from '#lib/exercise.js';
 	import Badge from './Badge.svelte';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
 	import McTask from './McTask.svelte';
+	import OpenTask from './OpenTask.svelte';
 	import ParsonsTask from './ParsonsTask.svelte';
 	import TextTask from './TextTask.svelte';
 	import Verdict from './Verdict.svelte';
-	import type { AnswerPayload, StudentSlideResponse, SubmitAnswersResponse } from '#lib/types.js';
+	import type { AnswerPayload, PublicExercise, StudentSlideResponse, SubmitAnswersResponse } from '#lib/types.js';
 
 	interface Props {
 		slide: StudentSlideResponse;
@@ -75,11 +76,8 @@
 		try {
 			const answers = exercises
 				.map((ex) => ({ exerciseId: ex.id, payload: drafts[ex.id] }))
-				.filter((a): a is { exerciseId: string; payload: AnswerPayload } => {
-					if (!a.payload) return false;
-					return !(a.payload.type === 'text' && a.payload.answer.trim() === '');
-				})
-				.map((a) => (a.payload.type === 'text' ? { ...a, payload: { ...a.payload, answer: a.payload.answer.trim() } } : a));
+				.filter((a): a is { exerciseId: string; payload: AnswerPayload } => isFilled(a.payload))
+				.map((a) => ({ ...a, payload: normalizePayload(a.payload) }));
 			const res = await onsubmit(answers);
 			saved = Object.fromEntries(answers.map((a) => [a.exerciseId, a.payload]));
 			hasSubmitted = true;
@@ -91,7 +89,8 @@
 		}
 	}
 
-	const typeLabel = { mc: 'Multiple choice', text: 'Text answer', parsons: 'Parsons puzzle' } as const;
+	const typeLabel = (ex: PublicExercise) =>
+		ex.type === 'open' ? (ex.input === 'none' ? 'Discussion' : 'Open question') : { mc: 'Multiple choice', text: 'Text answer', parsons: 'Parsons puzzle' }[ex.type];
 </script>
 
 <div class="exercise">
@@ -104,12 +103,14 @@
 				{@const own = mine[ex.id]}
 				{@const sol = slide.solutions?.[ex.id]}
 				<section class="block" aria-label={ex.title}>
-					<p class="t-eyebrow eyebrow">{part.k + 1} of {exercises.length} · {typeLabel[ex.type]}</p>
+					<p class="t-eyebrow eyebrow">{part.k + 1} of {exercises.length} · {typeLabel(ex)}</p>
 					<div class="heading">
-						<h3 class="t-h3">
-							{ex.type === 'mc' ? ex.question : ex.type === 'text' ? ex.prompt : ex.description || ex.title}
+						<h3 class="t-h3" class:prompt={ex.type === 'open'}>
+							{ex.type === 'mc' ? ex.question : ex.type === 'text' || ex.type === 'open' ? ex.prompt : ex.description || ex.title}
 						</h3>
-						{#if revealed}
+						{#if ex.type === 'open'}
+							{#if revealed && !own}<span class="none">No answer</span>{/if}
+						{:else if revealed}
 							{#if own && own.score !== undefined}
 								<Verdict score={own.score} correct={own.correct === true} />
 							{:else}
@@ -134,6 +135,16 @@
 							accepted={sol?.type === 'text' ? sol.accepted : undefined}
 							correct={revealed && own ? own.correct === true : undefined}
 							onchange={(answer) => set(ex.id, { type: 'text', answer })}
+						/>
+					{:else if ex.type === 'open'}
+						{@const d = shown(ex.id)}
+						<OpenTask
+							input={ex.input}
+							text={d?.type === 'open' ? (d.text ?? '') : ''}
+							done={d?.type === 'open' && d.done === true}
+							placeholder={ex.placeholder}
+							readonly={!open}
+							onchange={(v) => set(ex.id, { type: 'open', ...v })}
 						/>
 					{:else}
 						{@const d = shown(ex.id)}
@@ -216,6 +227,9 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: var(--space-3);
+	}
+	.prompt {
+		white-space: pre-line;
 	}
 	.none {
 		color: var(--color-text-muted);

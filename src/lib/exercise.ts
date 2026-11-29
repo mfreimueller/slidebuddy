@@ -6,7 +6,18 @@ export type Drafts = Record<string, AnswerPayload | undefined>;
 /** A filled-in answer: a blank text answer does not count. */
 export function isFilled(p: AnswerPayload | undefined): p is AnswerPayload {
 	if (!p) return false;
-	return !(p.type === 'text' && p.answer.trim() === '');
+	if (p.type === 'text') return p.answer.trim() !== '';
+	if (p.type === 'open') return p.done === true || (p.text ?? '').trim() !== '';
+	return true;
+}
+
+/** The payload as it is sent: text trimmed, open text with LF line breaks, an untoggled Done dropped. */
+export function normalizePayload(p: AnswerPayload): AnswerPayload {
+	if (p.type === 'text') return { ...p, answer: p.answer.trim() };
+	if (p.type === 'open') {
+		return p.done === true ? { type: 'open', done: true } : { type: 'open', text: (p.text ?? '').replace(/\r\n?/g, '\n').trim() };
+	}
+	return p;
 }
 
 /** How many of the exercises have a filled-in answer, submitted or not. */
@@ -16,7 +27,7 @@ export function answeredCount(ids: string[], answers: Drafts): number {
 
 /** True when a filled-in draft differs from what was last saved (a text answer compares trimmed). */
 export function hasUnsavedChanges(ids: string[], drafts: Drafts, saved: Drafts): boolean {
-	const norm = (p: AnswerPayload) => JSON.stringify(p.type === 'text' ? { ...p, answer: p.answer.trim() } : p);
+	const norm = (p: AnswerPayload) => JSON.stringify(normalizePayload(p));
 	return ids.some((id) => {
 		const d = drafts[id];
 		if (!isFilled(d)) return false;

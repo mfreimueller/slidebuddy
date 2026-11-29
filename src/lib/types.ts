@@ -12,12 +12,15 @@ export interface PublicLine {
 export type PublicExercise =
 	| { id: string; type: 'mc'; title: string; question: string; options: string[] }
 	| { id: string; type: 'text'; title: string; prompt: string }
-	| { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] };
+	| { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] }
+	| { id: string; type: 'open'; title: string; prompt: string; input: 'text' | 'none'; placeholder?: string };
 
 export type AnswerPayload =
 	| { type: 'mc'; choice: number }
 	| { type: 'text'; answer: string }
-	| { type: 'parsons'; order: string[] };
+	| { type: 'parsons'; order: string[] }
+	/** Never graded: `text` for input 'text', `done` for input 'none'. */
+	| { type: 'open'; text?: string; done?: true };
 
 export type LookupResponse =
 	| { kind: 'live'; title: string }
