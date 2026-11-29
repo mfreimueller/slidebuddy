@@ -77,6 +77,13 @@ export interface TeacherPresentationState {
   runs: TeacherRunState[];
 }
 
+/** GET /api/teacher/decks/:slug/print: every printable slide (no exercise or dashboard slides). */
+export interface DeckPrintResponse {
+  title: string;
+  css: string;
+  slides: { index: number; html: string }[];
+}
+
 export interface EndPresentationResponse {
   reviewCode: { code: string; maxSlide: number } | null;
 }

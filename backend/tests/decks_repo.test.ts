@@ -165,6 +165,26 @@ describe('teacher routes', () => {
   });
 });
 
+describe('print route', () => {
+  it('requires a teacher, 404s for unknown decks and returns only plain slides', async () => {
+    setDeckRepo(new DeckRepo(FIXTURE));
+    expect((await app.request('/api/teacher/decks/06-tdd-first/print')).status).toBe(401);
+    const teacher = await signedInTeacher(db.current().db, 'print@example.org', 'Print');
+    expect((await teacher.call('GET', '/api/teacher/decks/nope/print')).status).toBe(404);
+
+    const res = await teacher.call('GET', '/api/teacher/decks/06-tdd-first/print');
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const deck = (await getDeckRepo().getDeck('06-tdd-first'))!;
+    const plain = deck.slides.filter((s) => s.kind === 'slide');
+    expect(plain.length).toBeLessThan(deck.slides.length);
+    expect(body.title).toBe(deck.title);
+    expect(typeof body.css).toBe('string');
+    expect(body.slides.map((s: { index: number }) => s.index)).toEqual(plain.map((s) => s.index));
+    expect(body.slides.every((s: { html: string }) => s.html.length > 0)).toBe(true);
+  });
+});
+
 describe('asset route', () => {
   let root: string;
   beforeAll(() => {
