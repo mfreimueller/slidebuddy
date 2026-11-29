@@ -1,41 +1,60 @@
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource-variable/atkinson-hyperlegible-mono';
 
-/* Shared design tokens (kept in sync with the student app). */
+/* Design tokens "Back-row legible". Keep in sync with the other app (teacher/student app.css)
+   and .scratch/plans/design-tokens.md. */
 :root {
-	--bg: #f6f6f3;
-	--surface: #ffffff;
-	--surface-alt: #efefea;
-	--border: #e2e2db;
-	--border-strong: #c9c9bf;
-	--text: #1a1b1e;
-	--text-muted: #6b6d75;
-	--text-inverse: #ffffff;
-	--primary: #3d5afe;
-	--primary-soft: #e8ecff;
-	--primary-dark: #2a3fc2;
-	--success: #1f8a4c;
-	--success-soft: #e3f4ea;
-	--danger: #d13b3b;
-	--danger-soft: #fbe6e6;
-	--warn: #b7791f;
-	--warn-soft: #fff1d6;
-	--code-bg: #16181d;
-	--code-text: #e6e8ee;
-	--code-muted: #8a90a0;
+	--color-bg-page: #f7f4ee;
+	--color-bg-surface: #ffffff;
+	--color-bg-subtle: #f1ede4;
+	--color-bg-selected: #e8ecff;
+	--color-bg-primary: #2741d6;
+	--color-bg-primary-hover: #1e33b0;
+	--color-bg-live: #fff3bf;
+	--color-bg-correct: #ddf3ec;
+	--color-bg-correct-strong: #0b7a5e;
+	--color-bg-incorrect: #fde8dd;
+	--color-bg-incorrect-strong: #c2410c;
+	--color-bg-partial: #fbf0d9;
+	--color-bg-partial-strong: #b7791f;
+	--color-bg-chart-neutral: #7c86b8;
+	--color-bg-stage: #10142a;
+	--color-text-primary: #1a1f36;
+	--color-text-secondary: #3a4060;
+	--color-text-muted: #5b6178;
+	--color-text-subtle: #8a8fa3;
+	--color-text-inverse: #ffffff;
+	--color-text-action: #2741d6;
+	--color-text-info: #1e33b0;
+	--color-text-live: #6b4e00;
+	--color-text-correct: #0b7a5e;
+	--color-text-incorrect: #c2410c;
+	--color-text-danger: #a3360a;
+	--color-text-partial: #8a5a12;
+	--color-border-default: #e3ded3;
+	--color-border-strong: #d9d3c7;
+	--color-border-selected: #2741d6;
+	--color-border-correct: #0b7a5e;
+	--color-border-incorrect: #c2410c;
+	--color-border-emphasis: #1a1f36;
+	--color-status-live: #e0a800;
+	--color-status-online: #0b7a5e;
+	--color-status-offline: #8a8fa3;
+	--space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
+	--space-8: 32px; --space-10: 40px; --space-12: 48px; --space-14: 56px; --space-20: 80px;
+	--radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-xl: 24px; --radius-full: 999px;
+	--border-width-thin: 1px; --border-width-default: 1.5px; --border-width-strong: 2px;
 
-	--font-sans: 'Inter Variable', system-ui, sans-serif;
-	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-	--radius: 8px;
-	--radius-lg: 12px;
+	--font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+	--font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
 }
 
 *,
 *::before,
 *::after {
 	box-sizing: border-box;
-	/* JetBrains Mono would draw <= as ≤, != as ≠, -> as → ... Students must see the characters they type.
-	   !important because the `font:` shorthand used in components resets ligatures. */
+	/* Students must see the characters they type (<=, !=, ->). !important because the `font:` shorthand
+	   used in components resets ligatures. */
 	font-variant-ligatures: none !important;
 }
 
@@ -45,11 +64,11 @@ html {
 
 body {
 	margin: 0;
-	background: var(--bg);
-	color: var(--text);
+	background: var(--color-bg-page);
+	color: var(--color-text-primary);
 	font-family: var(--font-sans);
-	font-size: 14px;
-	line-height: 1.5;
+	font-size: 16px;
+	line-height: 24px;
 }
 
 h1,
@@ -60,12 +79,32 @@ p {
 }
 
 button,
-input {
+input,
+textarea {
 	font: inherit;
 	color: inherit;
 }
 
 :focus-visible {
-	outline: 2px solid var(--primary);
+	outline: var(--border-width-strong) solid var(--color-border-selected);
 	outline-offset: 2px;
 }
+
+/* Text styles (weight size/line-height family, letter-spacing). */
+.t-h1 { font: 700 32px/40px var(--font-sans); letter-spacing: -0.01em; }
+.t-h2 { font: 700 26px/32px var(--font-sans); letter-spacing: -0.005em; }
+.t-h3 { font: 700 20px/26px var(--font-sans); }
+.t-body-l { font: 400 18px/27px var(--font-sans); }
+.t-body-m { font: 400 16px/24px var(--font-sans); }
+.t-body-s { font: 400 14px/20px var(--font-sans); }
+.t-label-l { font: 700 18px/22px var(--font-sans); }
+.t-label-m { font: 700 16px/20px var(--font-sans); }
+.t-label-s { font: 600 14px/18px var(--font-sans); }
+.t-eyebrow { font: 700 13px/16px var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase; }
+.t-code-l { font: 400 17px/24px var(--font-mono); }
+.t-code-m { font: 400 15px/22px var(--font-mono); }
+.t-code-display { font: 700 72px/80px var(--font-mono); letter-spacing: 0.04em; }
+.t-title-projector { font: 700 48px/56px var(--font-sans); letter-spacing: -0.01em; }
+.t-option-projector { font: 400 30px/38px var(--font-mono); }
+.t-number-projector { font: 700 40px/44px var(--font-mono); }
+.t-body-projector { font: 500 22px/30px var(--font-sans); }
