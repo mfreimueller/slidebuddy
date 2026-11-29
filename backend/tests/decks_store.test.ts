@@ -390,7 +390,7 @@ describe('fixture loader', () => {
     expect(deck?.slides.some((s) => s.html.includes('/api/decks/06-tdd-first/assets/meme.jpg'))).toBe(true);
     expect(deck?.css).toContain('Roboto+Condensed'); // from the theme CSS
     expect((await store().readAsset('06-tdd-first', 'meme.jpg'))!.body.length).toBeGreaterThan(100);
-    expect((await store().getSummary('06-tdd-first'))).toMatchObject({ exerciseSlideCount: 2, path: 'decks/06-tdd-first' });
+    expect((await store().getSummary('06-tdd-first'))).toMatchObject({ exerciseSlideCount: 2, path: 'decks' });
   });
 
   it('loads a nested layout: slug from the front matter, custom themes folder, nested assets', async () => {
@@ -408,6 +408,6 @@ describe('fixture loader', () => {
     const deck = await store().getDeck('nested-tdd');
     expect(deck?.css).toContain('rgb(9, 8, 7)');
     expect((await store().readAsset('nested-tdd', 'img/pic.png'))?.body.toString()).toBe('NESTED');
-    expect(await store().getSummary('nested-tdd')).toMatchObject({ folder: 'POS/3xHIF/06_TDD' });
+    expect(await store().getSummary('nested-tdd')).toMatchObject({ folder: 'POS/3xHIF' });
   });
 });

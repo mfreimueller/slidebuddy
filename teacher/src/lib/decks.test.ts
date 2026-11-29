@@ -3,13 +3,13 @@ import { groupDecks, groupLabel, matchesFilter, relativeTime, topFolder, topFold
 import type { DeckSummary } from "./types.js";
 
 const deck = (
-  path: string,
-  title = path,
-  slug = path.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+  folder: string,
+  title = folder,
+  slug = folder.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
 ): DeckSummary => ({
   slug,
-  path,
-  folder: path,
+  path: folder,
+  folder,
   title,
   slideCount: 1,
   exerciseSlideCount: 0,
@@ -22,23 +22,23 @@ const deck = (
 });
 
 describe("groupLabel", () => {
-  it("uses the parent folders", () => {
-    expect(groupLabel("POS/3xHIF/06_TDD_FIRST")).toBe("POS › 3xHIF");
-    expect(groupLabel("POS/intro")).toBe("POS");
-    expect(groupLabel("intro")).toBe("Oberste Ebene");
+  it("joins the folder segments", () => {
+    expect(groupLabel("POS/3xHIF")).toBe("POS › 3xHIF");
+    expect(groupLabel("POS")).toBe("POS");
+    expect(groupLabel("")).toBe("Oberste Ebene");
   });
 });
 
 describe("groupDecks", () => {
   const decks = [
-    deck("SYT/4AHIF/02_B"),
-    deck("POS/3xHIF/10_X"),
-    deck("POS/3xHIF/02_Y"),
-    deck("POS/1AHIF/01_Z"),
-    deck("root-deck"),
+    deck("SYT/4AHIF", "B"),
+    deck("POS/3xHIF", "Alpha", "pos-3xhif-10-alpha"),
+    deck("POS/3xHIF", "Zeta", "pos-3xhif-02-zeta"),
+    deck("POS/1AHIF", "Z"),
+    deck("", "Root"),
   ];
 
-  it("sorts groups alphabetically and decks by path", () => {
+  it("sorts groups alphabetically and decks by slug (lesson number), not title", () => {
     const groups = groupDecks(decks);
     expect(groups.map((g) => g.label)).toEqual([
       "POS › 1AHIF",
@@ -46,16 +46,13 @@ describe("groupDecks", () => {
       "SYT › 4AHIF",
       "Oberste Ebene",
     ]);
-    expect(groups[1]!.decks.map((d) => d.path)).toEqual([
-      "POS/3xHIF/02_Y",
-      "POS/3xHIF/10_X",
-    ]);
+    expect(groups[1]!.decks.map((d) => d.title)).toEqual(["Zeta", "Alpha"]);
   });
 
   it("filters by title, slug and path, all words must match", () => {
     const list = [
-      deck("POS/3xHIF/06_TDD", "Test driven development", "tdd"),
-      deck("POS/3xHIF/07_Git", "Git basics", "git"),
+      deck("POS/3xHIF", "Test driven development", "tdd"),
+      deck("POS/3xHIF", "Git basics", "git"),
     ];
     expect(matchesFilter(list[0]!, "driven pos")).toBe(true);
     expect(matchesFilter(list[0]!, "git")).toBe(false);
@@ -68,9 +65,9 @@ describe("groupDecks", () => {
 
 describe("topFolders", () => {
   it("lists distinct first segments, top level last", () => {
-    const decks = [deck("SYT/4AHIF/02_B"), deck("POS/3xHIF/10_X"), deck("POS/x"), deck("")];
+    const decks = [deck("SYT/4AHIF"), deck("POS/3xHIF"), deck("POS"), deck("")];
     expect(topFolders(decks)).toEqual(["POS", "SYT", ""]);
-    expect(topFolder(deck("POS/3xHIF/10_X"))).toBe("POS");
+    expect(topFolder(deck("POS/3xHIF"))).toBe("POS");
   });
 });
 

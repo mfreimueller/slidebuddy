@@ -300,7 +300,7 @@ export const en: Messages = {
 		},
 		notes: {
 			label: 'Speaker notes (only for you)',
-			placeholder: 'For example: mention the example from the last project …',
+			placeholder: 'For example: mention a project from last year …',
 			noteN: (n: number) => `Note ${n}`
 		},
 		image: {

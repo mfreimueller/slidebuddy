@@ -10,25 +10,25 @@ export interface DeckGroup {
 const byText = (a: string, b: string) =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
-/** "POS/3xHIF/06_TDD" -> "POS › 3xHIF" (the deck's own folder is the last segment and not part of the label). */
-export function groupLabel(path: string): string {
-  const parents = path.split("/").filter(Boolean).slice(0, -1);
-  return parents.length ? parents.join(" › ") : t.decks.topLevel;
+/** "POS/3xHIF" -> "POS › 3xHIF"; the localized "top level" label for ''. */
+export function groupLabel(folder: string): string {
+  const parts = folder.split("/").filter(Boolean);
+  return parts.length ? parts.join(" › ") : t.decks.topLevel;
 }
 
 /** Whether every word of `filter` occurs in the deck's title, slug or path (case-insensitive). */
 export function matchesFilter(deck: DeckSummary, filter: string): boolean {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-  const hay = `${deck.title} ${deck.slug} ${deck.path}`.toLowerCase();
+  const hay = `${deck.title} ${deck.slug} ${deck.folder}`.toLowerCase();
   return words.every((w) => hay.includes(w));
 }
 
-/** Decks grouped by folder: groups alphabetical, decks by path. An optional filter narrows the decks first. */
+/** Decks grouped by folder: groups alphabetical, decks by title. An optional filter narrows the decks first. */
 export function groupDecks(decks: DeckSummary[], filter = ""): DeckGroup[] {
   const groups = new Map<string, DeckSummary[]>();
   for (const d of decks) {
     if (!matchesFilter(d, filter)) continue;
-    const label = groupLabel(d.path);
+    const label = groupLabel(d.folder);
     groups.set(label, [...(groups.get(label) ?? []), d]);
   }
   return [...groups.entries()]
@@ -36,15 +36,15 @@ export function groupDecks(decks: DeckSummary[], filter = ""): DeckGroup[] {
     .sort(([a], [b]) => Number(a === t.decks.topLevel) - Number(b === t.decks.topLevel) || byText(a, b))
     .map(([label, list]) => ({
       label,
-      decks: [...list].sort((a, b) => byText(a.path, b.path)),
+      decks: [...list].sort((a, b) => byText(a.slug, b.slug)),
     }));
 }
 
 /** First folder segment, '' for decks at the top level. */
-export const topFolder = (deck: Pick<DeckSummary, "path">): string => deck.path.split("/").filter(Boolean)[0] ?? "";
+export const topFolder = (deck: Pick<DeckSummary, "folder">): string => deck.folder.split("/").filter(Boolean)[0] ?? "";
 
 /** The distinct first folder segments, sorted ('' = top level comes last). */
-export function topFolders(decks: Pick<DeckSummary, "path">[]): string[] {
+export function topFolders(decks: Pick<DeckSummary, "folder">[]): string[] {
   return [...new Set(decks.map(topFolder))].sort(
     (a, b) => Number(a === "") - Number(b === "") || byText(a, b),
   );

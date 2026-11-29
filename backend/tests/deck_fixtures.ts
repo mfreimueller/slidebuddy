@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { assetContentType } from '../src/lib/decks/assets.js';
 import { DECK_FILE, assignSlugs, frontMatterSlug, skippedDir } from '../src/lib/decks/discover.js';
+import { parentFolder } from '../src/lib/decks/import.js';
 import { getDeckStore, type DeckAssetInput } from '../src/lib/decks/store.js';
 
 // DB fixture loader for the tests: reads a deck folder (the layout of the decks repository) and writes
@@ -56,7 +57,7 @@ export async function loadDeckFolder(root: string, themesDir = 'themes'): Promis
   for (const [i, a] of assignSlugs(sources.map((s) => ({ path: s.folder, fmSlug: frontMatterSlug(s.markdown) }))).entries()) {
     if (a.error) continue;
     const { folder, markdown } = sources[i]!;
-    await store.upsertDeckFromFiles({ slug: a.slug, folder, markdown, assets: assetsOf(root, folder), source: 'import' });
+    await store.upsertDeckFromFiles({ slug: a.slug, folder: parentFolder(folder), markdown, assets: assetsOf(root, folder), source: 'import' });
     slugs.push(a.slug);
   }
   return slugs;

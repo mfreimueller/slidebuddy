@@ -84,6 +84,7 @@ describe('deck downloads', () => {
     expect(found.errors).toEqual([]);
     expect(found.themes.map((x) => x.name)).toContain('dl-theme');
     expect(found.decks.map((d) => d.slug)).toEqual(expect.arrayContaining(['all-a', 'all-b']));
+    expect(found.decks.filter((d) => d.slug.startsWith('all-')).map((d) => [d.slug, d.folder]).sort()).toEqual([['all-a', 'POS/3x'], ['all-b', '']]);
     expect(found.decks.find((d) => d.slug === 'all-a')!.assets.map((a) => a.path)).toEqual(['images/p.png']);
   });
 });

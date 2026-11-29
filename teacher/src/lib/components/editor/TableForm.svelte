@@ -17,7 +17,21 @@
 
 	const uid = $props.id();
 	const table = $derived(form.table);
-	let last = $state<HTMLInputElement | null>(null);
+	let last = $state<HTMLTextAreaElement | null>(null);
+
+	/** Grows a cell's height with its text (cells look like one line until the text needs more). */
+	function autosize(el: HTMLTextAreaElement, _text: string) {
+		const fit = () => {
+			el.style.height = 'auto';
+			el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+		};
+		fit();
+		const ro = new ResizeObserver(fit);
+		ro.observe(el);
+		return { update: fit, destroy: () => ro.disconnect() };
+	}
+	/** Cells are single-line in Markdown. */
+	const oneLine = (text: string) => text.replace(/\s*\r?\n\s*/g, ' ');
 
 	const commit = (next: TableData) => onchange({ ...form, table: next });
 	/** Row -1 is the header. */
@@ -93,7 +107,7 @@
 	</div>
 	<p class="hint">{t.editor.fields.tableHint}</p>
 	<div class="scroll">
-		<table>
+		<table style:min-width="{table.header.length * 120 + 112}px">
 			<thead>
 				<tr>
 					{#each table.header as h, c (c)}
@@ -120,7 +134,9 @@
 									<Icon name="x" size={16} />
 								</button>
 							</div>
-							<input
+							<textarea
+								rows="1"
+								use:autosize={h}
 								id={cellId(-1, c)}
 								class="head-cell"
 								style:text-align={table.align[c] || undefined}
@@ -128,9 +144,9 @@
 								placeholder={t.editor.fields.columnN(c + 1)}
 								aria-label={t.editor.fields.headerCell(c + 1)}
 								onfocus={(e) => (last = e.currentTarget)}
-								oninput={(e) => setHeader(c, e.currentTarget.value)}
+								oninput={(e) => setHeader(c, oneLine(e.currentTarget.value))}
 								onkeydown={(e) => onKey(e, -1, c)}
-							/>
+							></textarea>
 						</th>
 					{/each}
 					<th class="actions"></th>
@@ -141,15 +157,17 @@
 					<tr>
 						{#each row as cell, c (c)}
 							<td>
-								<input
+								<textarea
+									rows="1"
+									use:autosize={cell}
 									id={cellId(r, c)}
 									style:text-align={table.align[c] || undefined}
 									value={cell}
 									aria-label={t.editor.fields.cell(r + 1, c + 1)}
 									onfocus={(e) => (last = e.currentTarget)}
-									oninput={(e) => setCell(r, c, e.currentTarget.value)}
+									oninput={(e) => setCell(r, c, oneLine(e.currentTarget.value))}
 									onkeydown={(e) => onKey(e, r, c)}
-								/>
+								></textarea>
 							</td>
 						{/each}
 						<td class="actions">
@@ -209,19 +227,20 @@
 		padding-bottom: var(--space-2);
 	}
 	table {
+		width: 100%;
+		table-layout: fixed;
 		border-collapse: separate;
 		border-spacing: 0 var(--space-2);
 	}
 	th,
 	td {
-		min-width: 140px;
 		padding: 0 var(--space-1);
 		vertical-align: top;
 		font-weight: normal;
 	}
 	th.actions,
 	td.actions {
-		min-width: 0;
+		width: 112px;
 		white-space: nowrap;
 		vertical-align: middle;
 	}
@@ -241,20 +260,26 @@
 		background: var(--color-bg-surface);
 		font: 600 13px/18px var(--font-sans);
 	}
-	input {
+	textarea {
+		display: block;
+		box-sizing: border-box;
 		width: 100%;
-		height: 44px;
-		padding: 0 var(--space-3);
+		min-height: 44px;
+		padding: 10px var(--space-3);
+		resize: none;
+		overflow: hidden;
+		font-family: inherit;
+		line-height: 20px;
 		border: var(--border-width-default) solid var(--color-border-strong);
 		border-radius: var(--radius-md);
 		background: var(--color-bg-surface);
 		font-size: 16px;
 	}
-	input.head-cell {
+	textarea.head-cell {
 		background: var(--color-bg-subtle);
 		font-weight: 700;
 	}
-	input:focus {
+	textarea:focus {
 		outline: none;
 		border-color: var(--color-border-selected);
 	}

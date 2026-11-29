@@ -299,7 +299,7 @@ export const de = {
 		},
 		notes: {
 			label: 'Sprechernotizen (nur für dich)',
-			placeholder: 'Zum Beispiel: Beispiel aus dem letzten Projekt erwähnen …',
+			placeholder: 'Zum Beispiel: Projekt aus dem letzten Jahr erwähnen …',
 			noteN: (n: number) => `Notiz ${n}`
 		},
 		image: {

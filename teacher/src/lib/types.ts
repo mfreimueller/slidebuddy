@@ -19,7 +19,7 @@ export type Exercise =
 
 export interface DeckSummary {
 	slug: string;
-	/** Display folder of the deck, e.g. POS/3xHIF/06_TDD_FIRST (same as `folder`). */
+	/** Display folder of the deck, e.g. POS/3xHIF (parent path of the deck folder) (same as `folder`). */
 	path: string;
 	folder: string;
 	title: string;

@@ -43,6 +43,9 @@ export interface ImportReport {
 
 export interface FoundDeck {
   slug: string;
+  /** Path of the deck's own directory below the root (where `deck.md` lives). */
+  dir: string;
+  /** Display grouping: the parent path of `dir` ('' for decks at the root or directly below it). */
   folder: string;
   markdown: string;
   assets: DeckAssetInput[];
@@ -81,6 +84,9 @@ function assetsOf(root: string, folder: string, rel = ''): DeckAssetInput[] {
   return out;
 }
 
+/** Parent path of a deck directory: 'DBI/3xHIF/SQL/00_Intro' -> 'DBI/3xHIF/SQL', 'intro' -> ''. */
+export const parentFolder = (dir: string): string => (dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '');
+
 const themeName = (css: string, file: string) => /@theme\s+(\S+)/.exec(css)?.[1] ?? file.replace(/\.css$/, '');
 
 /** Decks (any folder with a deck.md) and theme CSS files below `dir`. */
@@ -100,7 +106,7 @@ export function readFolder(dir: string, themesDir = 'themes'): Found {
   for (const [i, a] of assignSlugs(sources.map((s) => ({ path: s.folder, fmSlug: frontMatterSlug(s.markdown) }))).entries()) {
     const { folder, markdown } = sources[i]!;
     if (a.error) errors.push({ folder: folder || '.', message: a.error });
-    else decks.push({ slug: a.slug, folder, markdown, assets: assetsOf(dir, folder) });
+    else decks.push({ slug: a.slug, dir: folder, folder: parentFolder(folder), markdown, assets: assetsOf(dir, folder) });
   }
   return { themes, decks, errors };
 }
@@ -122,6 +128,7 @@ interface ExistingDeck {
   markdown: string;
   importedHash: string | null;
   deleted: boolean;
+  updatedBy: number | null;
 }
 
 export async function importDecks(store: DeckStore, db: SQLInstance, opts: ImportOptions): Promise<ImportReport> {
@@ -147,8 +154,8 @@ export async function importDecks(store: DeckStore, db: SQLInstance, opts: Impor
   for (const deck of found.decks) {
     const entry = (status: ImportStatus, message?: string): ImportEntry => ({ name: deck.slug, folder: deck.folder, status, ...(message ? { message } : {}) });
     try {
-      const rows = await db<{ id: number; folder: string; markdown: string; importedHash: string | null; deletedAt: Date | null }[]>`
-        SELECT id, folder, markdown, imported_hash AS importedHash, deleted_at AS deletedAt FROM decks WHERE slug = ${deck.slug}
+      const rows = await db<{ id: number; folder: string; markdown: string; importedHash: string | null; deletedAt: Date | null; updatedBy: number | null }[]>`
+        SELECT id, folder, markdown, imported_hash AS importedHash, deleted_at AS deletedAt, updated_by AS updatedBy FROM decks WHERE slug = ${deck.slug}
       `;
       const row: ExistingDeck | undefined = rows[0] && { ...rows[0], deleted: rows[0].deletedAt !== null };
       if (!row) {
@@ -162,8 +169,16 @@ export async function importDecks(store: DeckStore, db: SQLInstance, opts: Impor
       const assetRows = await db<{ path: string; sha256: string }[]>`SELECT path, sha256 FROM deck_assets WHERE deck_id = ${row.id}`;
       const current = deckContentHash(row.markdown, Object.fromEntries(assetRows.map((a) => [a.path, a.sha256])));
       const incoming = deckContentHash(deck.markdown, assetMapOf(deck.assets));
-      if (incoming === current && row.folder === deck.folder && !row.deleted) {
-        decks.push(entry('unchanged'));
+      if (incoming === current && !row.deleted) {
+        if (row.folder === deck.folder) {
+          decks.push(entry('unchanged'));
+        } else if (!opts.force && row.updatedBy !== null) {
+          decks.push(entry('skipped', 'moved in the app (use --force to overwrite the folder)'));
+        } else {
+          // Folder-only change: no new revision.
+          if (!dry) await db`UPDATE decks SET folder = ${deck.folder} WHERE id = ${row.id}`;
+          decks.push(entry('updated', `folder ${row.folder || '.'} -> ${deck.folder || '.'}`));
+        }
         continue;
       }
       if (!opts.force && (row.deleted || row.importedHash !== current)) {

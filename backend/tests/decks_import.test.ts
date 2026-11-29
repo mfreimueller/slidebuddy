@@ -41,8 +41,8 @@ describe('import', () => {
     const first = await run({ dir: root });
     expect(first.counts).toMatchObject({ new: 3, error: 0 });
     expect(first.decks.map((d) => [d.name, d.status, d.folder])).toEqual([
-      ['pos-a', 'new', 'POS/a'],
-      ['pos-a-nested', 'new', 'POS/a/nested'],
+      ['pos-a', 'new', 'POS'],
+      ['pos-a-nested', 'new', 'POS/a'],
     ]);
     expect(first.themes).toEqual([{ name: 'school', status: 'new' }]);
 
@@ -57,6 +57,30 @@ describe('import', () => {
 
     const second = await run({ dir: root });
     expect(second.counts).toMatchObject({ new: 0, updated: 0, unchanged: 3, skipped: 0, error: 0 });
+  });
+
+  it('stores the parent path as folder (top-level decks get an empty folder)', async () => {
+    const root = tmp();
+    put(root, 'DBI/3xHIF/SQL/00_Introduction/deck.md', deck('Intro'));
+    put(root, 'top/deck.md', deck('Top'));
+    const r = await run({ dir: root });
+    expect(r.counts.error).toBe(0);
+    const rows = await t.current().db<{ slug: string; folder: string }[]>`SELECT slug, folder FROM decks WHERE slug IN ('dbi-3xhif-sql-00-introduction', 'top') ORDER BY slug`;
+    const byFolder = Object.fromEntries(rows.map((x) => [x.slug, x.folder]));
+    expect(Object.values(byFolder).sort()).toEqual(['', 'DBI/3xHIF/SQL']);
+    expect(byFolder['dbi-3xhif-sql-00-introduction']).toBe('DBI/3xHIF/SQL');
+  });
+
+  it('re-import updates the folder of an unchanged deck without a new revision', async () => {
+    const root = tmp();
+    put(root, 'POS/x/y/deck.md', deck('Y'));
+    await run({ dir: root });
+    // Old behaviour stored the deck's own folder.
+    await t.current().db`UPDATE decks SET folder = 'POS/x/y' WHERE slug = 'pos-x-y'`;
+    const r = await run({ dir: root });
+    expect(statusOf(r, 'pos-x-y')).toBe('updated');
+    expect(await store().getSummary('pos-x-y')).toMatchObject({ folder: 'POS/x', revision: 1 });
+    expect(statusOf(await run({ dir: root }), 'pos-x-y')).toBe('unchanged');
   });
 
   it('updates a deck changed in git and a changed theme', async () => {

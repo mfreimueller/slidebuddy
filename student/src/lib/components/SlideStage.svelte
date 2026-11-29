@@ -174,6 +174,7 @@
 		<div
 			class="content"
 			class:fit={active && overlay}
+			class:heightfit={!active && overlay}
 			class:scroll={active && !overlay}
 			style:width={active && overlay ? `${box.width}px` : undefined}
 			style:height={active && overlay ? `${box.height}px` : undefined}
@@ -228,6 +229,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
+	}
+	/* A slide in the page: as wide as the column, but never taller than the space under the top bar
+	   (--stage-reserve: top bar, page padding, controls and gaps), so Previous/Next stay in view. */
+	.content.heightfit {
+		width: 100%;
+		max-width: max(360px, calc((100vh - var(--stage-reserve, 290px)) * 16 / 9));
+		max-width: max(360px, calc((100dvh - var(--stage-reserve, 290px)) * 16 / 9));
+		margin-inline: auto;
 	}
 	.nav {
 		display: grid;
