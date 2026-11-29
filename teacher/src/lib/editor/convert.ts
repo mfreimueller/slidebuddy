@@ -32,6 +32,14 @@ function core(f: SlideForm): Core {
 		case 'code':
 		case 'image':
 			return { ...none, ...pick(f), items: f.list.items.length ? [f.list] : [] };
+		case 'table':
+			return {
+				...none,
+				...pick(f),
+				items: f.table.rows.length
+					? [{ ordered: false, start: 1, items: f.table.rows.map((r) => ({ text: r[0] ?? '', children: [] })) }]
+					: []
+			};
 		case 'twoColumns':
 			return { ...none, heading: f.heading, items: [f.left, f.right] };
 		case 'exercise':
@@ -77,6 +85,13 @@ export function convertForm(form: Form, target: SlideType): Form | null {
 				list: c.items.length ? merge(c.items) : emptyList(),
 				listPosition: 'after'
 			};
+		case 'table': {
+			// List items become the first column; the placeholder header and columns stay.
+			if (!c.items.length) return { ...t, ...common, ...slotsOf(c, t.heading) };
+			const cols = t.table.header.length;
+			const rows = merge(c.items).items.map((item) => [item.text, ...Array<string>(cols - 1).fill('')]);
+			return { ...t, ...common, ...slotsOf(c, t.heading), table: { ...t.table, rows } };
+		}
 		case 'twoColumns': {
 			let [l, r] = c.items;
 			if (l && !r && l.items.length >= 2) {

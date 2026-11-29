@@ -7,6 +7,7 @@
 	import CodeForm from './CodeForm.svelte';
 	import ExerciseForm from './ExerciseForm.svelte';
 	import ImageForm from './ImageForm.svelte';
+	import TableForm from './TableForm.svelte';
 	import TitleForm from './TitleForm.svelte';
 	import TwoColumnsForm from './TwoColumnsForm.svelte';
 
@@ -17,7 +18,7 @@
 	let { session, form }: Props = $props();
 
 	const uid = $props.id();
-	const kinds: SlideType[] = ['title', 'bullets', 'code', 'image', 'twoColumns', 'background', 'exercise'];
+	const kinds: SlideType[] = ['title', 'bullets', 'code', 'image', 'table', 'twoColumns', 'background', 'exercise'];
 	const set = (f: Form) => session.setForm(f);
 </script>
 
@@ -43,6 +44,8 @@
 		<CodeForm {form} onchange={set} />
 	{:else if form.type === 'image'}
 		<ImageForm {form} {session} onchange={set} />
+	{:else if form.type === 'table'}
+		<TableForm {form} onchange={set} />
 	{:else if form.type === 'twoColumns'}
 		<TwoColumnsForm {form} onchange={set} />
 	{:else if form.type === 'background'}

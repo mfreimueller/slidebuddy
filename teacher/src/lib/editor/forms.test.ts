@@ -13,6 +13,8 @@ const IMAGE = '## Bild\n\n![w:600 Beschreibung](images/a.png)\n\nUnterschrift';
 const IMAGE_HTML = '## Bild\n\n<img src="puml/a.png" alt="A" style="width:70%">';
 const COLUMNS =
 	'## Vergleich\n\n<div class="columns">\n<div>\n\n- a\n- b\n\n</div>\n<div>\n\n1. c\n2. d\n\n</div>\n</div>';
+const TABLE_MD = '## Typen\n\n| Typ | Größe |\n|---|---|\n| `int` | 4 Byte |\n| `boolean` | 1 Bit |';
+const TABLE_SPACED = '## Typen\n\n| Typ | Größe |\n| --- | --- |\n| int | 4 |';
 const BG = '![bg contain](meme.jpg)';
 const EXERCISE =
 	'## Quiz\n\n```exercise\n{\n  "type": "text",\n  "title": "T",\n  "prompt": "P",\n  "accepted": ["x"]\n}\n```';
@@ -27,6 +29,8 @@ describe('classify', () => {
 		[IMAGE, 'image'],
 		[IMAGE_HTML, 'image'],
 		[COLUMNS, 'twoColumns'],
+		[TABLE_MD, 'table'],
+		[TABLE_SPACED, 'table'],
 		[BG, 'background'],
 		[EXERCISE, 'exercise']
 	];
@@ -71,7 +75,12 @@ describe('classify', () => {
 
 	it('falls back to markdown with a reason', () => {
 		const cases: [string, RegExp][] = [
-			['## T\n\n| a | b |\n|---|---|\n| 1 | 2 |', /table/],
+			['## T\n\n| a | b\n|---|---\n| 1 | 2', /^table$/],
+			['## T\n\n| a | b |\n|---|---|\n| 1 |', /^table$/],
+			['## T\n\n| a |\n|---|\n| 1 |\n\n| b |\n|---|\n| 2 |', /several tables/],
+			['## T\n\n| a |\n|---|\n| 1 |\n\n```x\n1\n```', /table with code/],
+			['## T\n\n- l\n\n| a |\n|---|\n| 1 |', /table with list/],
+			['## T\n\n| a |\n| ----- |\n| 1 |', /style differs/],
 			['## T\n\n<table><tr><td>x</td></tr></table>', /custom html/],
 			['## T\n\n> quote', /blockquote/],
 			['## T\n\n```a\n1\n```\n\n```b\n2\n```', /several code/],
@@ -154,7 +163,7 @@ describe('canonical serialisation of edits', () => {
 
 describe('templates', () => {
 	it('every template is a form that round-trips', () => {
-		expect(TEMPLATE_KINDS).toHaveLength(8);
+		expect(TEMPLATE_KINDS).toHaveLength(9);
 		for (const kind of TEMPLATE_KINDS) {
 			const f = template(kind);
 			const md = fromForm(f);
@@ -179,7 +188,7 @@ describe('convertForm', () => {
 		expect((cols as { left: { items: unknown[] } }).left.items).toHaveLength(1);
 	});
 	it('converts title <-> bullets and every pair gives a valid form', () => {
-		const types: SlideType[] = ['title', 'bullets', 'code', 'image', 'twoColumns', 'background', 'exercise'];
+		const types: SlideType[] = ['title', 'bullets', 'code', 'image', 'table', 'twoColumns', 'background', 'exercise'];
 		for (const a of types) {
 			for (const b of types) {
 				const src = template(a === 'bullets' ? 'bullets' : (a as never));
@@ -188,6 +197,84 @@ describe('convertForm', () => {
 				expect(analyze(fromForm(out!)).reason, `${a}->${b}`).toBeNull();
 			}
 		}
-		expect(convertForm(toForm('## T\n\n| a |\n|---|\n'), 'bullets')).toBeNull();
+		expect(convertForm(toForm('## T\n\n| a |\n|---|\n'), 'bullets')).toMatchObject({ type: 'bullets' }); // a table form now
+		expect(convertForm(toForm('## T\n\n| a |\n| b | c'), 'bullets')).toBeNull(); // markdown slide
+	});
+});
+
+describe('table form', () => {
+	const tbl = (md: string) => {
+		const f = toForm(md);
+		if (f.type !== 'table') throw new Error(`not a table: ${fallbackReason(md)}`);
+		return f;
+	};
+
+	it('reads header, rows and the intro/box/outro slots', () => {
+		const md =
+			'## Typen\n\nEinleitung\n\n| Typ | Größe |\n|---|---|\n| int | 4 |\n\n<div class="highlight-box">\n<p>Merke</p>\n</div>\n\nSchluss';
+		const f = tbl(md);
+		expect(f).toMatchObject({
+			heading: 'Typen',
+			intro: 'Einleitung',
+			outro: 'Schluss',
+			box: { text: 'Merke' },
+			boxPosition: 'bottom',
+			table: { header: ['Typ', 'Größe'], rows: [['int', '4']], spaced: false }
+		});
+		roundTrips(md);
+		roundTrips('## T\n\n<div class="highlight-box">\n<p>Oben</p>\n</div>\n\n| a |\n|---|\n| 1 |');
+	});
+
+	it('reads and writes column alignment', () => {
+		const md = '## T\n\n| a | b | c | d |\n|:---|:---:|---:|---|\n| 1 | 2 | 3 | 4 |';
+		expect(tbl(md).table.align).toEqual(['left', 'center', 'right', '']);
+		roundTrips(md);
+		const spaced = '## T\n\n| a | b |\n| :--- | ---: |\n| 1 | 2 |';
+		expect(tbl(spaced).table).toMatchObject({ align: ['left', 'right'], spaced: true });
+		roundTrips(spaced);
+	});
+
+	it('handles empty cells, escaped pipes and inline code with a pipe', () => {
+		const md = '## T\n\n| | `a \\| b` | x \\| y |\n|---|---|---|\n| | **fett** | |';
+		const f = tbl(md);
+		expect(f.table.header).toEqual(['', '`a | b`', 'x | y']);
+		expect(f.table.rows).toEqual([['', '**fett**', '']]);
+		roundTrips(md);
+		f.table.rows[0]![0] = 'p|q';
+		expect(fromForm(f)).toContain('| p\\|q | **fett** | |');
+	});
+
+	it('keeps a double backslash before a delimiter', () => {
+		const md = '## T\n\n| a\\\\ | b |\n|---|---|\n| 1 | 2 |';
+		expect(tbl(md).table.header).toEqual(['a\\\\', 'b']);
+		roundTrips(md);
+	});
+
+	it('accepts a header-only table', () => {
+		const md = '## T\n\n| a | b |\n|---|---|';
+		expect(tbl(md).table.rows).toEqual([]);
+		roundTrips(md);
+	});
+
+	it('writes the canonical compact style for edits', () => {
+		const f = template('table');
+		expect(fromForm(f)).toBe(
+			'## Überschrift\n\n| Spalte 1 | Spalte 2 | Spalte 3 |\n|---|---|---|\n| Zelle | Zelle | Zelle |\n| Zelle | Zelle | Zelle |'
+		);
+	});
+
+	it('converts to and from bullets through the first column', () => {
+		const b = convertForm(toForm(BULLETS), 'table');
+		if (b?.type !== 'table') throw new Error();
+		expect(b.heading).toBe('Agenda');
+		expect(b.table.header).toHaveLength(3);
+		expect(b.table.rows.map((r) => r[0])).toEqual(['Eins', 'Zwei', 'Drei']);
+		expect(b.table.rows[0]).toHaveLength(3);
+		expect(analyze(fromForm(b)).reason).toBeNull();
+		const back = convertForm(b, 'bullets');
+		expect(back).toMatchObject({ type: 'bullets', heading: 'Agenda' });
+		expect((back as { list: { items: { text: string }[] } }).list.items.map((i) => i.text)).toEqual(['Eins', 'Zwei', 'Drei']);
+		const keep = convertForm(toForm('## T\n\n| a |\n|---|'), 'table');
+		expect(keep).toMatchObject({ type: 'table' });
 	});
 });

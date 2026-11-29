@@ -24,6 +24,18 @@ export interface ImageRef {
 	html: boolean;
 }
 
+export type Align = '' | 'left' | 'center' | 'right';
+
+export interface TableData {
+	header: string[];
+	/** One entry per column; '' = no alignment (`---`). */
+	align: Align[];
+	/** Body rows, each with exactly `header.length` cells. Cell text is inline Markdown, `|` unescaped. */
+	rows: string[][];
+	/** Authored as `| --- | --- |` instead of `|---|---|`; kept so that it round-trips. */
+	spaced: boolean;
+}
+
 export type Block =
 	| { kind: 'comment'; inner: string }
 	| { kind: 'heading'; level: number; text: string }
@@ -31,6 +43,7 @@ export type Block =
 	| { kind: 'div'; raw: string }
 	| { kind: 'list'; list: ListData }
 	| { kind: 'images'; images: ImageRef[] }
+	| { kind: 'table'; table: TableData }
 	| { kind: 'para'; text: string }
 	| { kind: 'other'; why: string };
 
@@ -80,6 +93,46 @@ function parseList(lines: string[]): Block {
 	return { kind: 'list', list: { ordered: ordered ?? false, start, items } };
 }
 
+/** Splits `| a | b \\| c |` into ['a', 'b | c']; null without the closing pipe. */
+function splitRow(line: string): string[] | null {
+	const cells: string[] = [];
+	let cur = '';
+	for (let i = 1; i < line.length; i++) {
+		const c = line[i]!;
+		if (c === '\\' && (line[i + 1] === '|' || line[i + 1] === '\\')) {
+			cur += line[i + 1] === '|' ? '|' : '\\\\';
+			i++;
+		} else if (c === '|') {
+			cells.push(cur.trim());
+			cur = '';
+		} else cur += c;
+	}
+	return cur.trim() === '' ? cells : null;
+}
+
+const DELIMITER_CELL = /^(:?)-+(:?)$/;
+
+/** A GFM pipe table with leading and trailing pipes; null for anything else. */
+function parseTable(lines: string[]): TableData | null {
+	if (lines.length < 2) return null;
+	const header = splitRow(lines[0]!);
+	const delim = splitRow(lines[1]!);
+	if (!header || !delim || header.length === 0 || delim.length !== header.length) return null;
+	const align: Align[] = [];
+	for (const d of delim) {
+		const m = DELIMITER_CELL.exec(d);
+		if (!m) return null;
+		align.push(m[1] && m[2] ? 'center' : m[1] ? 'left' : m[2] ? 'right' : '');
+	}
+	const rows: string[][] = [];
+	for (const l of lines.slice(2)) {
+		const cells = splitRow(l);
+		if (!cells || cells.length !== header.length) return null;
+		rows.push(cells);
+	}
+	return { header, align, rows, spaced: lines[1]!.startsWith('| ') };
+}
+
 function parseParagraph(lines: string[]): Block {
 	if (lines.every((l) => MD_IMAGE.test(l) || HTML_IMAGE.test(l))) {
 		const images: ImageRef[] = lines.map((l) => {
@@ -92,7 +145,10 @@ function parseParagraph(lines: string[]): Block {
 	}
 	const first = lines[0]!;
 	if (lines.some((l) => /^ {4,}\S/.test(l) || /^\t/.test(l))) return { kind: 'other', why: 'indented content' };
-	if (lines.some((l) => l.startsWith('|'))) return { kind: 'other', why: 'table' };
+	if (lines.some((l) => l.startsWith('|'))) {
+		const table = lines.every((l) => l.startsWith('|')) ? parseTable(lines) : null;
+		return table ? { kind: 'table', table } : { kind: 'other', why: 'table' };
+	}
 	if (lines.some((l) => l.startsWith('>'))) return { kind: 'other', why: 'blockquote' };
 	if (/^<[a-zA-Z]/.test(first) && !/^<(strong|em|code|a|b|i|br|span)\b/.test(first))
 		return { kind: 'other', why: 'custom html' };
@@ -210,4 +266,15 @@ export function fenceToMarkdown(info: string, body: string): string {
 	let marker = '```';
 	while (body.split('\n').some((l) => l.trimStart().startsWith(marker))) marker += '`';
 	return `${marker}${info}\n${body === '' ? '' : body + '\n'}${marker}`;
+}
+
+const escapeCell = (text: string) => text.replace(/\|/g, '\\|');
+
+export function tableToMarkdown(t: TableData): string {
+	const row = (cells: string[]) => `|${cells.map((c) => (c === '' ? ' ' : ` ${escapeCell(c)} `)).join('|')}|`;
+	const delim = t.align.map((a) => {
+		const d = a === 'center' ? ':---:' : a === 'left' ? ':---' : a === 'right' ? '---:' : '---';
+		return t.spaced ? ` ${d} ` : d;
+	});
+	return [row(t.header), `|${delim.join('|')}|`, ...t.rows.map(row)].join('\n');
 }

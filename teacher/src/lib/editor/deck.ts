@@ -4,7 +4,7 @@ import { template, type TemplateKind } from './templates';
 
 export type NewSlide = string | Form | TemplateKind;
 
-const TEMPLATE_NAMES = new Set(['title', 'bullets', 'numbered', 'code', 'image', 'twoColumns', 'background', 'exercise']);
+const TEMPLATE_NAMES = new Set(['title', 'bullets', 'numbered', 'code', 'image', 'table', 'twoColumns', 'background', 'exercise']);
 
 /** A bare string is Markdown unless it is exactly a template name. */
 function resolve(s: NewSlide): string {

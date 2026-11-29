@@ -5,7 +5,9 @@ import { reasonKey } from './reasons';
 describe('reasonKey', () => {
 	it('knows every reason the model produces for typical slides', () => {
 		const cases: [string, string][] = [
-			['| a | b |\n|---|---|\n| 1 | 2 |', 'table'],
+			['| a | b\n|---|---\n| 1 | 2', 'table'],
+			['## H\n\n| a |\n|---|\n| 1 |\n\n| b |\n|---|\n| 2 |', 'severalTables'],
+			['## H\n\n- l\n\n| a |\n|---|\n| 1 |', 'tableMixed'],
 			['## H\n\n> quote', 'blockquote'],
 			['# Only h1', 'headingLevel'],
 			['## H', 'headingOnly'],

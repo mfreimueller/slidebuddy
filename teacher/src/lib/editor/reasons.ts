@@ -8,6 +8,8 @@ export type ReasonKey =
 	| 'nestedList'
 	| 'indented'
 	| 'table'
+	| 'severalTables'
+	| 'tableMixed'
 	| 'blockquote'
 	| 'customHtml'
 	| 'imageMixed'
@@ -40,6 +42,8 @@ const TABLE: [RegExp, ReasonKey][] = [
 	[/^unsupported nested list/, 'nestedList'],
 	[/^indented content/, 'indented'],
 	[/^table$/, 'table'],
+	[/^several tables$/, 'severalTables'],
+	[/^table with /, 'tableMixed'],
 	[/^blockquote$/, 'blockquote'],
 	[/^custom html$/, 'customHtml'],
 	[/^image mixed with text$/, 'imageMixed'],

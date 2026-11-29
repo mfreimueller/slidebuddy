@@ -1,19 +1,22 @@
 import {
 	fenceToMarkdown,
 	listToMarkdown,
+	tableToMarkdown,
 	tokenize,
 	type Block,
 	type ImageRef,
-	type ListData
+	type ListData,
+	type TableData
 } from './blocks';
 
-export type { ListData, ListItem } from './blocks';
+export type { Align, ListData, ListItem, TableData } from './blocks';
 
 export type FormType =
 	| 'title'
 	| 'bullets'
 	| 'code'
 	| 'image'
+	| 'table'
 	| 'twoColumns'
 	| 'background'
 	| 'exercise';
@@ -85,6 +88,10 @@ export interface ImageForm extends Common, Slots, WithList {
 	type: 'image';
 	image: ImageData;
 }
+export interface TableForm extends Common, Slots {
+	type: 'table';
+	table: TableData;
+}
 export interface TwoColumnsForm extends Common {
 	type: 'twoColumns';
 	heading: string;
@@ -113,6 +120,7 @@ export type SlideForm =
 	| BulletsForm
 	| CodeForm
 	| ImageForm
+	| TableForm
 	| TwoColumnsForm
 	| BackgroundForm
 	| ExerciseForm;
@@ -252,6 +260,9 @@ export function fromForm(form: Form): string {
 		case 'image':
 			blocks = slots(form, { ...form, main: imageToMarkdown(form.image) }, head);
 			break;
+		case 'table':
+			blocks = slots(form, { main: tableToMarkdown(form.table) }, head);
+			break;
 		case 'twoColumns': {
 			const cols = `<div class="columns">\n<div>\n\n${listToMarkdown(form.left)}\n\n</div>\n<div>\n\n${listToMarkdown(form.right)}\n\n</div>\n</div>`;
 			blocks = [...head];
@@ -300,7 +311,7 @@ interface SlotResult {
 }
 
 /** Heading, [box], [paragraph], [list] / main content in either order, [box], [paragraph]. */
-function parseSlots(content: Block[], mainKind: 'fence' | 'images' | null): SlotResult | { reason: string } {
+function parseSlots(content: Block[], mainKind: 'fence' | 'images' | 'table' | null): SlotResult | { reason: string } {
 	const s: Slots = { heading: '', box: null, boxPosition: 'top', intro: '', outro: '' };
 	let list: ListData | null = null;
 	let listPosition: 'before' | 'after' = 'before';
@@ -354,6 +365,8 @@ function describeBlock(b: Block): string {
 			return b.why;
 		case 'div':
 			return 'custom html';
+		case 'table':
+			return 'table';
 		case 'images':
 			return b.images.length > 1 ? 'several images' : 'image';
 		case 'fence':
@@ -475,13 +488,20 @@ function tryParse(md: string): Parsed {
 	// code / image / bullets share the slot layout
 	const fences = content.filter((b) => b.kind === 'fence').length;
 	const imgs = content.filter((b) => b.kind === 'images').length;
+	const tables = content.filter((b) => b.kind === 'table').length;
+	if (tables > 1) return fail('several tables');
+	if (tables && (fences || imgs)) return fail('table with code block or image');
 	if (fences > 1) return fail('several code blocks');
 	if (fences && imgs) return fail('code block and image');
-	const mainKind = fences ? 'fence' : imgs ? 'images' : null;
+	const mainKind = fences ? 'fence' : imgs ? 'images' : tables ? 'table' : null;
 	const r = parseSlots(content, mainKind);
 	if ('reason' in r) return r;
 	const { slots: sl, list, listPosition, main } = r;
 	const extra = { list: list ?? emptyList(), listPosition };
+	if (main?.kind === 'table') {
+		if (list) return fail('table with list');
+		return { form: { type: 'table', ...common, ...sl, table: main.table } };
+	}
 	if (main?.kind === 'fence')
 		return { form: { type: 'code', ...common, ...sl, ...extra, language: main.info, code: main.body } };
 	if (main?.kind === 'images') {

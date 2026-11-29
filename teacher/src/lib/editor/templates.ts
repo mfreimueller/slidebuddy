@@ -6,6 +6,7 @@ export type TemplateKind =
 	| 'numbered'
 	| 'code'
 	| 'image'
+	| 'table'
 	| 'twoColumns'
 	| 'background'
 	| 'exercise';
@@ -16,6 +17,7 @@ export const TEMPLATE_KINDS: TemplateKind[] = [
 	'numbered',
 	'code',
 	'image',
+	'table',
 	'twoColumns',
 	'background',
 	'exercise'
@@ -65,6 +67,21 @@ export function template(kind: TemplateKind): SlideForm {
 				list: emptyList(),
 				listPosition: 'before' as const,
 				image: { src: '', alt: 'Bildbeschreibung', width: '', height: '', html: false }
+			};
+		case 'table':
+			return {
+				type: 'table',
+				...base,
+				...slots,
+				table: {
+					header: ['Spalte 1', 'Spalte 2', 'Spalte 3'],
+					align: ['', '', ''],
+					rows: [
+						['Zelle', 'Zelle', 'Zelle'],
+						['Zelle', 'Zelle', 'Zelle']
+					],
+					spaced: false
+				}
 			};
 		case 'twoColumns':
 			return {

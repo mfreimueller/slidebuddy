@@ -12,7 +12,7 @@
 	}
 	let { open = $bindable(), position, onpick }: Props = $props();
 
-	const kinds: NewSlideKind[] = ['title', 'bullets', 'code', 'image', 'twoColumns', 'background', 'exercise', 'markdown'];
+	const kinds: NewSlideKind[] = ['title', 'bullets', 'code', 'image', 'table', 'twoColumns', 'background', 'exercise', 'markdown'];
 	const label = (k: NewSlideKind) => (k === 'markdown' ? t.editor.types.markdown : t.editor.types[k === 'numbered' ? 'bullets' : k]);
 	const description = (k: NewSlideKind) => t.editor.newSlide.descriptions[k === 'numbered' ? 'bullets' : k];
 
@@ -43,7 +43,7 @@
 	}
 	.cards {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--space-3);
 		margin: 0;
 		padding: 0;
