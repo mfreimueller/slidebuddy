@@ -1,7 +1,3 @@
-import { goto } from '$app/navigation';
-import { resolve } from '$app/paths';
-import { session } from './session.svelte.js';
-
 const API = import.meta.env.VITE_API_URL ?? '/api';
 
 export class ApiError extends Error {
@@ -16,17 +12,27 @@ export class ApiError extends Error {
 }
 
 interface Options {
-	method?: 'GET' | 'POST' | 'PUT';
+	method?: 'GET' | 'POST';
 	body?: unknown;
-	/** Send the participant token. Default false: join and lookup have none yet. */
-	auth?: boolean;
+	/** Participant token; join and lookup have none yet. */
+	token?: string;
+	/** Sent as If-None-Match. */
+	etag?: string;
 }
 
-export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
-	const { method = 'GET', body, auth = false } = opts;
+export interface Raw<T> {
+	status: number;
+	data: T | null;
+	etag: string | null;
+}
+
+/** Like api() but exposes 304 (data null) and the ETag, for polling. */
+export async function apiRaw<T = unknown>(path: string, opts: Options = {}): Promise<Raw<T>> {
+	const { method = 'GET', body, token, etag } = opts;
 	const headers: Record<string, string> = {};
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
-	if (auth && session.token) headers.Authorization = `Bearer ${session.token}`;
+	if (token) headers.Authorization = `Bearer ${token}`;
+	if (etag) headers['If-None-Match'] = etag;
 
 	let res: Response;
 	try {
@@ -38,13 +44,20 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
 	} catch {
 		throw new ApiError(0, 'NETWORK', 'No connection. Check your Wi-Fi and try again.');
 	}
+	if (res.status === 304) return { status: 304, data: null, etag: res.headers.get('ETag') ?? etag ?? null };
 
-	const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
-	if (res.ok) return data as T;
+	const isJson = (res.headers.get('Content-Type') ?? '').includes('json');
+	const data = isJson ? await res.json().catch(() => ({})) : await res.text().catch(() => '');
+	if (res.ok) return { status: res.status, data: data as T, etag: res.headers.get('ETag') };
+	const err = (typeof data === 'object' ? data : {}) as Record<string, unknown>;
+	throw new ApiError(
+		res.status,
+		(err.error as string) ?? 'ERROR',
+		(err.message as string) ?? 'Something went wrong.',
+		err
+	);
+}
 
-	if (res.status === 401 && auth) {
-		session.clear();
-		await goto(resolve('/'));
-	}
-	throw new ApiError(res.status, data.error ?? 'ERROR', data.message ?? 'Something went wrong.', data);
+export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
+	return (await apiRaw<T>(path, opts)).data as T;
 }
