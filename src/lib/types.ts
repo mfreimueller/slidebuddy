@@ -19,7 +19,10 @@ export type AnswerPayload =
 	| { type: 'text'; answer: string }
 	| { type: 'parsons'; order: string[] };
 
-export type LookupResponse = { kind: 'live'; title: string } | { kind: 'review'; title: string; maxSlide: number };
+export type LookupResponse =
+	| { kind: 'live'; title: string }
+	| { kind: 'review'; title: string; maxSlide: number }
+	| { kind: 'course'; title: string };
 
 export interface JoinResponse {
 	token: string;

@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import AccessRevoked from '#lib/components/AccessRevoked.svelte';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import ExerciseSlide from '#lib/components/ExerciseSlide.svelte';
@@ -83,7 +84,9 @@
 	{/if}
 </svelte:head>
 
-{#if viewer?.problem}
+{#if viewer?.problem === 'revoked'}
+	<AccessRevoked name={joined?.name} />
+{:else if viewer?.problem}
 	<div class="screen">
 		<TopBar />
 		<main class="over">

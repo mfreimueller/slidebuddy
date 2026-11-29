@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	clearSession,
+	cleanPin,
+	courseSubtitle,
+	loadSession,
+	parseSigninHash,
+	reviewQuery,
+	reviewSourceFromParams,
+	saveSession,
+	slideRangeText
+} from './student.js';
+
+describe('parseSigninHash', () => {
+	it('reads the token of a sign-in link', () => {
+		expect(parseSigninHash('#/signin?t=abc_DEF-123')).toBe('abc_DEF-123');
+		expect(parseSigninHash('#signin?t=x')).toBe('x');
+	});
+	it('ignores other fragments and empty tokens', () => {
+		expect(parseSigninHash('')).toBeNull();
+		expect(parseSigninHash('#/other?t=x')).toBeNull();
+		expect(parseSigninHash('#/signin?t=')).toBeNull();
+		expect(parseSigninHash('#/signin')).toBeNull();
+	});
+});
+
+describe('slideRangeText', () => {
+	it('says all when fully unlocked', () => {
+		expect(slideRangeText(24, 24)).toBe('All 24 slides');
+		expect(slideRangeText(30, 24)).toBe('All 24 slides');
+	});
+	it('shows the range otherwise', () => {
+		expect(slideRangeText(16, 28)).toBe('Slides 1–16 of 28');
+	});
+});
+
+describe('cleanPin', () => {
+	it('keeps digits only, max 6', () => {
+		expect(cleanPin('48 12-3x4567')).toBe('481234');
+	});
+});
+
+describe('courseSubtitle', () => {
+	it('distinguishes archived courses', () => {
+		expect(courseSubtitle({ schoolYearId: '2026/27', archived: false, deckCount: 5 })).toBe('2026/27 · 5 decks to review');
+		expect(courseSubtitle({ schoolYearId: '2025/26', archived: true, deckCount: 1 })).toBe('Review only · 1 deck');
+	});
+});
+
+describe('review source', () => {
+	it('prefers the course source and round-trips the query', () => {
+		const src = reviewSourceFromParams(new URLSearchParams('course=c1&deck=06 x&code=abc'));
+		expect(src).toEqual({ kind: 'course', courseId: 'c1', slug: '06 x' });
+		expect(reviewQuery(src!)).toBe('?course=c1&deck=06%20x');
+		expect(reviewSourceFromParams(new URLSearchParams('code=abc234'))).toEqual({ kind: 'code', code: 'ABC234' });
+		expect(reviewSourceFromParams(new URLSearchParams(''))).toBeNull();
+	});
+});
+
+describe('session storage', () => {
+	const store = new Map<string, string>();
+	beforeEach(() => {
+		store.clear();
+		vi.stubGlobal('localStorage', {
+			getItem: (k: string) => store.get(k) ?? null,
+			setItem: (k: string, v: string) => void store.set(k, v),
+			removeItem: (k: string) => void store.delete(k)
+		});
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('saves, loads and clears', () => {
+		expect(loadSession()).toBeNull();
+		saveSession({ sessionToken: 't', email: 'a@s.at', name: 'Anna' });
+		expect(loadSession()).toEqual({ sessionToken: 't', email: 'a@s.at', name: 'Anna' });
+		clearSession();
+		expect(loadSession()).toBeNull();
+	});
+	it('survives corrupt or blocked storage', () => {
+		store.set('slidebuddy.student.session', '{nope');
+		expect(loadSession()).toBeNull();
+		vi.stubGlobal('localStorage', {
+			getItem: () => {
+				throw new Error('blocked');
+			},
+			setItem: () => {
+				throw new Error('blocked');
+			},
+			removeItem: () => {
+				throw new Error('blocked');
+			}
+		});
+		expect(loadSession()).toBeNull();
+		expect(() => saveSession({ sessionToken: 't', email: 'e', name: '' })).not.toThrow();
+		expect(() => clearSession()).not.toThrow();
+	});
+});

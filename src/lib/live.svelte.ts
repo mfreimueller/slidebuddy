@@ -4,7 +4,7 @@ import type { AnswerPayload, StudentSlideResponse, StudentState, SubmitAnswersRe
 
 const POLL_MS = 2000;
 
-export type Problem = 'ended' | 'kicked' | null;
+export type Problem = 'ended' | 'kicked' | 'revoked' | null;
 
 export function slideTitle(html: string | undefined): string | null {
 	if (!html) return null;
@@ -66,6 +66,7 @@ export class LiveViewer {
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 410) return this.fail('ended');
 			if (err instanceof ApiError && err.status === 403 && err.code === 'KICKED') return this.fail('kicked');
+			if (err instanceof ApiError && err.status === 403 && err.code === 'REVOKED') return this.fail('revoked');
 			if (err instanceof ApiError && err.status === 0) this.offline = true;
 			// Other errors (5xx): keep trying, the next poll may succeed.
 		}
@@ -151,6 +152,7 @@ export class LiveViewer {
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 410) this.fail('ended');
 			else if (err instanceof ApiError && err.status === 403 && err.code === 'KICKED') this.fail('kicked');
+			else if (err instanceof ApiError && err.status === 403 && err.code === 'REVOKED') this.fail('revoked');
 			else if (!(err instanceof ApiError && err.code === 'SLIDE_LOCKED') && this.current === i) {
 				this.slideError = err instanceof Error ? err.message : 'Could not load this slide.';
 			}

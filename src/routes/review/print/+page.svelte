@@ -2,18 +2,20 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { ApiError } from '#lib/api.js';
+	import { fetchReview, reviewQuery, reviewSourceFromParams } from '#lib/student.js';
 	import Button from '#lib/components/Button.svelte';
 	import PrintSheet from '#lib/components/PrintSheet.svelte';
 	import type { ReviewResponse } from '#lib/types.js';
 
-	const code = (page.url.searchParams.get('code') ?? '').toUpperCase();
+	const source = reviewSourceFromParams(page.url.searchParams);
 	let review = $state<ReviewResponse | null>(null);
 	let error = $state<string | null>(null);
 
 	onMount(async () => {
 		try {
-			review = await api<ReviewResponse>(`/review/${encodeURIComponent(code)}`);
+			if (!source) throw new ApiError(404, 'NOT_FOUND', 'Not found.');
+			review = await fetchReview(source);
 		} catch (e) {
 			error =
 				e instanceof ApiError && e.status === 404
@@ -23,7 +25,7 @@
 						: 'Something went wrong.';
 		}
 	});
-	const back = `${resolve('/review')}?code=${encodeURIComponent(code)}`;
+	const back = `${resolve('/review')}${source ? reviewQuery(source) : ''}`;
 </script>
 
 {#if review}
