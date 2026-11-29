@@ -80,14 +80,14 @@
 			<p class="err" role="alert">{error}</p>
 		{:else}
 			<div class="head">
-				<h1 class="t-h1 mono">{course.name}</h1>
+				<h1 class="t-h1">{course.name}</h1>
 				<p class="t-body-m muted">{course.subject} · {course.schoolYearId}{course.archived ? ' · archived' : ''}</p>
 			</div>
 
 			{#if course.live && !course.archived}
 				<section class="live" aria-label="Live now">
 					<p class="t-label-m livelbl"><span class="dot" aria-hidden="true"></span>Live now</p>
-					<h2 class="t-h2 mono">{course.live.title}</h2>
+					<h2 class="t-h2">{course.live.title}</h2>
 					<p class="t-body-m">Your teacher is presenting. Join to follow along and answer exercises.</p>
 					<Button size="l" block loading={joining} onclick={join}>Join</Button>
 					{#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -101,13 +101,15 @@
 			{#each course.decks as d (d.slug)}
 				<a class="card" href={deckHref(d.slug)}>
 					<span class="txt">
-						<span class="t-label-l mono">{d.title}</span>
+						<span class="t-label-l">{d.title}</span>
 						<span class="t-body-s muted">{slideRangeText(d.unlockedTo, d.slideCount)}</span>
 					</span>
 					<Icon name="arrow-right" />
 				</a>
 			{/each}
-			<p class="t-body-s muted">Exercises are only shown live. More decks appear here as your teacher presents them.</p>
+			{#if course.decks.length > 0}
+				<p class="t-body-s muted">Exercises are only shown live. More decks appear here as your teacher presents them.</p>
+			{/if}
 		{/if}
 	</main>
 {/if}
@@ -120,9 +122,6 @@
 		max-width: 520px;
 		margin: 0 auto;
 		padding: 0 var(--space-5) var(--space-8);
-	}
-	.mono {
-		font-family: var(--font-mono);
 	}
 	.muted {
 		margin: 0;

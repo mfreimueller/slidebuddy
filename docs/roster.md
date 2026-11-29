@@ -43,9 +43,9 @@ Locally, `backend/fixtures/roster/` is used.
     "demo@example.org"
   ],
   "students": [
-    { "email": "max.muster@example.org", "name": "Max Muster" },
-    { "email": "anna.berger@example.org", "name": "Anna Berger" },
-    { "email": "lena.huber@example.org", "name": "Lena Huber" }
+    { "email": "max.muster@example.org", "name": "Max Muster", "lastName": "Muster" },
+    { "email": "anna.berger@example.org", "name": "Anna Berger", "lastName": "Berger" },
+    { "email": "lena.huber@example.org", "name": "Lena Huber", "lastName": "Huber" }
   ]
 }
 ```
@@ -61,7 +61,7 @@ Locally, `backend/fixtures/roster/` is used.
 | `subject` | Subject, may span parallel classes, e.g. `POS 3xHIF`. Not empty. |
 | `name` | Display name of the course, e.g. `POS 3EHIF`. Not empty. |
 | `teachers` | At least one email. A teacher sees and manages the course only if listed here **and** having a SlideBuddy account (`npm run teacher:add`). |
-| `students` | Every student of this course, `email` + `name`. May be empty. |
+| `students` | Every student of this course: `email` + `name` (display name), optional `lastName`. May be empty. Students are listed sorted by `lastName` (without it: by `name`), then `name`. |
 
 Emails are trimmed and lowercased (`Max.Muster@School.at` and `max.muster@school.at` are the same person);
 the same email twice in one course is an error. A student's email is their identity across all courses.

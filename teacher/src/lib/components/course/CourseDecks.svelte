@@ -317,6 +317,7 @@
 	.deck {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: var(--space-4);
 		padding: var(--space-4) var(--space-5);
 		border: var(--border-width-thin) solid var(--color-border-default);
@@ -327,10 +328,11 @@
 		border-color: var(--color-border-incorrect);
 	}
 	.info {
-		flex: 1;
-		min-width: 160px;
+		flex: 1 1 240px;
+		min-width: 0;
 	}
 	.controls {
+		flex: 0 0 auto;
 		justify-content: flex-end;
 	}
 	.order {
@@ -405,10 +407,5 @@
 		display: flex;
 		justify-content: flex-end;
 		gap: var(--space-3);
-	}
-	@media (max-width: 900px) {
-		.deck {
-			flex-wrap: wrap;
-		}
 	}
 </style>

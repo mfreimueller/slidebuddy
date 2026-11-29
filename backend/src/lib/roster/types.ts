@@ -18,8 +18,8 @@ export interface Course {
   schoolYearId: string;
   /** Lowercase emails. */
   teachers: string[];
-  /** Lowercase emails, sorted by name. */
-  students: { email: string; name: string }[];
+  /** Lowercase emails, sorted by `lastName` (fallback `name`), then `name`. */
+  students: { email: string; name: string; lastName?: string | undefined }[];
 }
 
 export interface RosterError {

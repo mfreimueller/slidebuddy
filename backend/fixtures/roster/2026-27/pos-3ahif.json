@@ -15,11 +15,13 @@
   "students": [
     {
       "email": "paul.wagner@example.org",
-      "name": "Paul Wagner"
+      "name": "Paul Wagner",
+      "lastName": "Wagner"
     },
     {
       "email": "sophie.gruber@example.org",
-      "name": "Sophie Gruber"
+      "name": "Sophie Gruber",
+      "lastName": "Gruber"
     }
   ]
 }

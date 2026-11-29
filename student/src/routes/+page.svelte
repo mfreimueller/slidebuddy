@@ -16,6 +16,7 @@
 		clearSession,
 		cleanPin,
 		courseForCode,
+		formatCode,
 		loadSession,
 		parseSigninHash,
 		sapi,
@@ -251,7 +252,7 @@
 			</div>
 		{:else if step === 'email'}
 			<div class="head">
-				<span class="chip"><Badge tone="neutral">{title} · {code}</Badge></span>
+				<span class="chip"><Badge tone="neutral">{title} · {formatCode(code)}</Badge></span>
 				<h1 class="t-h1">Sign in with your school email</h1>
 				<p class="t-body-l">
 					This code belongs to the course {title}. We mail you a sign-in link — you only need to do this once per device.

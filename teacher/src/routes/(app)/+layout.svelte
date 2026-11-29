@@ -6,6 +6,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import { nav as navHint } from '#lib/nav.svelte.js';
 
 	let { children } = $props();
 
@@ -24,7 +25,7 @@
 		{ href: '/courses', label: 'Courses', also: [] as string[] }
 	];
 	const isActive = (item: (typeof nav)[number]) =>
-		[item.href, ...item.also].some((p) => page.url.pathname === p || page.url.pathname.startsWith(p + '/'));
+		navHint.section ? item.href === navHint.section : [item.href, ...item.also].some((p) => page.url.pathname === p || page.url.pathname.startsWith(p + '/'));
 
 	async function signOut() {
 		try {

@@ -10,6 +10,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StageSlide from '#lib/components/StageSlide.svelte';
+	import { nav } from '#lib/nav.svelte.js';
 	import { LivePresentation } from '#lib/presentation.svelte.js';
 	import { onlineCount, slideTitle, visibilityHint } from '#lib/presenting.js';
 	import type { EndPresentationResponse, ParticipantView } from '#lib/types.js';
@@ -19,6 +20,12 @@
 	const deck = $derived(live.deck);
 
 	onMount(() => live.start());
+
+	// A course presentation belongs under "Courses" in the sidebar.
+	$effect(() => {
+		nav.section = ps?.course ? '/courses' : null;
+		return () => (nav.section = null);
+	});
 
 	const current = $derived(deck && ps ? deck.slides[ps.currentSlide - 1] : undefined);
 	const people = $derived((ps?.participants ?? []).filter((p) => !p.kicked));

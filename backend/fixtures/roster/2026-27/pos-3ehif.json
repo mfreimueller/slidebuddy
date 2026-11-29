@@ -15,15 +15,18 @@
   "students": [
     {
       "email": "max.muster@example.org",
-      "name": "Max Muster"
+      "name": "Max Muster",
+      "lastName": "Muster"
     },
     {
       "email": "anna.berger@example.org",
-      "name": "Anna Berger"
+      "name": "Anna Berger",
+      "lastName": "Berger"
     },
     {
       "email": "lena.huber@example.org",
-      "name": "Lena Huber"
+      "name": "Lena Huber",
+      "lastName": "Huber"
     }
   ]
 }

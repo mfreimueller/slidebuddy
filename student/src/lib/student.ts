@@ -100,6 +100,11 @@ export function parseSigninHash(hash: string): string | null {
 }
 
 /** Keeps only digits, at most 6 (PINs pasted with spaces or dashes still work). */
+/** "K7M2QX" -> "K7M-2QX" */
+export function formatCode(code: string): string {
+	return code.length === 6 ? `${code.slice(0, 3)}-${code.slice(3)}` : code;
+}
+
 export function cleanPin(input: string): string {
 	return input.replace(/\D/g, '').slice(0, 6);
 }

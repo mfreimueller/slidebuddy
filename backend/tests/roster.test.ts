@@ -67,6 +67,24 @@ describe('JsonRosterSource', () => {
     expect(c.students.map((s) => s.email)).toEqual(['a@example.org', 'zoe@example.org']);
   });
 
+  it('sorts students by lastName, falling back to name', async () => {
+    const dir = tmp();
+    put(
+      dir,
+      'a.json',
+      course({
+        students: [
+          { email: 'c@example.org', name: 'Anna Zeller', lastName: 'Zeller' },
+          { email: 'b@example.org', name: 'Ben Müller', lastName: 'Müller' },
+          { email: 'a@example.org', name: 'Ärger Anna' },
+        ],
+      }),
+    );
+    const c = (await new JsonRosterSource(dir).reload()).courses[0]!;
+    expect(c.students.map((s) => s.email)).toEqual(['a@example.org', 'b@example.org', 'c@example.org']);
+    expect(c.students[1]!.lastName).toBe('Müller');
+  });
+
   it('rejects duplicate student emails within a course', async () => {
     const dir = tmp();
     put(dir, 'a.json', course({ students: [{ email: 'x@example.org', name: 'X' }, { email: 'X@example.org', name: 'Y' }] }));

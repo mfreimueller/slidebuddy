@@ -28,7 +28,7 @@ export const courseFileSchema = z
     subject: nonEmpty,
     name: nonEmpty,
     teachers: z.array(email).min(1),
-    students: z.array(z.object({ email, name: nonEmpty })),
+    students: z.array(z.object({ email, name: nonEmpty, lastName: nonEmpty.optional() })),
   })
   .superRefine((c, ctx) => {
     const seen = new Set<string>();
@@ -61,7 +61,12 @@ export function parseCourseFile(json: unknown): ParsedCourseFile {
       className: f.class,
       schoolYearId: f.schoolYear.id,
       teachers: [...new Set(f.teachers)],
-      students: [...f.students].sort((a, b) => a.name.localeCompare(b.name, 'de') || a.email.localeCompare(b.email)),
+      students: [...f.students].sort(
+        (a, b) =>
+          (a.lastName ?? a.name).localeCompare(b.lastName ?? b.name, 'de') ||
+          a.name.localeCompare(b.name, 'de') ||
+          a.email.localeCompare(b.email),
+      ),
     },
   };
 }
