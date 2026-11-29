@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import { move, parseUnlocked } from '#lib/courses.js';
+	import { groupDecks } from '#lib/decks.js';
 	import type { CourseDeckItem, CourseDecksResponse, CreatePresentationResponse, DeckListing } from '#lib/types.js';
 	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
@@ -34,11 +35,13 @@
 	let addOpen = $state(false);
 	let repo = $state<DeckListing | null>(null);
 	let addError = $state<string | null>(null);
+	let filter = $state('');
 
 	let liveOpen = $state(false);
 
 	const titleOf = (slug: string) => decks?.find((d) => d.slug === slug)?.title ?? slug;
-	const available = $derived((repo?.decks ?? []).filter((d) => !decks?.some((x) => x.slug === d.slug)));
+	const available = $derived((repo?.decks ?? []).filter((d) => !(d.error && d.slideCount === 0) && !decks?.some((x) => x.slug === d.slug)));
+	const addGroups = $derived(groupDecks(available, filter));
 	const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 	async function load() {
@@ -126,6 +129,7 @@
 
 	async function openAdd() {
 		addOpen = true;
+		filter = '';
 		addError = null;
 		try {
 			repo = await api<DeckListing>('/teacher/decks');
@@ -239,17 +243,25 @@
 		{#if available.length === 0}
 			<p class="t-body-m muted">All decks of your slide repository are already in this course.</p>
 		{:else}
-			<ul class="picker">
-				{#each available as d (d.slug)}
-					<li>
-						<div>
-							<strong class="t-label-m">{d.title}</strong>
-							<span class="t-code-m muted">{d.slug}</span>
-						</div>
-						<Button variant="secondary" loading={busy === d.slug} onclick={() => add(d.slug)}>Add</Button>
-					</li>
+			<input class="filter t-body-m" type="search" placeholder="Filter by title, folder or slug" aria-label="Filter decks" bind:value={filter} />
+			<div class="picker">
+				{#each addGroups as group (group.label)}
+					<h4 class="t-label-s group-title">{group.label}</h4>
+					<ul>
+						{#each group.decks as d (d.path)}
+							<li>
+								<div>
+									<strong class="t-label-m">{d.title}</strong>
+									<span class="t-code-m muted">{d.slug}</span>
+								</div>
+								<Button variant="secondary" loading={busy === d.slug} onclick={() => add(d.slug)}>Add</Button>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="t-body-m muted">No deck matches “{filter}”.</p>
 				{/each}
-			</ul>
+			</div>
 		{/if}
 	{:else if !addError}
 		<p class="t-body-m muted">Loading…</p>
@@ -384,15 +396,31 @@
 		background: var(--color-bg-surface);
 		text-align: center;
 	}
+	.filter {
+		width: 100%;
+		height: 40px;
+		margin-bottom: var(--space-3);
+		padding: 0 var(--space-3);
+		border: var(--border-width-default) solid var(--color-border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg-surface);
+		color: var(--color-text-primary);
+	}
 	.picker {
+		max-height: 360px;
+		overflow-y: auto;
+	}
+	.picker ul {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		max-height: 360px;
 		margin: 0;
 		padding: 0;
-		overflow-y: auto;
 		list-style: none;
+	}
+	.group-title {
+		margin: var(--space-3) 0 var(--space-2);
+		color: var(--color-text-muted);
 	}
 	.picker li {
 		display: flex;

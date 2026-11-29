@@ -13,6 +13,8 @@ export function config() {
     publicStudentUrl: env.PUBLIC_STUDENT_URL ?? 'http://localhost:5173',
     // Relative paths resolve against the process cwd (backend/). Empty = not configured.
     decksDir: env.DECKS_DIR ?? '',
+    // Folder with the theme CSS files, relative to DECKS_DIR.
+    decksThemesDir: env.DECKS_THEMES_DIR || 'themes',
     decksGitSshCommand: env.DECKS_GIT_SSH_COMMAND ?? '',
     // Folder with the course JSON files. Empty = courses disabled. Holds personal data: keep it outside any repo.
     rosterDir: env.ROSTER_DIR ?? '',

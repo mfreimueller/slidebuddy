@@ -1,7 +1,7 @@
 import { realpath, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-// Serves files from decks/<slug>/ only. Every check is on the resolved real path, so
+// Serves files from one deck folder only. Every check is on the resolved real path, so
 // `..`, encoded dots and symlinks that point elsewhere all end up as "not found".
 
 const TYPES: Record<string, string> = {
@@ -20,8 +20,8 @@ function inside(root: string, file: string): boolean {
 }
 
 /** Content type of a servable asset path, or null for anything that must never be served (syntax checks only, no disk access). */
-export function assetContentType(slug: string, rel: string): string | null {
-  if (!SLUG_PATTERN.test(slug) || rel.includes('\0') || rel.includes('\\') || path.isAbsolute(rel)) return null;
+export function assetContentType(rel: string): string | null {
+  if (rel.includes('\0') || rel.includes('\\') || path.isAbsolute(rel)) return null;
   const segments = rel.split('/');
   // Dotfiles and dot-directories (.git, .env, ...) are never served; this also covers `.` and `..`.
   if (segments.some((s) => s === '' || s.startsWith('.'))) return null;
@@ -34,14 +34,14 @@ export interface DeckAsset {
   contentType: string;
 }
 
-/** `rel` is the already URL-decoded path below the deck folder. Returns null for anything not servable. */
-export async function readDeckAsset(decksDir: string, slug: string, rel: string): Promise<DeckAsset | null> {
-  const contentType = assetContentType(slug, rel);
+/** `folder` is the deck's folder relative to `decksDir`; `rel` the already URL-decoded path below it. Returns null for anything not servable. */
+export async function readDeckAsset(decksDir: string, folder: string, rel: string): Promise<DeckAsset | null> {
+  const contentType = assetContentType(rel);
   if (!contentType) return null;
 
   try {
-    const decksRoot = await realpath(path.resolve(decksDir, 'decks'));
-    const deckRoot = await realpath(path.join(decksRoot, slug));
+    const decksRoot = await realpath(path.resolve(decksDir));
+    const deckRoot = await realpath(path.join(decksRoot, folder));
     if (!inside(decksRoot, deckRoot)) return null;
     const file = await realpath(path.resolve(deckRoot, rel));
     if (!inside(deckRoot, file)) return null;

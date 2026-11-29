@@ -5,6 +5,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { groupDecks } from '#lib/decks.js';
 	import type { CreatePresentationResponse, DeckListing, PresentationListItem, SyncResult } from '#lib/types.js';
 
 	let listing = $state<DeckListing | null>(null);
@@ -15,6 +16,7 @@
 	let starting = $state<string | null>(null);
 	let startError = $state<string | null>(null);
 
+	const groups = $derived(groupDecks(listing?.decks ?? []));
 	const liveByDeck = $derived(new Map(running.map((p) => [p.deckSlug, p])));
 
 	async function load() {
@@ -93,43 +95,48 @@
 	{#if listing.decks.length === 0}
 		<div class="empty">
 			<h2 class="t-h3">No decks yet</h2>
-			<p class="t-body-m">Decks live in decks/&lt;name&gt;/deck.md of your slide repository. Sync to load them.</p>
+			<p class="t-body-m">Every folder with a deck.md in your slide repository is a deck. Sync to load them.</p>
 		</div>
 	{:else}
-		<ul class="decks">
-			{#each listing.decks as deck (deck.slug)}
-				{@const live = liveByDeck.get(deck.slug)}
-				<li class="deck" class:broken={!!deck.error}>
-					<div class="info">
-						<h2 class="t-label-l">{deck.title}</h2>
-						<p class="t-body-s meta">
-							<span class="t-code-m slug">{deck.slug}</span>
-							{#if deck.slideCount === 0}· not loaded
-							{:else}· {plural(deck.slideCount, 'slide')}{#if deck.exerciseSlideCount > 0} · {plural(deck.exerciseSlideCount, 'exercise slide')}{/if}{/if}
-						</p>
-						{#if deck.error}<p class="t-body-s error-text">{deck.error}</p>{/if}
-					</div>
-					<div class="actions">
-						{#if deck.error && deck.slideCount === 0}
-							<Badge tone="incorrect">Can't load</Badge>
-						{:else}
-							{#if deck.error}<Badge tone="incorrect">Newest version has errors</Badge>{:else}
-								<Button variant="ghost" href="/decks/{deck.slug}/print">PDF</Button>
-							{/if}
-							{#if live}
-								<Badge tone="live" dot>Presenting now</Badge>
-								<Button href="/presentations/{live.id}">Open control panel</Button>
+		{#each groups as group (group.label)}
+			<section class="group">
+				<h2 class="t-label-m group-title">{group.label}</h2>
+			<ul class="decks">
+				{#each group.decks as deck (deck.path)}
+					{@const live = liveByDeck.get(deck.slug)}
+					<li class="deck" class:broken={!!deck.error}>
+						<div class="info">
+							<h3 class="t-label-l">{deck.title}</h3>
+							<p class="t-body-s meta">
+								<span class="t-code-m slug">{deck.slug}</span> · {deck.path.split('/').at(-1)}
+								{#if deck.slideCount === 0}· not loaded
+								{:else}· {plural(deck.slideCount, 'slide')}{#if deck.exerciseSlideCount > 0} · {plural(deck.exerciseSlideCount, 'exercise slide')}{/if}{/if}
+							</p>
+							{#if deck.error}<p class="t-body-s error-text">{deck.error}</p>{/if}
+						</div>
+						<div class="actions">
+							{#if deck.error && deck.slideCount === 0}
+								<Badge tone="incorrect">Can't load</Badge>
 							{:else}
-								<Button variant="secondary" loading={starting === deck.slug} onclick={() => present(deck.slug)}>Present</Button>
+								{#if deck.error}<Badge tone="incorrect">Newest version has errors</Badge>{:else}
+									<Button variant="ghost" href="/decks/{deck.slug}/print">PDF</Button>
+								{/if}
+								{#if live}
+									<Badge tone="live" dot>Presenting now</Badge>
+									<Button href="/presentations/{live.id}">Open control panel</Button>
+								{:else}
+									<Button variant="secondary" loading={starting === deck.slug} onclick={() => present(deck.slug)}>Present</Button>
+								{/if}
 							{/if}
-						{/if}
-					</div>
-				</li>
-			{/each}
-		</ul>
+						</div>
+					</li>
+				{/each}
+			</ul>
+			</section>
+		{/each}
 	{/if}
 	<p class="t-body-s footnote">
-		Decks live in decks/&lt;name&gt;/deck.md of your slide repository. Exercise blocks are checked on sync — a deck with errors
+		Every folder with a deck.md in your slide repository is a deck. Exercise blocks are checked on sync — a deck with errors
 		keeps its last good version.
 	</p>
 {:else if !loadError}
@@ -153,6 +160,13 @@
 	.notice.error {
 		background: var(--color-bg-incorrect);
 		color: var(--color-text-danger);
+	}
+	.group + .group {
+		margin-top: var(--space-6);
+	}
+	.group-title {
+		margin-bottom: var(--space-3);
+		color: var(--color-text-muted);
 	}
 	.decks {
 		display: flex;

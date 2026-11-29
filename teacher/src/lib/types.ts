@@ -17,6 +17,8 @@ export type Exercise =
 
 export interface DeckSummary {
 	slug: string;
+	/** Folder of the deck in the repository, e.g. POS/3xHIF/06_TDD_FIRST. */
+	path: string;
 	title: string;
 	slideCount: number;
 	exerciseSlideCount: number;

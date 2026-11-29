@@ -11,7 +11,6 @@ import type {
 } from '../lib/api_types.js';
 import { listCourseDecks, type CourseDeckRow } from '../lib/course_decks.js';
 import { isArchived } from '../lib/courses.js';
-import { readDeckAsset } from '../lib/decks/assets.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
 import { getDeckRepo } from '../lib/decks/repo.js';
 import { initials, joinAsStudent } from '../lib/participants.js';
@@ -186,7 +185,7 @@ studentCourseRoutes.get('/courses/:id/decks/:slug/assets/*', async (c) => {
   }
   const asset = pinnedAt
     ? await getDeckRepo().readAssetAt(row.deckSlug, pinnedAt, rel)
-    : await readDeckAsset(getDeckRepo().dir, row.deckSlug, rel);
+    : await getDeckRepo().readAsset(row.deckSlug, rel);
   if (!asset) return c.notFound();
   return new Response(new Uint8Array(asset.body), {
     headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'private, max-age=3600' },

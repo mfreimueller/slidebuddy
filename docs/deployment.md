@@ -7,7 +7,7 @@ SlideBuddy has three parts:
 | `backend/` | Node API (Hono) + MariaDB, serves slides only as far as they are unlocked | Uberspace, under `https://<domain>/api` |
 | `teacher/` | Teacher app (static files) | Uberspace, `https://<domain>/` |
 | `student/` | Student app (static files), mirrored to a public repo | GitHub Pages, `https://<owner>.github.io/<student-repo>/` |
-| deck repo | Your private repo with `themes/` and `decks/<slug>/deck.md` | cloned on Uberspace, pulled by "Sync now" |
+| deck repo | Your private repo: any folder with a `deck.md` is a deck, plus a theme folder | cloned on Uberspace, pulled by "Sync now" |
 
 The guide targets **Uberspace 7** (`uberspace web backend`, supervisord services). Placeholders:
 
@@ -94,17 +94,33 @@ uberspace mail user add slidebuddy    # → slidebuddy@<user>.uber.space, asks f
 
 ## 2. Deck repository (private) with a read-only deploy key
 
-On your machine, create the private repo `<decks-repo>` with this layout (you can start by copying
-`backend/fixtures/decks/` from this repo — it contains the Spengergasse theme and the pilot deck):
+The deck repository must be **private**: `deck.md` contains the exercise solutions.
+
+SlideBuddy works with any layout, for example your lectures repository. **Every folder that contains a file named
+`deck.md` is a deck**, at any depth; the folder is the deck folder (images are referenced relative to it, other files
+such as AsciiDoc or PDFs are ignored). Hidden folders (`.git`, `.claude`, …) and `node_modules` are skipped.
 
 ```
-themes/spengergasse.css         # starts with /* @theme spengergasse */
-decks/06-tdd-first/deck.md      # front matter: marp: true, theme: spengergasse, title: …
-decks/06-tdd-first/meme.jpg
+resources/slidebuddy-themes/spengergasse.css   # starts with /* @theme spengergasse */
+POS/3xHIF/06_TDD_FIRST/deck.md                 # front matter: marp: true, theme: spengergasse, title: …, slug: pos-tdd-first
+POS/3xHIF/06_TDD_FIRST/meme.jpg
+POS/3xHIF/06_TDD_FIRST/lesson.adoc             # ignored
 ```
+
+- **Slug.** Courses refer to a deck by its slug. Put `slug: <name>` (a-z, 0-9, `-`) into the front matter: it keeps
+  working when you rename or move the folder. Without it the slug is derived from the folder path (lowercase, `_` and
+  spaces become `-`, folders joined by `-`, other characters dropped): `POS/3xHIF/06_TDD_FIRST` becomes
+  `pos-3xhif-06-tdd-first`, and moving that folder changes the slug, which breaks course assignments.
+- **Duplicates.** If two decks end up with the same slug, both show an error in the deck list and neither is served
+  until one gets a different `slug:`.
+- **Old layout.** `decks/<slug>/deck.md` still works and keeps exactly `<slug>`.
+- **Themes.** CSS files (each starting with `/* @theme name */`) are read from `themes/` by default. If they live
+  elsewhere, set `DECKS_THEMES_DIR` (relative to `DECKS_DIR`), e.g. `resources/slidebuddy-themes`, in step 3.
+
+You can start by copying `backend/fixtures/decks/` from this repo (Spengergasse theme and the pilot deck).
 
 Check your exercise blocks before pushing:
-`node .claude/skills/create-deck-exercises/validate.mjs decks/06-tdd-first/deck.md`
+`node .claude/skills/create-deck-exercises/validate.mjs POS/3xHIF/06_TDD_FIRST/deck.md`
 
 On the Uberspace:
 
@@ -120,7 +136,7 @@ GitHub → `<decks-repo>` → Settings → Deploy keys → **Add deploy key**, p
 export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/slidebuddy_decks -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 git clone git@github.com:<decks-repo>.git ~/slidebuddy-decks
 unset GIT_SSH_COMMAND
-ls ~/slidebuddy-decks/decks
+ls ~/slidebuddy-decks
 ```
 
 `DECKS_DIR` must point at the **root** of this checkout (SlideBuddy only uses git when `DECKS_DIR` itself is
@@ -157,6 +173,8 @@ SMTP_PASS=<mail-password>
 SMTP_FROM="SlideBuddy <slidebuddy@<user>.uber.space>"
 # Deck repository (absolute path) and the key used by "Sync now"
 DECKS_DIR=/home/<user>/slidebuddy-decks
+# Theme folder inside the deck repo (default: themes)
+DECKS_THEMES_DIR=resources/slidebuddy-themes
 DECKS_GIT_SSH_COMMAND="ssh -i /home/<user>/.ssh/slidebuddy_decks -o IdentitiesOnly=yes"
 ```
 
@@ -336,7 +354,7 @@ with an invalid exercise block shows its error in the deck list and keeps its la
 | Student gets no mail | email must be on the course's student list and not revoked; check spam folder and the backend log |
 | No sign-in mail | backend log; without `SMTP_HOST` the link is only printed to the log |
 | "Sync now" → `SYNC_FAILED` | run `GIT_SSH_COMMAND="ssh -i ~/.ssh/slidebuddy_decks -o IdentitiesOnly=yes" git -C ~/slidebuddy-decks pull --ff-only` by hand; deploy key added to the right repo? |
-| Deck missing in the list | folder must be `decks/<slug>/deck.md` with a lowercase slug (`a-z 0-9 -`) |
+| Deck missing in the list | the file must be named `deck.md` and not sit below a hidden folder or `node_modules`; a front-matter `slug:` may only use `a-z 0-9 -`; a duplicate slug shows an error entry instead |
 | Reload of `/decks` gives 404 | `.htaccess` missing in `~/html` (rsync of `build/` incl. dotfiles) |
 | QR link opens a blank page | Pages built with the wrong base path / `VITE_API_URL` — check the public repo's variables and workflow run |
-| Images on slides missing | relative paths in `deck.md` (`![](images/x.png)`), file inside `decks/<slug>/`; allowed: png jpg jpeg gif svg webp |
+| Images on slides missing | relative paths in `deck.md` (`![](images/x.png)`), file inside the deck's folder (or below it); allowed: png jpg jpeg gif svg webp |

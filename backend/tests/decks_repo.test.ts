@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -238,5 +238,121 @@ describe('asset route', () => {
     expect(getDeckRepo().dir).toBe(FIXTURE);
     if (before === undefined) delete process.env.DECKS_DIR;
     else process.env.DECKS_DIR = before;
+  });
+});
+
+const withSlug = (slug: string, title = 'Good deck') => `---\nmarp: true\ntitle: ${title}\nslug: ${slug}\n---\n\n# One\n\n![pic](pic.png)\n`;
+const writeAt = (root: string, rel: string, content: string) => {
+  mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+  writeFileSync(path.join(root, rel), content);
+};
+const summary = async (repo: DeckRepo) => (await repo.list()).decks.map((d) => [d.slug, d.path, d.error ? 'error' : 'ok']);
+
+describe('nested deck layout', () => {
+  it('finds deck.md at any depth and derives the slug from the folder', async () => {
+    const root = tmp();
+    writeAt(root, 'POS/3xHIF/06_TDD_FIRST/deck.md', GOOD);
+    writeAt(root, 'POS/3xHIF/06_TDD_FIRST/lesson.adoc', 'text');
+    writeAt(root, 'Algo and Data/2 AHIF/01__Intro/deck.md', GOOD);
+    writeAt(root, 'POS/3xHIF/07_NO_DECK/notes.adoc', 'text');
+    const decks = (await new DeckRepo(root).list()).decks;
+    expect(decks.map((d) => [d.slug, d.path])).toEqual([
+      ['algo-and-data-2-ahif-01-intro', 'Algo and Data/2 AHIF/01__Intro'],
+      ['pos-3xhif-06-tdd-first', 'POS/3xHIF/06_TDD_FIRST'],
+    ]);
+    expect(decks.every((d) => !d.error)).toBe(true);
+  });
+
+  it('keeps the slug of the legacy decks/<slug> layout', async () => {
+    const root = tmp();
+    writeDeck(root, '06-tdd-first', GOOD);
+    expect(await summary(new DeckRepo(root))).toEqual([['06-tdd-first', 'decks/06-tdd-first', 'ok']]);
+  });
+
+  it('prefers a front-matter slug and rejects an invalid one', async () => {
+    const root = tmp();
+    writeAt(root, 'POS/a/deck.md', withSlug('my-deck'));
+    writeAt(root, 'POS/b/deck.md', withSlug('Not Valid'));
+    writeAt(root, 'POS/c/deck.md', "---\nmarp: true\nslug: 'quoted-slug' # note\n---\n\n# One\n");
+    const repo = new DeckRepo(root);
+    const decks = (await repo.list()).decks;
+    expect(decks.find((d) => d.path === 'POS/a')).toMatchObject({ slug: 'my-deck' });
+    expect(decks.find((d) => d.path === 'POS/c')).toMatchObject({ slug: 'quoted-slug' });
+    const bad = decks.find((d) => d.path === 'POS/b')!;
+    expect(bad.error).toMatch(/invalid slug/i);
+    expect(bad.slideCount).toBe(0);
+    expect(await repo.getDeck('my-deck')).not.toBeNull();
+    expect(await repo.getDeck('not-valid')).toBeNull();
+  });
+
+  it('flags every duplicate slug and serves none of them', async () => {
+    const root = tmp();
+    writeAt(root, 'A/x/deck.md', withSlug('same'));
+    writeAt(root, 'B/y/deck.md', withSlug('same'));
+    writeAt(root, 'C/deck.md', GOOD);
+    writeDeck(root, 'c', GOOD); // derives to "c" as well
+    const repo = new DeckRepo(root);
+    const decks = (await repo.list()).decks;
+    const dupes = decks.filter((d) => d.error);
+    expect(dupes.map((d) => d.path).sort()).toEqual(['A/x', 'B/y', 'C', 'decks/c']);
+    expect(dupes.find((d) => d.path === 'A/x')!.error).toBe('slug same also used by B/y. Give one of them a different slug: in its front matter.');
+    expect(await repo.getDeck('same')).toBeNull();
+    expect(await repo.getDeck('c')).toBeNull();
+  });
+
+  it('skips hidden folders and node_modules', async () => {
+    const root = tmp();
+    writeAt(root, 'ok/deck.md', GOOD);
+    writeAt(root, '.git/x/deck.md', GOOD);
+    writeAt(root, '.claude/skills/deck.md', GOOD);
+    writeAt(root, 'node_modules/pkg/deck.md', GOOD);
+    writeAt(root, 'ok/node_modules/deck.md', GOOD);
+    writeAt(root, 'ok/.hidden/deck.md', GOOD);
+    expect(await summary(new DeckRepo(root))).toEqual([['ok', 'ok', 'ok']]);
+  });
+
+  it('reads themes from a custom folder', async () => {
+    const root = tmp();
+    writeAt(root, 'lessons/a/deck.md', '---\nmarp: true\ntheme: custom\n---\n\n# One\n');
+    writeAt(root, 'resources/slidebuddy-themes/custom.css', '/* @theme custom */\nsection { color: rgb(1, 2, 3); }');
+    const deck = await new DeckRepo(root, { themesDir: 'resources/slidebuddy-themes' }).getDeck('lessons-a');
+    expect(deck?.css).toContain('rgb(1, 2, 3)');
+    const without = await new DeckRepo(root).getDeck('lessons-a');
+    expect(without?.css).not.toContain('rgb(1, 2, 3)');
+  });
+
+  it('serves assets from the nested folder, with the same path rules', async () => {
+    const root = tmp();
+    writeAt(root, 'POS/3xHIF/06_TDD/deck.md', withSlug('tdd'));
+    writeAt(root, 'POS/3xHIF/06_TDD/pic.png', 'PNG');
+    writeAt(root, 'POS/3xHIF/06_TDD/img/deep.png', 'DEEP');
+    writeAt(root, 'POS/3xHIF/secret.png', 'SECRET');
+    setDeckRepo(new DeckRepo(root));
+    const get = (p: string) => app.request(`/api/decks/${p}`);
+    expect(await (await get('tdd/assets/pic.png')).text()).toBe('PNG');
+    expect(await (await get('tdd/assets/img/deep.png')).text()).toBe('DEEP');
+    expect((await get('tdd/assets/../secret.png')).status).toBe(404);
+    expect((await get('tdd/assets/%2e%2e/secret.png')).status).toBe(404);
+    expect((await get('tdd/assets/deck.md')).status).toBe(404);
+    expect((await get('pos-3xhif-06-tdd/assets/pic.png')).status).toBe(404);
+    const deck = await getDeckRepo().getDeck('tdd');
+    expect(deck?.slides[0]!.html).toContain('/api/decks/tdd/assets/pic.png');
+  });
+
+  it('keeps the slug when a folder with a front-matter slug is moved', async () => {
+    const root = tmp();
+    run(root, 'init', '-q', '-b', 'main');
+    writeAt(root, 'POS/3xHIF/06_TDD/deck.md', withSlug('tdd'));
+    run(root, 'add', '.');
+    run(root, 'commit', '-q', '-m', 'one');
+    const repo = new DeckRepo(root);
+    expect(await summary(repo)).toEqual([['tdd', 'POS/3xHIF/06_TDD', 'ok']]);
+    mkdirSync(path.join(root, 'POS/4xHIF'), { recursive: true });
+    renameSync(path.join(root, 'POS/3xHIF/06_TDD'), path.join(root, 'POS/4xHIF/06_TDD'));
+    run(root, 'add', '-A');
+    run(root, 'commit', '-q', '-m', 'move');
+    expect(await summary(repo)).toEqual([['tdd', 'POS/4xHIF/06_TDD', 'ok']]);
+    expect(await repo.getDeck('tdd')).not.toBeNull();
+    expect(await repo.currentCommit('tdd')).toBe(run(root, 'rev-parse', 'HEAD'));
   });
 });

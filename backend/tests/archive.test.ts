@@ -196,3 +196,53 @@ describe('archived courses are read-only for the teacher', () => {
     expect((await teacher.call('GET', `${OLD}/decks`)).status).toBe(200);
   });
 });
+
+describe('pinned deck in a nested folder', () => {
+  let nested: string;
+  let c1: string;
+  const ng = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: nested, stdio: 'pipe' }).toString().trim();
+  const nwrite = (rel: string, content: string) => {
+    mkdirSync(path.dirname(path.join(nested, rel)), { recursive: true });
+    writeFileSync(path.join(nested, rel), content);
+  };
+  const nestedMd = (title: string) => `---\nmarp: true\ntheme: t\ntitle: ${title}\nslug: tdd\n---\n\n# ${title}\n\n![pic](img/pic.png)\n`;
+
+  beforeAll(() => {
+    nested = mkdtempSync(path.join(tmpdir(), 'archive-nested-'));
+    ng('init', '-q');
+    nwrite('POS/3xHIF/06_TDD/deck.md', nestedMd('Old'));
+    nwrite('POS/3xHIF/06_TDD/img/pic.png', 'OLD-BYTES');
+    nwrite('POS/3xHIF/07_Derived/deck.md', deckMd('Derived'));
+    nwrite('resources/slidebuddy-themes/t.css', '/* @theme t */\nsection { color: rgb(9, 8, 7); }');
+    ng('add', '.');
+    ng('commit', '-qm', 'c1');
+    c1 = ng('rev-parse', 'HEAD');
+    // The deck is edited and moved afterwards; the pin still finds it by slug.
+    mkdirSync(path.join(nested, 'POS/4xHIF'), { recursive: true });
+    ng('mv', 'POS/3xHIF/06_TDD', 'POS/4xHIF/06_TDD');
+    nwrite('POS/4xHIF/06_TDD/deck.md', nestedMd('New'));
+    nwrite('POS/4xHIF/06_TDD/img/pic.png', 'NEW-BYTES');
+    ng('add', '-A');
+    ng('commit', '-qm', 'c2');
+  });
+  afterAll(() => rmSync(nested, { recursive: true, force: true }));
+
+  it('renders the deck and its assets as they were at the pinned commit', async () => {
+    const r = new DeckRepo(nested, { themesDir: 'resources/slidebuddy-themes' });
+    setDeckRepo(r);
+    const old = await r.getDeckAt('tdd', c1);
+    expect(old?.title).toBe('Old');
+    expect(old?.slides[0]!.html).toContain(`/api/decks/tdd/at/${c1}/assets/img/pic.png`);
+    expect(old?.css).toContain('rgb(9, 8, 7)');
+    expect(await r.getDeckAt('tdd', c1)).toBe(old); // cached
+    expect((await r.getDeckAt('pos-3xhif-07-derived', c1))?.title).toBe('Derived');
+    expect(await r.getDeckAt('nope', c1)).toBeNull();
+
+    expect((await r.readAssetAt('tdd', c1, 'img/pic.png'))?.body.toString()).toBe('OLD-BYTES');
+    expect(await (await app.request(`/api/decks/tdd/at/${c1}/assets/img/pic.png`)).text()).toBe('OLD-BYTES');
+    expect(await (await app.request('/api/decks/tdd/assets/img/pic.png')).text()).toBe('NEW-BYTES');
+    expect((await app.request(`/api/decks/tdd/at/${c1}/assets/deck.md`)).status).toBe(404);
+    expect(await r.currentCommit('tdd')).toBe(ng('rev-parse', 'HEAD'));
+  });
+});

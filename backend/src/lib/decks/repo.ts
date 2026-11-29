@@ -4,15 +4,18 @@ import { readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../../config.js';
 import { AppError } from '../../errors.js';
-import { SLUG_PATTERN, assetContentType, type DeckAsset } from './assets.js';
+import { SLUG_PATTERN, assetContentType, readDeckAsset, type DeckAsset } from './assets.js';
+import { DECK_FILE, assignSlugs, deckFolderOf, frontMatterSlug, skippedDir, type SlugInput } from './discover.js';
 import { DeckError, parseDeck, type RenderedDeck } from './parse.js';
 
 // The deck repository: a git checkout on disk, scanned into rendered decks.
-// Rendering is cached per (slug, version). A deck that stops parsing keeps serving its
+// Decks are every folder with a deck.md, at any depth. Rendering is cached per (folder, version). A deck that stops parsing keeps serving its
 // last good version, so a typo pushed during a lesson doesn't break running presentations.
 
 export interface DeckSummary {
   slug: string;
+  /** Folder of the deck relative to the repository root, e.g. `POS/3xHIF/06_TDD_FIRST`. */
+  path: string;
   title: string;
   slideCount: number;
   exerciseSlideCount: number;
@@ -35,6 +38,8 @@ export interface SyncResult extends DeckListing {
 }
 
 interface Entry {
+  slug: string;
+  path: string;
   /** Version of the files that were last attempted (good or not). */
   attempted: string;
   good?: RenderedDeck;
@@ -63,6 +68,9 @@ function gitBuffer(args: string[], cwd: string): Promise<Buffer> {
   });
 }
 
+/** Path of `rel` below `folder` as git spells it (no leading slash, also for the repo root). */
+const gitPath = (folder: string, rel: string) => (folder ? `${folder}/${rel}` : rel);
+
 export const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 
 const sha256 = (...parts: string[]) => {
@@ -74,10 +82,17 @@ const sha256 = (...parts: string[]) => {
 export interface DeckRepoOptions {
   /** Value for GIT_SSH_COMMAND when pulling. */
   sshCommand?: string;
+  /** Folder with the theme CSS files, relative to the repo root. Default: the DECKS_THEMES_DIR config (themes). */
+  themesDir?: string;
 }
 
 export class DeckRepo {
+  /** Every deck folder found, keyed by its path relative to `dir`. */
   private entries = new Map<string, Entry>();
+  /** Slug -> path of the decks that are served (invalid and duplicate slugs are not in here). */
+  private served = new Map<string, string>();
+  /** Slug -> folder of every servable deck at a commit. A commit is immutable, so entries never expire. */
+  private folders = new Map<string, Promise<Map<string, string>>>();
   /** Decks rendered at a commit. A commit is immutable, so entries never expire. */
   private pinned = new Map<string, RenderedDeck>();
   private scannedAt: Date | null = null;
@@ -119,16 +134,23 @@ export class DeckRepo {
     });
   }
 
-  /** The rendered deck (last good version), or null if the slug is unknown or never parsed. */
+  /** The rendered deck (last good version), or null if the slug is unknown, not served or never parsed. */
   async getDeck(slug: string): Promise<RenderedDeck | null> {
-    if (!this.scannedAt) await this.serial(() => this.rescan());
-    return this.entries.get(slug)?.good ?? null;
+    const entry = await this.servedEntry(slug);
+    return entry?.good ?? null;
   }
 
-  /** Commit of the last change to the deck (`git log -1 -- decks/<slug>`); null outside a checkout or for an uncommitted deck. */
+  /** A file of the deck's folder in the working tree (same path rules as the pinned route); null when not servable. */
+  async readAsset(slug: string, rel: string): Promise<DeckAsset | null> {
+    const entry = await this.servedEntry(slug);
+    return entry ? readDeckAsset(this.dir, entry.path, rel) : null;
+  }
+
+  /** Commit of the last change to the deck folder (`git log -1 -- <folder>`); null outside a checkout, for an unknown slug or an uncommitted deck. */
   async currentCommit(slug: string): Promise<string | null> {
     if (!SLUG_PATTERN.test(slug) || !(await this.isCheckout())) return null;
-    return this.commitFor(slug);
+    const entry = await this.servedEntry(slug);
+    return entry ? this.commitFor(entry.path) : null;
   }
 
   /** Whether the deck folder is its own git checkout, i.e. whether decks can be pinned to a commit. */
@@ -148,8 +170,10 @@ export class DeckRepo {
     if (hit) return hit;
     if (!(await this.isCheckout())) return null;
     try {
-      const markdown = (await gitBuffer(['show', `${commit}:decks/${slug}/deck.md`], this.dir)).toString('utf8');
-      const listed = (await git(['ls-tree', '--name-only', commit, 'themes/'], this.dir)).stdout
+      const folder = (await this.foldersAt(commit)).get(slug);
+      if (folder === undefined) return null;
+      const markdown = (await gitBuffer(['show', `${commit}:${gitPath(folder, DECK_FILE)}`], this.dir)).toString('utf8');
+      const listed = (await git(['ls-tree', '--name-only', commit, `${this.themesDir()}/`], this.dir)).stdout
         .split('\n')
         .filter((n) => n.endsWith('.css'))
         .sort();
@@ -164,13 +188,75 @@ export class DeckRepo {
 
   /** An asset of the deck at `commit` via `git show`; same path rules as the live asset route. */
   async readAssetAt(slug: string, commit: string, rel: string): Promise<DeckAsset | null> {
-    const contentType = assetContentType(slug, rel);
-    if (!contentType || !COMMIT_PATTERN.test(commit) || !(await this.isCheckout())) return null;
+    const contentType = assetContentType(rel);
+    if (!contentType || !SLUG_PATTERN.test(slug) || !COMMIT_PATTERN.test(commit) || !(await this.isCheckout())) return null;
     try {
-      return { body: await gitBuffer(['show', `${commit}:decks/${slug}/${rel}`], this.dir), contentType };
+      const folder = (await this.foldersAt(commit)).get(slug);
+      if (folder === undefined) return null;
+      return { body: await gitBuffer(['show', `${commit}:${gitPath(folder, rel)}`], this.dir), contentType };
     } catch {
       return null;
     }
+  }
+
+  private themesDir(): string {
+    return (this.options.themesDir ?? config().decksThemesDir).replace(/^\/+|\/+$/g, '');
+  }
+
+  private async servedEntry(slug: string): Promise<Entry | undefined> {
+    if (!this.scannedAt) await this.serial(() => this.rescan());
+    const p = this.served.get(slug);
+    return p === undefined ? undefined : this.entries.get(p);
+  }
+
+  /** Slug -> folder of the servable decks at `commit`: the same discovery and slug rules as rescan(), read with git. Cached per commit. */
+  private foldersAt(commit: string): Promise<Map<string, string>> {
+    let hit = this.folders.get(commit);
+    if (!hit) {
+      hit = this.loadFolders(commit);
+      this.folders.set(commit, hit);
+      hit.catch(() => this.folders.delete(commit));
+    }
+    return hit;
+  }
+
+  private async loadFolders(commit: string): Promise<Map<string, string>> {
+    const files = (await git(['ls-tree', '-r', '--name-only', '-z', commit], this.dir)).stdout.split('\0');
+    const folders = files.map(deckFolderOf).filter((f): f is string => f !== null);
+    const inputs: SlugInput[] = new Array(folders.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < folders.length) {
+        const i = next++;
+        const path = folders[i]!;
+        let fmSlug: string | undefined;
+        try {
+          fmSlug = frontMatterSlug((await gitBuffer(['show', `${commit}:${gitPath(path, DECK_FILE)}`], this.dir)).toString('utf8'));
+        } catch {
+          // unreadable: falls back to the derived slug
+        }
+        inputs[i] = { path, fmSlug };
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(8, folders.length) }, worker));
+    return new Map(assignSlugs(inputs).filter((a) => !a.error).map((a) => [a.slug, a.path]));
+  }
+
+  /** Every folder (relative, `/`-separated) below `dir` that holds a deck.md, in one walk. Hidden folders and node_modules are skipped. */
+  private async findDeckFolders(): Promise<string[]> {
+    const found: string[] = [];
+    const walk = async (rel: string): Promise<void> => {
+      let dirents;
+      try {
+        dirents = await readdir(path.join(this.dir, rel), { withFileTypes: true });
+      } catch {
+        return;
+      }
+      if (dirents.some((d) => d.isFile() && d.name === DECK_FILE)) found.push(rel);
+      for (const d of dirents) if (d.isDirectory() && !skippedDir(d.name)) await walk(rel ? `${rel}/${d.name}` : d.name);
+    };
+    await walk('');
+    return found.sort();
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -190,12 +276,14 @@ export class DeckRepo {
   }
 
   private async listing(): Promise<DeckListing> {
-    const decks = [...this.entries.entries()]
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([slug, e]): DeckSummary => {
+    const decks = [...this.entries.values()]
+      .sort((a, b) => (a.slug === b.slug ? (a.path < b.path ? -1 : 1) : a.slug < b.slug ? -1 : 1))
+      .map((e): DeckSummary => {
         const d = e.good;
+        const slug = e.slug;
         return {
           slug,
+          path: e.path,
           title: d?.title ?? slug,
           slideCount: d?.slides.length ?? 0,
           exerciseSlideCount: d?.slides.filter((s) => s.kind === 'exercise').length ?? 0,
@@ -215,7 +303,7 @@ export class DeckRepo {
   }
 
   private async readThemes(): Promise<string[]> {
-    const dir = path.join(this.dir, 'themes');
+    const dir = path.join(this.dir, this.themesDir());
     let names: string[];
     try {
       names = (await readdir(dir)).filter((n) => n.endsWith('.css')).sort();
@@ -230,34 +318,41 @@ export class DeckRepo {
     const themesHash = sha256(...themes);
     const inGit = await this.isCheckout();
 
-    let slugs: string[] = [];
-    try {
-      const dirents = await readdir(path.join(this.dir, 'decks'), { withFileTypes: true });
-      slugs = dirents.filter((d) => d.isDirectory() && SLUG_PATTERN.test(d.name)).map((d) => d.name);
-    } catch {
-      // no decks/ folder: empty list
-    }
+    const folders = await this.findDeckFolders();
+    const sources = await Promise.all(
+      folders.map(async (folder) => {
+        try {
+          return { folder, markdown: await readFile(path.join(this.dir, folder, DECK_FILE), 'utf8') };
+        } catch {
+          return null; // vanished or unreadable: not a deck
+        }
+      })
+    );
+    const decks = sources.filter((x): x is { folder: string; markdown: string } => x !== null);
+    const assigned = assignSlugs(decks.map((d) => ({ path: d.folder, fmSlug: frontMatterSlug(d.markdown) })));
 
     const next = new Map<string, Entry>();
-    for (const slug of slugs) {
-      let markdown: string;
-      try {
-        markdown = await readFile(path.join(this.dir, 'decks', slug, 'deck.md'), 'utf8');
-      } catch {
-        continue; // a folder without deck.md is not a deck
+    const served = new Map<string, string>();
+    for (const [i, { slug, error: slugError }] of assigned.entries()) {
+      const { folder, markdown } = decks[i]!;
+      if (slugError) {
+        // Never served, not even a previous good version: with two claimants for a slug we must not guess.
+        next.set(folder, { slug, path: folder, attempted: sha256(markdown, slugError), error: slugError });
+        continue;
       }
-      const base = (inGit && (await this.commitFor(slug))) || sha256(markdown);
-      // A theme edit must re-render every deck, so the themes are part of the version.
-      const version = sha256(base, themesHash).slice(0, 16);
+      const base = (inGit && (await this.commitFor(folder))) || sha256(markdown);
+      // A theme edit must re-render every deck, so the themes are part of the version; the slug is part of the asset URLs.
+      const version = sha256(base, themesHash, slug).slice(0, 16);
+      served.set(slug, folder);
 
-      const prev = this.entries.get(slug);
+      const prev = this.entries.get(folder);
       if (prev && prev.attempted === version) {
-        next.set(slug, prev);
+        next.set(folder, prev);
         continue;
       }
       try {
         const good = parseDeck({ slug, markdown, themes, assetBase: `/api/decks/${slug}/assets`, version });
-        next.set(slug, { attempted: version, good });
+        next.set(folder, { slug, path: folder, attempted: version, good });
       } catch (err) {
         const error =
           err instanceof DeckError
@@ -265,16 +360,17 @@ export class DeckRepo {
               ? `Slide ${err.slide}: ${err.message}`
               : err.message
             : `Could not render deck: ${(err as Error).message}`;
-        next.set(slug, { attempted: version, good: prev?.good, error });
+        next.set(folder, { slug, path: folder, attempted: version, good: prev?.slug === slug ? prev.good : undefined, error });
       }
     }
+    this.served = served;
     this.entries = next;
     this.scannedAt = new Date();
   }
 
-  private async commitFor(slug: string): Promise<string | null> {
+  private async commitFor(folder: string): Promise<string | null> {
     try {
-      const { stdout } = await git(['log', '-1', '--format=%H', '--', `decks/${slug}`], this.dir);
+      const { stdout } = await git(['log', '-1', '--format=%H', '--', folder || '.'], this.dir);
       return stdout.trim() || null; // empty: not committed yet
     } catch {
       return null;
@@ -287,9 +383,9 @@ let repo: DeckRepo | null = null;
 /** The server's deck repository, created on first use from DECKS_DIR. */
 export function getDeckRepo(): DeckRepo {
   if (!repo) {
-    const { decksDir, decksGitSshCommand } = config();
+    const { decksDir, decksGitSshCommand, decksThemesDir } = config();
     if (!decksDir) throw new Error('DECKS_DIR is not set.');
-    repo = new DeckRepo(path.resolve(decksDir), { sshCommand: decksGitSshCommand || undefined });
+    repo = new DeckRepo(path.resolve(decksDir), { sshCommand: decksGitSshCommand || undefined, themesDir: decksThemesDir });
   }
   return repo;
 }

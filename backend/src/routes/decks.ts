@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
 import { COMMIT_PATTERN, getDeckRepo } from '../lib/decks/repo.js';
-import { readDeckAsset } from '../lib/decks/assets.js';
 import { AppError } from '../errors.js';
 import type { DeckPrintResponse } from '../lib/api_types.js';
 import { teacherAuth } from '../middleware/teacher_auth.js';
@@ -36,7 +35,7 @@ deckAssetRoutes.get('/:slug/assets/*', async (c) => {
   } catch {
     return c.notFound();
   }
-  const asset = await readDeckAsset(getDeckRepo().dir, slug, rel);
+  const asset = await getDeckRepo().readAsset(slug, rel);
   if (!asset) return c.notFound();
   return new Response(new Uint8Array(asset.body), {
     headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'public, max-age=3600' },
