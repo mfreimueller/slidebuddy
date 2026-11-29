@@ -1,56 +1,76 @@
 <script lang="ts">
-	import Button from './Button.svelte';
-	import TextField from './TextField.svelte';
+	import Icon from './Icon.svelte';
 
 	interface Props {
-		prompt: string;
-		answered: boolean;
-		onsubmit: (answer: string) => Promise<void>;
+		value: string;
+		onchange?: (answer: string) => void;
+		readonly?: boolean;
+		/** Accepted answers, only once revealed. */
+		accepted?: string[];
+		correct?: boolean;
 	}
-	let { prompt, answered, onsubmit }: Props = $props();
+	let { value, onchange, readonly = false, accepted, correct }: Props = $props();
 
-	let answer = $state('');
-	let sending = $state(false);
-	let error = $state<string | null>(null);
-
-	async function submit(e: SubmitEvent) {
-		e.preventDefault();
-		if (answer.trim() === '') return;
-		sending = true;
-		error = null;
-		try {
-			await onsubmit(answer.trim());
-		} catch (err) {
-			error = err instanceof Error ? err.message : 'Something went wrong.';
-		} finally {
-			sending = false;
-		}
-	}
+	const uid = $props.id();
 </script>
 
-<form onsubmit={submit} novalidate>
-	<p class="prompt">{prompt}</p>
-	<TextField label="Your answer" bind:value={answer} placeholder="Type a term or short phrase" {error} required />
-	<Button type="submit" block loading={sending} disabled={answer.trim() === ''}>
-		{answered ? 'Update answer' : 'Submit answer'}
-	</Button>
-	{#if answered}
-		<p class="received" role="status">✓ Answer received — you can change it until your teacher closes the task.</p>
+<div class="task">
+	<label for="{uid}-input">Your answer</label>
+	<input
+		id="{uid}-input"
+		class:good={correct === true}
+		class:bad={correct === false}
+		{readonly}
+		{value}
+		placeholder="Type a term or short phrase"
+		autocomplete="off"
+		oninput={(e) => onchange?.(e.currentTarget.value)}
+	/>
+	{#if accepted}
+		<p class="accepted">
+			<Icon name="check" size={16} />
+			<span>Accepted: <strong>{accepted.join(', ')}</strong></span>
+		</p>
 	{/if}
-</form>
+</div>
 
 <style>
-	form {
+	.task {
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 6px;
 	}
-	.prompt {
-		font-size: 16px;
-		font-weight: 600;
+	label {
+		font: 700 14px/18px var(--font-sans);
 	}
-	.received {
+	input {
+		height: 52px;
+		padding: 0 var(--space-4);
+		border: var(--border-width-default) solid var(--color-border-strong);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-surface);
+		font: 400 17px/24px var(--font-mono);
+	}
+	input:focus {
+		outline: none;
+		border: var(--border-width-strong) solid var(--color-border-selected);
+	}
+	input[readonly] {
+		background: var(--color-bg-subtle);
+	}
+	input.good {
+		border-color: var(--color-border-correct);
+		background: var(--color-bg-correct);
+	}
+	input.bad {
+		border-color: var(--color-border-incorrect);
+		background: var(--color-bg-incorrect);
+	}
+	.accepted {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		color: var(--color-text-correct);
-		font-size: 13px;
+		font: 400 14px/20px var(--font-sans);
 	}
 </style>

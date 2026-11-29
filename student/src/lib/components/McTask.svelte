@@ -1,112 +1,122 @@
 <script lang="ts">
-	import Button from './Button.svelte';
+	import Icon from './Icon.svelte';
 
+	// Reports the chosen option upward; the exercise slide submits all answers together.
 	interface Props {
-		question: string;
 		options: string[];
-		answered: boolean;
-		onsubmit: (choice: number) => Promise<void>;
+		value: number | null;
+		onchange?: (choice: number) => void;
+		/** No more changes (closed, passed or revealed). */
+		readonly?: boolean;
+		/** Only once the teacher revealed the answers. */
+		correctIndex?: number;
 	}
-	let { question, options, answered, onsubmit }: Props = $props();
-
-	let choice = $state<number | null>(null);
-	let sending = $state(false);
-	let error = $state<string | null>(null);
-
-	async function submit(e: SubmitEvent) {
-		e.preventDefault();
-		if (choice === null) return;
-		sending = true;
-		error = null;
-		try {
-			await onsubmit(choice);
-		} catch (err) {
-			error = err instanceof Error ? err.message : 'Something went wrong.';
-		} finally {
-			sending = false;
-		}
-	}
+	let { options, value, onchange, readonly = false, correctIndex }: Props = $props();
+	const revealed = $derived(correctIndex !== undefined);
 </script>
 
-<form onsubmit={submit} novalidate>
-	<p class="question">{question}</p>
-	<div class="options" role="radiogroup" aria-label="Answer options">
-		{#each options as option, i}
-			<button
-				type="button"
-				class="option"
-				class:selected={choice === i}
-				role="radio"
-				aria-checked={choice === i}
-				onclick={() => (choice = i)}
-			>
-				<span class="marker" aria-hidden="true">{String.fromCharCode(65 + i)}</span>
-				<span>{option}</span>
-			</button>
-		{/each}
-	</div>
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
-	<Button type="submit" block loading={sending} disabled={choice === null}>
-		{answered ? 'Update answer' : 'Submit answer'}
-	</Button>
-	{#if answered}
-		<p class="received" role="status">✓ Answer received — you can change it until your teacher closes the task.</p>
-	{/if}
-</form>
+<div class="options" role="radiogroup" aria-label="Answer options">
+	{#each options as option, i (i)}
+		{@const isCorrect = revealed && i === correctIndex}
+		{@const isWrongPick = revealed && value === i && i !== correctIndex}
+		<button
+			type="button"
+			class="option"
+			class:selected={value === i && !revealed}
+			class:correct={isCorrect}
+			class:wrong={isWrongPick}
+			class:dim={revealed && !isCorrect && !isWrongPick}
+			role="radio"
+			aria-checked={value === i}
+			disabled={readonly}
+			onclick={() => onchange?.(i)}
+		>
+			<span class="marker" aria-hidden="true">{String.fromCharCode(65 + i)}</span>
+			<span class="text">{option}</span>
+			{#if isCorrect}
+				<span class="mark good"><Icon name="check" size={22} label="Correct answer" /></span>
+			{:else if isWrongPick}
+				<span class="mark bad"><Icon name="x" size={22} label="Your answer, not correct" /></span>
+			{/if}
+		</button>
+	{/each}
+</div>
 
 <style>
-	form {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.question {
-		font-size: 16px;
-		font-weight: 600;
-	}
 	.options {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: var(--space-3);
 	}
 	.option {
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		padding: 12px 14px;
+		gap: var(--space-3);
+		width: 100%;
+		min-height: 60px;
+		padding: var(--space-3) var(--space-4);
 		border: var(--border-width-default) solid var(--color-border-strong);
-		border-radius: var(--radius-md);
+		border-radius: var(--radius-lg);
 		background: var(--color-bg-surface);
 		text-align: left;
-		font-size: 15px;
 		cursor: pointer;
 	}
-	.option.selected {
-		border-color: var(--color-bg-primary);
-		background: var(--color-bg-selected);
+	.option:disabled {
+		cursor: default;
+	}
+	.text {
+		flex: 1;
+		min-width: 0;
+		font: 400 16px/24px var(--font-mono);
+		overflow-wrap: anywhere; /* option labels wrap, never truncate */
 	}
 	.marker {
 		display: grid;
 		place-items: center;
-		width: 26px;
-		height: 26px;
-		border-radius: 50%;
-		background: var(--color-bg-subtle);
-		color: var(--color-text-muted);
-		font-size: 12px;
-		font-weight: 700;
+		width: 36px;
+		height: 36px;
 		flex-shrink: 0;
+		border-radius: var(--radius-sm);
+		background: var(--color-bg-subtle);
+		color: var(--color-text-secondary);
+		font: 700 16px/20px var(--font-sans);
+	}
+	.option.selected {
+		border: var(--border-width-strong) solid var(--color-border-selected);
+		background: var(--color-bg-selected);
 	}
 	.option.selected .marker {
 		background: var(--color-bg-primary);
 		color: var(--color-text-inverse);
 	}
-	.error {
-		color: var(--color-text-danger);
-		font-size: 13px;
+	.option.correct {
+		border: var(--border-width-strong) solid var(--color-border-correct);
+		background: var(--color-bg-correct);
 	}
-	.received {
+	.option.correct .marker {
+		background: var(--color-bg-correct-strong);
+		color: var(--color-text-inverse);
+	}
+	.option.wrong {
+		border: var(--border-width-strong) solid var(--color-border-incorrect);
+		background: var(--color-bg-incorrect);
+	}
+	.option.wrong .marker {
+		background: var(--color-bg-incorrect-strong);
+		color: var(--color-text-inverse);
+	}
+	.option.dim {
+		background: var(--color-bg-subtle);
+		border-color: var(--color-border-default);
+		color: var(--color-text-muted);
+	}
+	.mark {
+		display: grid;
+	}
+	.good {
 		color: var(--color-text-correct);
-		font-size: 13px;
+	}
+	.bad {
+		color: var(--color-text-incorrect);
 	}
 </style>
