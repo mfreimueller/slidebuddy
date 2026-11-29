@@ -21,7 +21,7 @@
 	// `also` lists further route prefixes that keep an entry active (presentations belong to a deck).
 	const nav = [
 		{ href: '/decks', label: 'Decks', also: ['/presentations'] },
-		{ href: '/review-codes', label: 'Review codes', also: [] as string[] }
+		{ href: '/courses', label: 'Courses', also: [] as string[] }
 	];
 	const isActive = (item: (typeof nav)[number]) =>
 		[item.href, ...item.also].some((p) => page.url.pathname === p || page.url.pathname.startsWith(p + '/'));

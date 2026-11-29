@@ -27,6 +27,11 @@ export function moodleLine(title: string, code: string): string {
 	return `Review code for “${title}”: ${formatCode(rawCode(code))} – ${joinLink(code)}`;
 }
 
+/** The one line a teacher pastes into the Moodle course: students sign in once with their school email. */
+export function courseMoodleLine(courseName: string, code: string): string {
+	return `SlideBuddy for “${courseName}”: ${joinLink(code)} – course code ${formatCode(rawCode(code))}`;
+}
+
 export async function copyText(text: string): Promise<boolean> {
 	try {
 		await navigator.clipboard.writeText(text);

@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { courseMoodleLine, formatCode } from './codes.js';
+import { accessOf, copyTargets, groupByYear, move, parseUnlocked, relativeTime, studentSummary } from './courses.js';
+import type { CourseListItem, CourseStudentState, CourseYearInfo } from './types.js';
+
+const year = (id: string, startsOn: string, archived: boolean): CourseYearInfo => ({ id, startsOn, endsOn: startsOn, archived });
+const course = (id: string, name: string, schoolYearId: string): CourseListItem => ({
+	id, name, subject: 'POS', className: 'X', schoolYearId, studentCount: 1, deckCount: 0, livePresentationId: null
+});
+const student = (o: Partial<CourseStudentState>): CourseStudentState => ({
+	email: 'a@b.c', name: 'A', blocked: false, signedIn: false, lastSeenAt: null, ...o
+});
+
+const list = {
+	years: [year('2025/26', '2025-09-01', true), year('2026/27', '2026-09-01', false), year('2024/25', '2024-09-01', true)],
+	courses: [course('b', 'POS 4B', '2026/27'), course('a', 'POS 3A', '2026/27'), course('c', 'POS 2E', '2025/26')]
+};
+
+describe('groupByYear', () => {
+	it('puts the current year first, drops empty years and sorts courses by name', () => {
+		const g = groupByYear(list);
+		expect(g.map((x) => x.year.id)).toEqual(['2026/27', '2025/26']);
+		expect(g[0]!.courses.map((c) => c.id)).toEqual(['a', 'b']);
+	});
+});
+
+describe('copyTargets', () => {
+	it('keeps only courses of non-archived years', () => {
+		const t = copyTargets(list);
+		expect(t).toHaveLength(1);
+		expect(t[0]!.courses.map((c) => c.id)).toEqual(['a', 'b']);
+	});
+});
+
+describe('relativeTime', () => {
+	const now = Date.parse('2026-11-29T12:00:00Z');
+	it('formats minutes, hours and days', () => {
+		expect(relativeTime('2026-11-29T11:59:50Z', now)).toBe('just now');
+		expect(relativeTime('2026-11-29T11:45:00Z', now)).toBe('15 min ago');
+		expect(relativeTime('2026-11-29T09:00:00Z', now)).toBe('3 h ago');
+		expect(relativeTime('2026-11-24T12:00:00Z', now)).toBe('5 d ago');
+	});
+});
+
+describe('students', () => {
+	it('derives the access state, revoked winning over signed in', () => {
+		expect(accessOf(student({ blocked: true, signedIn: true }))).toBe('revoked');
+		expect(accessOf(student({ signedIn: true }))).toBe('signed-in');
+		expect(accessOf(student({}))).toBe('never');
+	});
+	it('summarises', () => {
+		expect(studentSummary([student({ signedIn: true }), student({}), student({ blocked: true })])).toBe(
+			'3 students · 1 signed in · 1 never signed in · 1 revoked'
+		);
+	});
+});
+
+describe('parseUnlocked', () => {
+	it('clamps to the slide count and rejects non-numbers', () => {
+		expect(parseUnlocked('5', 10)).toBe(5);
+		expect(parseUnlocked('99', 10)).toBe(10);
+		expect(parseUnlocked(-3, 10)).toBe(0);
+		expect(parseUnlocked('', 10)).toBeNull();
+		expect(parseUnlocked('1.5', 10)).toBeNull();
+	});
+});
+
+describe('move', () => {
+	it('swaps neighbours and ignores the edges', () => {
+		expect(move([1, 2, 3], 1, -1)).toEqual([2, 1, 3]);
+		expect(move([1, 2, 3], 2, 1)).toEqual([1, 2, 3]);
+	});
+});
+
+describe('courseMoodleLine', () => {
+	it('contains the course name, the dashed code and the link', () => {
+		const line = courseMoodleLine('POS 3EHIF', 'K7Q2MF');
+		expect(line).toContain('POS 3EHIF');
+		expect(line).toContain(formatCode('K7Q2MF'));
+		expect(line).toContain('?code=K7Q2MF');
+	});
+});

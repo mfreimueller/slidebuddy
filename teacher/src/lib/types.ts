@@ -120,3 +120,80 @@ export interface ReviewCodeListItem {
 	createdAt: string;
 	revokedAt: string | null;
 }
+
+// Courses (teacher). `livePresentationId` and the revoke/restore/presentation routes are part of T9.
+
+export interface CourseYearInfo {
+	id: string;
+	startsOn: string;
+	endsOn: string;
+	archived: boolean;
+}
+
+export interface CourseListItem {
+	id: string;
+	name: string;
+	subject: string;
+	className: string;
+	schoolYearId: string;
+	studentCount: number;
+	deckCount: number;
+	/** The running presentation of this course, if any. */
+	livePresentationId: number | null;
+}
+
+export interface CourseListResponse {
+	/** false = no roster configured (ROSTER_DIR unset). */
+	enabled: boolean;
+	years: CourseYearInfo[];
+	courses: CourseListItem[];
+	errors: { file: string; message: string }[];
+	loadedAt: string | null;
+}
+
+export interface CourseStudentState {
+	email: string;
+	name: string;
+	blocked: boolean;
+	/** Has a non-expired student session. */
+	signedIn: boolean;
+	lastSeenAt: string | null;
+}
+
+export interface CourseDetailResponse {
+	id: string;
+	name: string;
+	subject: string;
+	className: string;
+	schoolYear: CourseYearInfo;
+	code: string;
+	teachers: string[];
+	students: CourseStudentState[];
+	livePresentationId: number | null;
+}
+
+export interface CourseCodeResponse {
+	code: string;
+}
+
+export interface CourseDeckItem {
+	slug: string;
+	/** The slug itself when the deck is no longer in the repo. */
+	title: string;
+	slideCount: number;
+	exerciseSlideCount: number;
+	unlockedTo: number;
+	position: number;
+	/** The deck no longer exists in the deck repo. */
+	missing: boolean;
+	/** The deck's current files do not parse; the counts describe the last good version. */
+	error?: string;
+}
+
+export interface CourseDecksResponse {
+	decks: CourseDeckItem[];
+}
+
+export interface CopyCourseDecksResponse {
+	results: { courseId: string; added: string[]; skipped: string[] }[];
+}
