@@ -136,3 +136,10 @@ Student: delete the old session page; keep the code-entry page restyled. `npm ru
 ## P8 — Teacher: decks, control panel, presenter view, end, review codes   (after P4 + P7)
 ## P9 — Student: join, live viewer (mobile + desktop), exercise slides, ended   (after P4 + P7)
 ## P10 — Review mode + PDF print routes (student + teacher)   (after P8 + P9)
+- P4+P5 (merged): response types in `backend/src/lib/api_types.ts` — mirror them in the frontends' `types.ts`.
+  Teacher: `/api/teacher/presentations` (POST /, GET /:id/deck [ETag], GET /:id [poll], POST /:id/goto,
+  /:id/exercise/{start,close,reveal}, /:id/participants/:pid/kick, /:id/end), `/api/teacher/review-codes`.
+  Student: `/api/student/lookup`, `/join`, `/p/:code/{state [ETag, heartbeat], deck-css, slides/:i, answers}`.
+  Public: `/api/review/:code`. Unknown token / ended → 410 PRESENTATION_ENDED, kicked → 403 KICKED,
+  locked slide → 403 SLIDE_LOCKED. A started exercise slide stays visible while the teacher is on it (close/reveal).
+  Distributions only for closed/revealed; `correct` flags only when revealed.
