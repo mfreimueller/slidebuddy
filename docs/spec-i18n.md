@@ -83,6 +83,11 @@ written.
 | Open question / Discussion | Offene Frage / Diskussion |
 | Done | Erledigt |
 | School year | Schuljahr |
+| Projector | Beamer |
+| Control panel | Steuerung |
+| Lesson | Stunde |
+| Roster | Kursliste |
+| Review code | Nachlese-Code |
 
 Tone: informal "du" towards students, neutral/"Sie"-free imperative or "du" towards the teacher
 as well (the teacher is the user; keep it short and friendly, e.g. "Speichern", "Kurs auswählen").
