@@ -196,7 +196,7 @@ export const de = {
 		allAdded: 'Alle Foliensätze deines Folien-Repositorys sind schon in diesem Kurs.',
 		filterPlaceholder: 'Nach Titel, Ordner oder Slug filtern',
 		filterLabel: 'Foliensätze filtern',
-		addButton: 'Hinzufügen',
+		addSelected: (n: number) => (n === 0 ? 'Hinzufügen' : n === 1 ? 'Foliensatz hinzufügen' : `${n} Foliensätze hinzufügen`),
 		noMatch: (filter: string) => `Kein Foliensatz passt zu „${filter}“.`,
 		liveTitle: 'Dieser Kurs präsentiert bereits',
 		liveText: 'Pro Kurs kann nur eine Präsentation laufen. Beende die laufende, bevor du einen anderen Foliensatz startest.',

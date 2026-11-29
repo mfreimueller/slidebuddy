@@ -37,6 +37,8 @@
 	let repo = $state<DeckListing | null>(null);
 	let addError = $state<string | null>(null);
 	let filter = $state('');
+	let selected = $state<string[]>([]);
+	let adding = $state(false);
 
 	let liveOpen = $state(false);
 
@@ -131,6 +133,7 @@
 	async function openAdd() {
 		addOpen = true;
 		filter = '';
+		selected = [];
 		addError = null;
 		try {
 			repo = await api<DeckListing>('/teacher/decks');
@@ -139,16 +142,24 @@
 		}
 	}
 
-	async function add(slug: string) {
-		busy = slug;
+	async function addSelected() {
+		// Picker order (not click order), so the course order is predictable.
+		const slugs = available.filter((d) => selected.includes(d.slug)).map((d) => d.slug);
+		if (slugs.length === 0) return;
+		adding = true;
+		addError = null;
 		try {
-			await api(`${base}/decks`, { method: 'POST', body: { slug } });
+			for (const slug of slugs) {
+				await api(`${base}/decks`, { method: 'POST', body: { slug } });
+				selected = selected.filter((x) => x !== slug);
+			}
 			addOpen = false;
 			await load();
 		} catch (e) {
 			addError = msg(e, t.courseDecks.addFailed);
+			await load();
 		} finally {
-			busy = null;
+			adding = false;
 		}
 	}
 </script>
@@ -249,11 +260,13 @@
 					<ul>
 						{#each group.decks as d (d.path)}
 							<li>
-								<div>
-									<strong class="t-label-m">{d.title}</strong>
-									<span class="t-code-m muted">{d.slug}</span>
-								</div>
-								<Button variant="secondary" loading={busy === d.slug} onclick={() => add(d.slug)}>{t.courseDecks.addButton}</Button>
+								<label>
+									<input type="checkbox" value={d.slug} bind:group={selected} />
+									<span>
+										<strong class="t-label-m">{d.title}</strong>
+										<span class="t-code-m muted">{d.slug}</span>
+									</span>
+								</label>
 							</li>
 						{/each}
 					</ul>
@@ -265,7 +278,10 @@
 	{:else if !addError}
 		<p class="t-body-m muted">{t.common.loading}</p>
 	{/if}
-	<div class="dialog-actions"><Button variant="ghost" onclick={() => (addOpen = false)}>{t.common.close}</Button></div>
+	<div class="dialog-actions">
+		<Button variant="ghost" onclick={() => (addOpen = false)}>{t.common.close}</Button>
+		<Button disabled={selected.length === 0} loading={adding} onclick={addSelected}>{t.courseDecks.addSelected(selected.length)}</Button>
+	</div>
 </Dialog>
 
 <Dialog bind:open={liveOpen} title={t.courseDecks.liveTitle} width={440}>
@@ -421,11 +437,18 @@
 		margin: var(--space-3) 0 var(--space-2);
 		color: var(--color-text-muted);
 	}
-	.picker li {
+	.picker label {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-3);
+		padding: var(--space-2) 0;
+		cursor: pointer;
+	}
+	.picker input[type='checkbox'] {
+		flex: 0 0 auto;
+		width: 20px;
+		height: 20px;
+		accent-color: var(--color-bg-primary);
 	}
 	.picker strong {
 		display: block;

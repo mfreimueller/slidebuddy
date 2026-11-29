@@ -192,7 +192,7 @@ export const en: Messages = {
 		allAdded: 'All decks of your slide repository are already in this course.',
 		filterPlaceholder: 'Filter by title, folder or slug',
 		filterLabel: 'Filter decks',
-		addButton: 'Add',
+		addSelected: (n) => (n === 0 ? 'Add' : n === 1 ? 'Add deck' : `Add ${n} decks`),
 		noMatch: (filter) => `No deck matches “${filter}”.`,
 		liveTitle: 'This course is already presenting',
 		liveText: 'Only one presentation can run per course. End the running one before starting another deck.',
