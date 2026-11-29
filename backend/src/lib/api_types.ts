@@ -21,6 +21,15 @@ export interface CreatePresentationResponse {
   liveCode: string;
 }
 
+/** GET /api/teacher/presentations: the teacher's running presentations, newest first. */
+export interface PresentationListItem {
+  id: number;
+  deckSlug: string;
+  title: string;
+  liveCode: string;
+  startedAt: string;
+}
+
 /** GET /api/teacher/presentations/:id/deck. Includes solutions: the teacher may see them. */
 export interface TeacherDeckResponse {
   slug: string;
