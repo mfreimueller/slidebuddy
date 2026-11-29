@@ -113,7 +113,7 @@ teacherDeckRoutes.post('/:slug/assets', async (c) => {
   }
   const file = form.get('file');
   if (!(file instanceof File)) throw new AppError(400, 'VALIDATION', 'file: required.');
-  if (file.size > MAX_ASSET_BYTES) throw new AppError(413, 'ASSET_TOO_LARGE', 'Images may be at most 8 MB.');
+  if (file.size > MAX_ASSET_BYTES) throw new AppError(413, 'ASSET_TOO_LARGE', 'Images may be at most 15 MB.');
   const path = form.get('path');
   if (path !== null && typeof path !== 'string') throw new AppError(400, 'VALIDATION', 'path: must be text.');
   const asset = await getDeckStore().addAsset(slug, { filename: file.name, path: path ?? undefined, bytes: Buffer.from(await file.arrayBuffer()) });

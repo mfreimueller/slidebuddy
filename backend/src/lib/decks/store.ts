@@ -11,7 +11,7 @@ import { renderSlidePreview, type SlidePreview } from './preview.js';
 // parseDeck and is cached per (slug, revision, themes); snapshots are immutable, so theirs is cached
 // per id. A deck that stops parsing keeps serving its last good version.
 
-export const MAX_ASSET_BYTES = 8 * 1024 * 1024;
+export const MAX_ASSET_BYTES = 15 * 1024 * 1024; // MEDIUMBLOB holds 16 MB
 const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
 export type DeckSource = 'import' | 'app';
@@ -345,7 +345,7 @@ export class DeckStore {
       const type = assetContentType(a.path);
       if (!type || a.path.length > 255) throw new AppError(400, 'VALIDATION', `assets: ${a.path} is not a servable asset path.`);
       if (a.contentType !== undefined && a.contentType !== type) throw new AppError(400, 'VALIDATION', `assets: ${a.path} must be ${type}.`);
-      if (a.bytes.length > MAX_ASSET_BYTES) throw new AppError(400, 'VALIDATION', `assets: ${a.path} is larger than 8 MB.`);
+      if (a.bytes.length > MAX_ASSET_BYTES) throw new AppError(400, 'VALIDATION', `assets: ${a.path} is larger than 15 MB.`);
       files.set(a.path, { ...a, contentType: type, sha: sha256(a.bytes) });
     }
     const assetMap: Record<string, string> = {};
@@ -436,7 +436,7 @@ export class DeckStore {
     for (const a of assets) {
       const type = assetContentType(a.path);
       if (!type || a.path.length > 255) throw new AppError(400, 'VALIDATION', `assets: ${a.path} is not a servable asset path.`);
-      if (a.bytes.length > MAX_ASSET_BYTES) throw new AppError(400, 'VALIDATION', `assets: ${a.path} is larger than 8 MB.`);
+      if (a.bytes.length > MAX_ASSET_BYTES) throw new AppError(400, 'VALIDATION', `assets: ${a.path} is larger than 15 MB.`);
       const sha = sha256(a.bytes);
       blobs.set(sha, { bytes: a.bytes, contentType: type });
       assetMap[a.path] = sha;
@@ -654,7 +654,7 @@ export class DeckStore {
   async addAsset(slug: string, input: { filename: string; path?: string; bytes: Buffer }): Promise<DeckAssetInfo | null> {
     if (!SLUG_PATTERN.test(slug)) return null;
     if (input.bytes.length === 0) throw new AppError(400, 'VALIDATION', 'file: empty.');
-    if (input.bytes.length > MAX_ASSET_BYTES) throw new AppError(413, 'ASSET_TOO_LARGE', 'Images may be at most 8 MB.');
+    if (input.bytes.length > MAX_ASSET_BYTES) throw new AppError(413, 'ASSET_TOO_LARGE', 'Images may be at most 15 MB.');
     const sniffed = sniffImage(input.bytes);
     if (!sniffed) throw new AppError(415, 'UNSUPPORTED_ASSET', 'Only png, jpg, gif, webp and svg images are allowed.');
     let wanted: string;

@@ -44,7 +44,7 @@ CREATE TABLE decks (
 CREATE TABLE deck_blobs (
   sha256       CHAR(64) PRIMARY KEY,
   content_type VARCHAR(50) NOT NULL,
-  bytes        MEDIUMBLOB NOT NULL,              -- max 8 MB per file
+  bytes        MEDIUMBLOB NOT NULL,              -- max 15 MB per file
   created_at   DATETIME NOT NULL
 );
 
@@ -139,7 +139,7 @@ change, shown in a dialog for copying) — no merge.
 
 ### 4.6 Assets
 - `POST /api/decks/:slug/assets` (multipart `file`, optional `path`) → stores the blob (content-type
-  sniffed, allowed: png jpg jpeg gif svg webp; max 8 MB; SVG sanitised or served with
+  sniffed, allowed: png jpg jpeg gif svg webp; max 15 MB; SVG sanitised or served with
   `Content-Security-Policy: sandbox`) and maps `path` (default `images/<sanitised name>`, suffixed
   on collision). `DELETE /api/decks/:slug/assets/*path` (refused if still referenced in the markdown).
 

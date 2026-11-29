@@ -116,7 +116,7 @@ A slide that fails validation is blanked and the rest still renders: `errors` li
 (`slide` 1-based authoring number, `null` = deck-level problem such as a bad theme); if the requested slide is one of them its `html` is
 `''`. `slide` beyond the deck is `400 VALIDATION`. No database writes, so it is cheap enough to call while typing.
 
-**Assets.** `file`: png, jpg, gif, webp or svg, at most 8 MB (`413 ASSET_TOO_LARGE`). The type is **sniffed from the bytes**
+**Assets.** `file`: png, jpg, gif, webp or svg, at most 15 MB (`413 ASSET_TOO_LARGE`). The type is **sniffed from the bytes**
 (not the filename or the client's content type); anything else is `415 UNSUPPORTED_ASSET`. Without `path` the file is stored as
 `images/<sanitised name>` with the extension of the sniffed type; an explicit `path` must have an extension matching the sniffed
 type (`400 ASSET_TYPE_MISMATCH`) and no dot-files or `..`. A taken path never gets overwritten: the response `path` has a
