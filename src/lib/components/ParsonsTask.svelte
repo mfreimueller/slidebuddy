@@ -3,6 +3,7 @@
 	import { dndzone } from 'svelte-dnd-action';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import type { PublicLine } from '#lib/types.js';
 
 	interface Props {
@@ -62,7 +63,7 @@
 	</div>
 	{#if solutionLines}
 		<p class="note">
-			{rightSlots} of {solutionLines.length} lines in the right place. The correct order:
+			{t.exercise.linesInPlace(rightSlots, solutionLines.length)}
 		</p>
 		<div class="lines solution">
 			{#each solutionLines as item (item.id)}{@render line(item, false)}{/each}
@@ -79,8 +80,8 @@
 	</div>
 	{#if value === null}
 		<div class="keep">
-			<Button variant="ghost" onclick={() => onchange?.(items.map((l) => l.id))}>Use this order</Button>
-			<span class="note">Drag the lines, or keep the order as shown.</span>
+			<Button variant="ghost" onclick={() => onchange?.(items.map((l) => l.id))}>{t.exercise.useOrder}</Button>
+			<span class="note">{t.exercise.dragHint}</span>
 		</div>
 	{/if}
 {/if}

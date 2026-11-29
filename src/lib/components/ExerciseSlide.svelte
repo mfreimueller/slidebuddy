@@ -2,6 +2,7 @@
 	import { withApiOrigin } from '#lib/assets.js';
 	import { untrack } from 'svelte';
 	import { answeredCount, exerciseStatus, isFilled, normalizePayload, hasUnsavedChanges, timeText } from '#lib/exercise.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import Badge from './Badge.svelte';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
@@ -83,14 +84,18 @@
 			hasSubmitted = true;
 			submittedAt = res?.submittedAt ?? null;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Something went wrong.';
+			error = errorText(err);
 		} finally {
 			sending = false;
 		}
 	}
 
 	const typeLabel = (ex: PublicExercise) =>
-		ex.type === 'open' ? (ex.input === 'none' ? 'Discussion' : 'Open question') : { mc: 'Multiple choice', text: 'Text answer', parsons: 'Parsons puzzle' }[ex.type];
+		ex.type === 'open'
+			? ex.input === 'none'
+				? t.exercise.typeDiscussion
+				: t.exercise.typeOpen
+			: { mc: t.exercise.typeMc, text: t.exercise.typeText, parsons: t.exercise.typeParsons }[ex.type];
 </script>
 
 <div class="exercise">
@@ -103,18 +108,18 @@
 				{@const own = mine[ex.id]}
 				{@const sol = slide.solutions?.[ex.id]}
 				<section class="block" aria-label={ex.title}>
-					<p class="t-eyebrow eyebrow">{part.k + 1} of {exercises.length} · {typeLabel(ex)}</p>
+					<p class="t-eyebrow eyebrow">{t.exercise.eyebrow(part.k + 1, exercises.length, typeLabel(ex))}</p>
 					<div class="heading">
 						<h3 class="t-h3" class:prompt={ex.type === 'open'}>
 							{ex.type === 'mc' ? ex.question : ex.type === 'text' || ex.type === 'open' ? ex.prompt : ex.description || ex.title}
 						</h3>
 						{#if ex.type === 'open'}
-							{#if revealed && !own}<span class="none">No answer</span>{/if}
+							{#if revealed && !own}<span class="none">{t.exercise.noAnswer}</span>{/if}
 						{:else if revealed}
 							{#if own && own.score !== undefined}
 								<Verdict score={own.score} correct={own.correct === true} />
 							{:else}
-								<span class="none">No answer</span>
+								<span class="none">{t.exercise.noAnswer}</span>
 							{/if}
 						{/if}
 					</div>
@@ -163,36 +168,36 @@
 
 	<div class="footer">
 		{#if open}
-			<p class="count">{answered} of {exercises.length} answered.</p>
+			<p class="count">{t.exercise.answered(answered, exercises.length)}</p>
 			<div class="status" aria-live="polite">
 				{#if status === 'unsaved'}
-					<p class="unsaved">You have unsaved changes. Update your answers to send them.</p>
+					<p class="unsaved">{t.exercise.unsaved}</p>
 				{:else if status === 'submitted'}
 					<p class="submitted">
-						<Badge tone="correct"><Icon name="check" size={14} />{submittedTime ? `Submitted at ${submittedTime}` : 'Submitted'}</Badge>
-						<span>You can still change your answers until your teacher closes the exercise.</span>
+						<Badge tone="correct"><Icon name="check" size={14} />{submittedTime ? t.exercise.submittedAt(submittedTime) : t.exercise.submitted}</Badge>
+						<span>{t.exercise.canChangeSubmitted}</span>
 					</p>
 				{:else}
-					<p class="hint">You can change your answers until your teacher closes the exercise.</p>
+					<p class="hint">{t.exercise.canChange}</p>
 				{/if}
 			</div>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 			<Button size="l" block loading={sending} disabled={answered === 0} onclick={submit}>
-				{hasSubmitted ? 'Update answers' : 'Submit answers'}
+				{hasSubmitted ? t.exercise.updateAnswers : t.exercise.submitAnswers}
 			</Button>
 		{:else if phase === 'closed'}
-			<p class="count">{answered} of {exercises.length} answered.</p>
+			<p class="count">{t.exercise.answered(answered, exercises.length)}</p>
 			<p class="wait" role="status" aria-live="polite">
 				<Icon name="hourglass" size={18} />
 				<span>
-					Closed — waiting for your teacher to reveal the answers.{hasSubmitted ? ' Your answers were received.' : ''}
+					{t.exercise.closedWaiting}{hasSubmitted ? ` ${t.exercise.answersReceived}` : ''}
 				</span>
 			</p>
-			<Button size="l" block disabled>Update answers</Button>
+			<Button size="l" block disabled>{t.exercise.updateAnswers}</Button>
 		{:else if phase === null}
 			<p class="wait" role="status">
 				<Icon name="lock" size={18} />
-				<span>This exercise was skipped, so it can’t be answered.</span>
+				<span>{t.exercise.skipped}</span>
 			</p>
 		{/if}
 	</div>

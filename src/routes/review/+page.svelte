@@ -14,6 +14,7 @@
 	import SlideStage from '#lib/components/SlideStage.svelte';
 	import SlideView from '#lib/components/SlideView.svelte';
 	import TopBar from '#lib/components/TopBar.svelte';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import { slideTitle } from '#lib/live.svelte.js';
 	import type { ReviewResponse } from '#lib/types.js';
 	import { loadSession } from '#lib/student.js';
@@ -23,7 +24,7 @@
 
 	let review = $state<ReviewResponse | null>(null);
 	let problem = $state<'notfound' | 'error' | 'revoked' | null>(null);
-	let errorText = $state('');
+	let loadError = $state('');
 	// Position in review.slides (0-based). Slide numbers shown to the student are positions, 1..N.
 	let pos = $state(0);
 
@@ -43,7 +44,7 @@
 			if (e instanceof ApiError && (e.status === 404 || e.status === 410)) problem = 'notfound';
 			else {
 				problem = 'error';
-				errorText = e instanceof ApiError ? e.message : 'Something went wrong.';
+				loadError = errorText(e);
 			}
 		}
 	});
@@ -51,7 +52,7 @@
 	const slides = $derived(review?.slides ?? []);
 	const total = $derived(slides.length);
 	const current = $derived(slides[pos]);
-	const titles = $derived(slides.map((s, i) => slideTitle(s.html) ?? `Slide ${i + 1}`));
+	const titles = $derived(slides.map((s, i) => slideTitle(s.html) ?? t.common.slideN(i + 1)));
 
 	function step(d: number) {
 		pos = Math.min(total - 1, Math.max(0, pos + d));
@@ -73,7 +74,7 @@
 
 <svelte:window onkeydown={onKey} />
 <svelte:head>
-	<title>{review?.title ?? 'Review'} · SlideBuddy</title>
+	<title>{review?.title ?? t.reviewPage.pageTitle} · SlideBuddy</title>
 	{#if review?.css}
 		{@html `<style id="deck-css">${withApiOriginCss(review.css).replace(/<\/style/gi, '')}</style>`}
 	{/if}
@@ -87,21 +88,21 @@
 		<div class="seal"><Icon name="x" size={56} /></div>
 		{#if problem === 'notfound'}
 			{#if isCourse}
-				<h1 class="t-h1">This deck isn’t available</h1>
-				<p class="t-body-l">It may not be unlocked for your course (any more).</p>
+				<h1 class="t-h1">{t.reviewPage.deckUnavailable}</h1>
+				<p class="t-body-l">{t.reviewPage.deckUnavailableLead}</p>
 			{:else}
-				<h1 class="t-h1">This review code doesn’t work (any more)</h1>
-				<p class="t-body-l">The code may have been typed wrong, or your teacher turned the review off. Ask them for a new one.</p>
+				<h1 class="t-h1">{t.reviewPage.codeInvalid}</h1>
+				<p class="t-body-l">{t.reviewPage.codeInvalidLead}</p>
 			{/if}
 		{:else}
-			<h1 class="t-h1">Couldn’t load the review</h1>
-			<p class="t-body-l">{errorText}</p>
+			<h1 class="t-h1">{t.reviewPage.loadFailed}</h1>
+			<p class="t-body-l">{loadError}</p>
 		{/if}
-		<Button variant="secondary" size="l" block onclick={backToStart}>{isCourse ? 'Back to the course' : 'Back to start'}</Button>
+		<Button variant="secondary" size="l" block onclick={backToStart}>{isCourse ? t.reviewPage.backToCourse : t.reviewPage.backToStart}</Button>
 	</main>
 {:else if !review}
 	<TopBar />
-	<main class="boot" aria-busy="true"><p>Loading…</p></main>
+	<main class="boot" aria-busy="true"><p>{t.common.loading}</p></main>
 {:else}
 	<div class="viewer">
 		<TopBar />
@@ -109,18 +110,18 @@
 			<aside class="rail">
 				<div class="rail-head">
 					<h2 class="t-label-l mono">{review.title}</h2>
-					<p class="t-body-s muted">Slides 1–{review.maxSlide} · exercises hidden</p>
+					<p class="t-body-s muted">{t.reviewPage.range(review.maxSlide)}</p>
 				</div>
 				{@render list()}
 			</aside>
 
 			<section class="main">
 				<p class="banner">
-					<strong>Review</strong><span>Slides 1–{review.maxSlide} · exercises hidden</span>
+					<strong>{t.common.review}</strong><span>{t.reviewPage.range(review.maxSlide)}</span>
 				</p>
 				<div class="titlebar">
 					<h1 class="t-label-l mono">{review.title}</h1>
-					<Badge tone="info">Review</Badge>
+					<Badge tone="info">{t.common.review}</Badge>
 				</div>
 
 				<SlideStage
@@ -128,16 +129,16 @@
 					hasNext={pos < total - 1}
 					onprev={() => step(-1)}
 					onnext={() => step(1)}
-					position="Slide {total ? pos + 1 : 0} of {total}"
+					position={t.reviewPage.position(total ? pos + 1 : 0, total)}
 				>
 					{#if current}
 						<SlideView html={current.html} />
 					{:else}
-						<p class="t-body-m muted">There are no slides to show in this review.</p>
+						<p class="t-body-m muted">{t.reviewPage.noSlides}</p>
 					{/if}
 				</SlideStage>
 
-				<Button variant="secondary" size="l" block href={printHref}>Save as PDF</Button>
+				<Button variant="secondary" size="l" block href={printHref}>{t.reviewPage.savePdf}</Button>
 
 				<div class="mobile-list">{@render list()}</div>
 			</section>
@@ -146,7 +147,7 @@
 {/if}
 
 {#snippet list()}
-	<h2 class="t-eyebrow list-title">Slides</h2>
+	<h2 class="t-eyebrow list-title">{t.common.slides}</h2>
 	<ol class="slides">
 		{#each slides as s, i (s.index)}
 			<li>

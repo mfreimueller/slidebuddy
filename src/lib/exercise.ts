@@ -1,4 +1,5 @@
 // Pure helpers for the exercise footer: what counts as answered and which status to show.
+import { formatTime } from './i18n/index.svelte.js';
 import type { AnswerPayload } from './types.js';
 
 export type Drafts = Record<string, AnswerPayload | undefined>;
@@ -49,5 +50,5 @@ export function timeText(iso: string | null | undefined): string | null {
 	if (!iso) return null;
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return null;
-	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+	return formatTime(d);
 }

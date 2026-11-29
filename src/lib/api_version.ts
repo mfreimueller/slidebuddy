@@ -1,3 +1,5 @@
+import { t } from './i18n/index.svelte.js';
+
 /** API version this build of the student app was written for (see docs/api-contract.md). */
 export const SUPPORTED_API_VERSION = 1;
 
@@ -15,7 +17,7 @@ export function compareApiVersion(server: unknown, supported: number = SUPPORTED
 }
 
 export function versionMessage(status: VersionStatus): string | null {
-	if (status === 'app-outdated') return 'SlideBuddy was updated. Please reload the page.';
-	if (status === 'server-outdated') return 'This page is newer than the server. Please try again later.';
+	if (status === 'app-outdated') return t.version.appOutdated;
+	if (status === 'server-outdated') return t.version.serverOutdated;
 	return null;
 }

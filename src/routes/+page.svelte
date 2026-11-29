@@ -8,7 +8,9 @@
 	import Button from '#lib/components/Button.svelte';
 	import Checkbox from '#lib/components/Checkbox.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import LanguageSwitch from '#lib/components/LanguageSwitch.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import TextField from '#lib/components/TextField.svelte';
 	import PinInput from '#lib/components/PinInput.svelte';
 	import { loadJoined, rememberedName, saveJoined, setRememberedName } from '#lib/session.svelte.js';
@@ -52,32 +54,19 @@
 	const shownNames = $derived(filterNames(names, nameQuery));
 
 	function friendly(err: unknown): string {
-		if (!(err instanceof ApiError)) return 'Something went wrong.';
-		switch (err.code) {
-			case 'CODE_NOT_FOUND':
-				return 'We couldn’t find a presentation with this code. Check the spelling.';
-			case 'RATE_LIMITED':
-				return 'Too many attempts. Please wait a minute and try again.';
-			case 'USE_REVIEW':
-				return 'This is a review code. Look it up again to open the review.';
-			case 'VALIDATION':
-				return step === 'email' ? 'Please enter your school email address.' : 'Please enter your name (max 60 characters).';
-			case 'NAME_SIGNIN_CLOSED':
-				return 'Sign-in by name is closed. Use the mail or ask your teacher.';
-			case 'ALREADY_TAKEN':
-				return 'This name was just taken. If that wasn’t you, tell your teacher.';
-			case 'LINK_INVALID':
-				return step === 'pin' ? 'That code doesn’t match, or it has expired. Check the mail, or send a new link.' : err.message;
-			default:
-				return err.message;
+		if (err instanceof ApiError) {
+			// Two codes read differently depending on the step the student is on.
+			if (err.code === 'VALIDATION') return step === 'email' ? t.start.enterEmail : t.start.nameInvalid;
+			if (err.code === 'LINK_INVALID' && step === 'pin') return t.start.pinInvalid;
 		}
+		return errorText(err);
 	}
 
 	async function lookupCode() {
 		error = null;
 		const cleaned = code.replace(/[\s-]+/g, '').toUpperCase();
 		if (cleaned.length !== 6) {
-			error = 'Codes have 6 letters or digits.';
+			error = t.start.codeLength;
 			return;
 		}
 		code = cleaned;
@@ -189,7 +178,7 @@
 		e.preventDefault();
 		error = null;
 		if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-			error = 'Please enter your school email address.';
+			error = t.start.enterEmail;
 			return;
 		}
 		busy = true;
@@ -209,7 +198,7 @@
 		busy = true;
 		try {
 			await requestLink();
-			info = 'We sent a new link. Older links and codes no longer work.';
+			info = t.start.resent;
 		} catch (err) {
 			error = friendly(err);
 		} finally {
@@ -226,7 +215,7 @@
 		e.preventDefault();
 		error = info = null;
 		if (cleanPin(pin).length !== 6) {
-			error = 'The code has 6 digits.';
+			error = t.start.pinLength;
 			return;
 		}
 		busy = true;
@@ -250,7 +239,7 @@
 			step = 'code';
 			error =
 				err instanceof ApiError && err.code === 'LINK_INVALID'
-					? 'This sign-in link has expired or was already used. Enter your course code to get a new one.'
+					? t.start.linkExpired
 					: friendly(err);
 		}
 	}
@@ -271,7 +260,7 @@
 		e.preventDefault();
 		error = null;
 		if (name.trim() === '') {
-			error = 'Please enter your name.';
+			error = t.start.enterName;
 			return;
 		}
 		busy = true;
@@ -304,125 +293,126 @@
 	});
 </script>
 
-<svelte:head><title>Join · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.start.pageTitle}</title></svelte:head>
 
 <main>
 	<div class="card">
-		<Logo />
+		<div class="toprow">
+			<Logo />
+			<LanguageSwitch />
+		</div>
 		{#if step === 'code'}
 			<div class="head">
-<h1 class="t-h1">Join the presentation</h1>
-				<p class="t-body-l">Enter the code from your teacher’s slide.</p>
+				<h1 class="t-h1">{t.start.joinHeading}</h1>
+				<p class="t-body-l">{t.start.joinLead}</p>
 			</div>
 			<form onsubmit={lookup} novalidate>
-				<TextField label="Code" bind:value={code} placeholder="ABC234" mono {error} required />
-				<Button type="submit" size="l" block loading={busy}>Join</Button>
+				<TextField label={t.start.codeLabel} bind:value={code} placeholder="ABC234" mono {error} required />
+				<Button type="submit" size="l" block loading={busy}>{t.start.join}</Button>
 			</form>
 		{:else if step === 'link'}
 			<div class="head" aria-busy="true">
-				<h1 class="t-h1">Signing you in…</h1>
+				<h1 class="t-h1">{t.start.signingIn}</h1>
 			</div>
 		{:else if step === 'email'}
 			<div class="head">
 				<span class="chip"><Badge tone="neutral">{title} · {formatCode(code)}</Badge></span>
-				<h1 class="t-h1">Sign in with your school email</h1>
+				<h1 class="t-h1">{t.start.emailHeading}</h1>
 				<p class="t-body-l">
-					This code belongs to the course {title}. We mail you a sign-in link — you only need to do this once per device.
+					{t.start.emailLead(title)}
 				</p>
 			</div>
 			<form onsubmit={submitEmail} novalidate>
 				<TextField
-					label="School email"
+					label={t.start.emailLabel}
 					type="email"
 					autocomplete="email"
 					bind:value={email}
-					placeholder="anna.berger@school.at"
-					hint="The address your school gave you."
+					placeholder={t.start.emailPlaceholder}
+					hint={t.start.emailHint}
 					{error}
 					required
 				/>
-				<Button type="submit" size="l" block loading={busy}>Send sign-in link</Button>
+				<Button type="submit" size="l" block loading={busy}>{t.start.sendLink}</Button>
 				{#if nameSignin}
-					<Button variant="ghost" block loading={busy} onclick={() => openNames('email')}>No mail? Pick your name</Button>
+					<Button variant="ghost" block loading={busy} onclick={() => openNames('email')}>{t.start.pickNameInstead}</Button>
 				{/if}
-				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>Use a different code</Button>
+				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>{t.start.otherCode}</Button>
 			</form>
 		{:else if step === 'pin'}
 			<div class="head">
 				<div class="seal"><Icon name="check" size={56} /></div>
-				<h1 class="t-h1">Check your school mail</h1>
+				<h1 class="t-h1">{t.start.checkMailHeading}</h1>
 				<p class="t-body-l">
-					If {email.trim()} is on the list for {title}, a sign-in link is on its way. Open it on this device — or type the
-					6-digit code from the mail here.
+					{t.start.checkMailLead(email.trim(), title)}
 				</p>
 			</div>
 			<form onsubmit={submitPin} novalidate>
-				<PinInput label="Code from the mail" bind:value={pin} {error} />
+				<PinInput label={t.start.pinLabel} bind:value={pin} {error} />
 				{#if info}<p class="t-body-m info" role="status">{info}</p>{/if}
-				<Button type="submit" size="l" block loading={busy}>Sign in</Button>
+				<Button type="submit" size="l" block loading={busy}>{t.start.signIn}</Button>
 				<p class="t-body-s hint">
-					Nothing after a few minutes? Check your spam folder, then ask your teacher whether your address is on the course
-					list.
+					{t.start.noMailHint}
 				</p>
 				{#if nameSignin}
-					<Button variant="ghost" block loading={busy} onclick={() => openNames('pin')}>No mail? Pick your name</Button>
+					<Button variant="ghost" block loading={busy} onclick={() => openNames('pin')}>{t.start.pickNameInstead}</Button>
 				{/if}
-				<Button variant="ghost" block onclick={resend}>Send a new link</Button>
-				<Button variant="ghost" block onclick={otherEmail}>Use a different email</Button>
+				<Button variant="ghost" block onclick={resend}>{t.start.resend}</Button>
+				<Button variant="ghost" block onclick={otherEmail}>{t.start.otherEmail}</Button>
 			</form>
 		{:else if step === 'names'}
 			{#if picked}
 				<div class="head">
 					<span class="chip"><Badge tone="neutral">{title} · {formatCode(code)}</Badge></span>
-					<h1 class="t-h1">Sign in as {picked.name}?</h1>
-					<p class="t-body-l">Only pick your own name. Your teacher can see how you signed in.</p>
+					<h1 class="t-h1">{t.start.signInAs(picked.name)}</h1>
+					<p class="t-body-l">{t.start.onlyOwnName}</p>
 				</div>
 				<div class="form">
 					{#if error}<p class="t-body-m err" role="alert">{error}</p>{/if}
-					<Button size="l" block loading={busy} onclick={confirmName}>Yes, sign in</Button>
-					<Button variant="ghost" block onclick={() => ((picked = null), (error = null))}>No, go back</Button>
+					<Button size="l" block loading={busy} onclick={confirmName}>{t.start.yesSignIn}</Button>
+					<Button variant="ghost" block onclick={() => ((picked = null), (error = null))}>{t.start.noGoBack}</Button>
 				</div>
 			{:else}
 				<div class="head">
 					<span class="chip"><Badge tone="neutral">{title} · {formatCode(code)}</Badge></span>
-					<h1 class="t-h1">Pick your name</h1>
+					<h1 class="t-h1">{t.start.pickNameHeading}</h1>
 				</div>
 				<div class="form">
-					<TextField label="Search for your name" bind:value={nameQuery} autocomplete="off" />
+					<TextField label={t.start.searchName} bind:value={nameQuery} autocomplete="off" />
 					{#if error}<p class="t-body-m err" role="alert">{error}</p>{/if}
 					{#if shownNames.length > 0}
-						<ul class="names" aria-label="Names in {title}">
+						<ul class="names" aria-label={t.start.namesIn(title)}>
 							{#each shownNames as s (s.id)}
 								<li><button type="button" class="name" onclick={() => ((picked = s), (error = null))}>{s.name}</button></li>
 							{/each}
 						</ul>
 					{:else}
-						<p class="t-body-m hint" role="status">{names.length === 0 ? 'No names left in the list.' : 'No name matches your search.'}</p>
+						<p class="t-body-m hint" role="status">{names.length === 0 ? t.start.noNamesLeft : t.start.noNameMatches}</p>
 					{/if}
-					<p class="t-body-s hint">Not in the list? Ask your teacher.</p>
-					<Button variant="ghost" block onclick={() => ((step = namesBack), (error = null))}>Back</Button>
+					<p class="t-body-s hint">{t.start.notInList}</p>
+					<Button variant="ghost" block onclick={() => ((step = namesBack), (error = null))}>{t.common.back}</Button>
 				</div>
 			{/if}
 		{:else if step === 'notmine'}
 			<div class="head">
-				<h1 class="t-h1">This code is for a course you’re not on</h1>
-				<p class="t-body-l">You are signed in as {loadSession()?.email ?? 'another student'}, who isn’t on the list for {title}.</p>
+				<h1 class="t-h1">{t.start.notMineHeading}</h1>
+				<p class="t-body-l">{t.start.notMineLead(loadSession()?.email ?? t.start.anotherStudent, title)}</p>
 			</div>
 			<form onsubmit={(e) => e.preventDefault()}>
-				<Button size="l" block onclick={otherEmail}>Sign in with another email</Button>
-				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>Use a different code</Button>
+				<Button size="l" block onclick={otherEmail}>{t.start.signInOther}</Button>
+				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>{t.start.otherCode}</Button>
 			</form>
 		{:else}
 			<div class="head">
 				{#if title}<span class="chip"><Badge tone="neutral">{title}</Badge></span>{/if}
-				<h1 class="t-h1">What’s your name?</h1>
-				<p class="t-body-l">Only your teacher sees your name. The projector shows your initials at most.</p>
+				<h1 class="t-h1">{t.start.nameHeading}</h1>
+				<p class="t-body-l">{t.start.nameLead}</p>
 			</div>
 			<form onsubmit={submitName} novalidate>
-				<TextField label="Your name" bind:value={name} placeholder="e.g. Anna Berger" {error} required />
-				<Checkbox bind:checked={remember}>Remember my name on this device</Checkbox>
-				<Button type="submit" size="l" block loading={busy}>Join presentation</Button>
-				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>Use a different code</Button>
+				<TextField label={t.start.nameLabel} bind:value={name} placeholder={t.start.namePlaceholder} {error} required />
+				<Checkbox bind:checked={remember}>{t.start.rememberName}</Checkbox>
+				<Button type="submit" size="l" block loading={busy}>{t.start.joinPresentation}</Button>
+				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>{t.start.otherCode}</Button>
 			</form>
 		{/if}
 	</div>
@@ -445,6 +435,12 @@
 	.head {
 		display: flex;
 		flex-direction: column;
+		gap: var(--space-3);
+	}
+	.toprow {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
 		gap: var(--space-3);
 	}
 	.chip {

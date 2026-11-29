@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Icon from './Icon.svelte';
 
 	interface Props {
@@ -15,21 +16,21 @@
 </script>
 
 <div class="task">
-	<label for="{uid}-input">Your answer</label>
+	<label for="{uid}-input">{t.exercise.yourAnswer}</label>
 	<input
 		id="{uid}-input"
 		class:good={correct === true}
 		class:bad={correct === false}
 		{readonly}
 		{value}
-		placeholder="Type a term or short phrase"
+		placeholder={readonly ? undefined : t.exercise.textPlaceholder}
 		autocomplete="off"
 		oninput={(e) => onchange?.(e.currentTarget.value)}
 	/>
 	{#if accepted}
 		<p class="accepted">
 			<Icon name="check" size={16} />
-			<span>Accepted: <strong>{accepted.join(', ')}</strong></span>
+			<span>{t.exercise.accepted}: <strong>{accepted.join(', ')}</strong></span>
 		</p>
 	{/if}
 </div>

@@ -19,7 +19,7 @@ describe('compareApiVersion', () => {
 describe('versionMessage', () => {
 	it('has a text only for mismatches', () => {
 		expect(versionMessage('ok')).toBeNull();
-		expect(versionMessage('app-outdated')).toContain('reload');
-		expect(versionMessage('server-outdated')).toContain('try again later');
+		expect(versionMessage('app-outdated')).toContain('neu');
+		expect(versionMessage('server-outdated')).toContain('später noch einmal');
 	});
 });

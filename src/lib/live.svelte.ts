@@ -1,5 +1,6 @@
 // Live viewer state: polls the presentation state, caches slides, decides what to show.
 import { api, apiRaw, ApiError } from './api.js';
+import { errorText, t } from './i18n/index.svelte.js';
 import type { AnswerPayload, StudentSlideResponse, StudentState, SubmitAnswersResponse } from './types.js';
 
 const POLL_MS = 2000;
@@ -156,7 +157,7 @@ export class LiveViewer {
 			else if (err instanceof ApiError && err.status === 403 && err.code === 'KICKED') this.fail('kicked');
 			else if (err instanceof ApiError && err.status === 403 && err.code === 'REVOKED') this.fail('revoked');
 			else if (!(err instanceof ApiError && err.code === 'SLIDE_LOCKED') && this.current === i) {
-				this.slideError = err instanceof Error ? err.message : 'Could not load this slide.';
+				this.slideError = err instanceof ApiError ? errorText(err) : t.live.slideLoadFailed;
 			}
 		} finally {
 			this.loadingSlide = false;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// S5: the teacher removed this student from a course.
 	import { resolve } from '$app/paths';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
 	import TopBar from './TopBar.svelte';
@@ -11,12 +12,9 @@
 <TopBar {name} />
 <main>
 	<Icon name="lock" size={48} />
-	<h1 class="t-h1">No access{courseName ? ` to ${courseName}` : ' to this course'}</h1>
-	<p class="t-body-l">
-		Your teacher removed your access to this course. Talk to them if you think this is a mistake — they can give it back
-		without you signing in again.
-	</p>
-	<Button variant="secondary" size="l" block href={resolve('/courses')}>Your other courses</Button>
+	<h1 class="t-h1">{t.revoked.heading(courseName)}</h1>
+	<p class="t-body-l">{t.revoked.lead}</p>
+	<Button variant="secondary" size="l" block href={resolve('/courses')}>{t.revoked.otherCourses}</Button>
 </main>
 
 <style>

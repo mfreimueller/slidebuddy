@@ -11,6 +11,7 @@
 		type FsDocument,
 		type FsElement
 	} from '#lib/fullscreen.js';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
 
@@ -160,7 +161,7 @@
 	class:hidden={active && overlay && !shown}
 	bind:this={stageEl}
 	role="group"
-	aria-label="Slide viewer"
+	aria-label={t.stage.viewer}
 	onpointermove={active ? wake : undefined}
 	onpointerdown={active ? wake : undefined}
 	ontouchstart={active ? onTouchStart : undefined}
@@ -186,37 +187,37 @@
 			<div class="top">
 				<Button variant="secondary" onclick={toggle}>
 					{#snippet icon()}<Icon name="minimize" />{/snippet}
-					Exit fullscreen
+					{t.stage.exitFullscreen}
 				</Button>
 			</div>
-			<nav class="fsnav" aria-label="Slides">
+			<nav class="fsnav" aria-label={t.common.slides}>
 				<Button variant="secondary" disabled={!hasPrev} onclick={onprev}>
 					{#snippet icon()}<Icon name="arrow-left" />{/snippet}
-					Previous
+					{t.stage.previous}
 				</Button>
 				<span class="pos t-label-m">{position}</span>
 				<Button variant="secondary" disabled={!hasNext} onclick={onnext}>
-					Next
+					{t.stage.next}
 					{#snippet icon()}<Icon name="arrow-right" />{/snippet}
 				</Button>
 			</nav>
 		</div>
 	{:else}
-		<nav class="nav" aria-label="Slides">
+		<nav class="nav" aria-label={t.common.slides}>
 			<Button variant="secondary" size="l" disabled={!hasPrev} onclick={onprev}>
 				{#snippet icon()}<Icon name="arrow-left" />{/snippet}
-				<span class="lbl">Previous</span>
+				<span class="lbl">{t.stage.previous}</span>
 			</Button>
 			<span class="pos t-label-m">{position}</span>
 			<Button variant="secondary" size="l" disabled={!hasNext} onclick={onnext}>
-				<span class="lbl">Next</span>
+				<span class="lbl">{t.stage.next}</span>
 				{#snippet icon()}<Icon name="arrow-right" />{/snippet}
 			</Button>
 		</nav>
 		<div class="fsrow">
 			<Button variant="ghost" onclick={toggle}>
 				{#snippet icon()}<Icon name="maximize" />{/snippet}
-				Fullscreen
+				{t.stage.fullscreen}
 			</Button>
 		</div>
 	{/if}
