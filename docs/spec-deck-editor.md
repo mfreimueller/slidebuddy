@@ -216,6 +216,10 @@ in `backend/` (TypeScript script using the same discovery rules as today's `disc
 
 ## 7. Out of scope (v1)
 
+Decided 2026-11-29: a **table form** comes right after v1 (74 of the 144 Markdown-only slides in the
+real decks are tables). Snapshots are rendered with the **current themes** (content is fixed, the
+look follows theme changes) — accepted.
+
 Real-time co-editing, per-deck permissions, version history UI / restore (snapshots exist, a UI can
 come later), editing themes in the app, PowerPoint import, exporting back to git (a "Download .md /
 .zip" button on E1 is in scope as a cheap safety net).
