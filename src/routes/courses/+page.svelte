@@ -71,7 +71,7 @@
 {#snippet card(c: StudentMe['courses'][number])}
 	<a class="card" href={href(c.id)}>
 		<span class="txt">
-			<span class="t-label-l ttl">{c.name}</span>
+			<span class="t-label-l">{c.name}</span>
 			<span class="t-body-s muted">{courseSubtitle(c)}</span>
 		</span>
 		{#if c.live}<Badge tone="live" dot>Live</Badge>{/if}
@@ -118,8 +118,5 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
-	}
-	.ttl {
-		font-family: var(--font-mono);
 	}
 </style>
