@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Marp } from '@marp-team/marp-core';
+import { Marp } from '@marp-team/marp-core/full';
 import { exerciseSchema, type Exercise } from '../exercises.js';
 
 // Pure deck pipeline: Marp markdown in, per-slide HTML and validated exercises out.
