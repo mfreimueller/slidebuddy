@@ -1,0 +1,279 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { app } from '../src/app.js';
+import { setMailSender, type Mail } from '../src/lib/mailer.js';
+import { resetRateLimits } from '../src/lib/rate_limit.js';
+import { JsonRosterSource, setRoster } from '../src/lib/roster/index.js';
+import { requireCourseAccess } from '../src/lib/student_auth.js';
+import { addTeacher } from '../src/lib/teachers.js';
+import { createReviewCode } from '../src/lib/review_codes.js';
+import { useTestDb } from './helpers.js';
+
+const t = useTestDb();
+const COURSE_ID = '0b6f2c1e-6d0a-4c43-9b5e-3f1a2d8e7c10';
+const CODE = 'K7Q2MF';
+let dir: string;
+let teacherId: number;
+let mails: Mail[] = [];
+
+beforeAll(async () => {
+  const db = t.current().db;
+  setMailSender(async (m) => {
+    mails.push(m);
+  });
+  dir = mkdtempSync(path.join(tmpdir(), 'student-auth-'));
+  writeFileSync(
+    path.join(dir, 'pos.json'),
+    JSON.stringify({
+      id: COURSE_ID,
+      schoolYear: { id: '2026/27', startsOn: '2026-09-07', endsOn: '2027-07-02' },
+      class: '3EHIF',
+      subject: 'POS 3xHIF',
+      name: 'POS 3EHIF',
+      teachers: ['teacher@example.org'],
+      students: [
+        { email: 'anna@example.org', name: 'Anna Aigner' },
+        { email: 'ben@example.org', name: 'Ben Bauer' },
+      ],
+    })
+  );
+  const roster = new JsonRosterSource(dir);
+  await roster.reload();
+  setRoster(roster);
+  teacherId = (await addTeacher(db, 'sa-teacher@example.org', 'T')).teacher.id;
+  await db`INSERT INTO course_codes (course_id, code, created_at) VALUES (${COURSE_ID}, ${CODE}, ${new Date()})`;
+});
+afterAll(() => {
+  setMailSender(null);
+  setRoster(undefined);
+  rmSync(dir, { recursive: true, force: true });
+});
+beforeEach(async () => {
+  mails = [];
+  resetRateLimits();
+  const db = t.current().db;
+  await db`DELETE FROM student_login_requests`;
+  await db`DELETE FROM student_sessions`;
+  await db`DELETE FROM course_blocks`;
+  await db`DELETE FROM school_years`;
+});
+
+const post = (p: string, body: unknown, token?: string, ip?: string) =>
+  app.request(p, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(ip ? { 'x-forwarded-for': ip } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+const login = (email: string, code = CODE, ip?: string) => post('/api/student/login', { code, email }, undefined, ip);
+const tokenOf = (m: Mail) => /#\/signin\?t=([a-f0-9]+)/.exec(m.text)![1]!;
+const pinOf = (m: Mail) => /\n\s+(\d{6})\n/.exec(m.text)![1]!;
+const requestIdOf = async (res: Response) => ((await res.json()) as { requestId: string }).requestId;
+const requestRows = () => t.current().db<{ n: number }[]>`SELECT COUNT(*) AS n FROM student_login_requests`;
+
+async function signedIn(email = 'anna@example.org'): Promise<string> {
+  await login(email);
+  const res = await post('/api/student/login/verify', { token: tokenOf(mails.at(-1)!) });
+  return ((await res.json()) as { sessionToken: string }).sessionToken;
+}
+
+describe('lookup and join with a course code', () => {
+  it('lookup answers kind course with the course name', async () => {
+    const res = await post('/api/student/lookup', { code: 'k7q-2mf' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ kind: 'course', title: 'POS 3EHIF' });
+  });
+
+  it('join with a course code answers USE_COURSE', async () => {
+    const res = await post('/api/student/join', { code: CODE, name: 'Anna' });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('USE_COURSE');
+  });
+
+  it('keeps the review code behaviour', async () => {
+    const rc = await createReviewCode(t.current().db, teacherId, 'deck', 3);
+    const res = await post('/api/student/join', { code: rc.code, name: 'Anna' });
+    expect(((await res.json()) as { error: string }).error).toBe('USE_REVIEW');
+  });
+});
+
+describe('POST /api/student/login', () => {
+  it('mails link and PIN to a roster student', async () => {
+    const res = await login(' Anna@Example.org ');
+    expect(res.status).toBe(202);
+    expect(await requestIdOf(res)).toMatch(/^[a-f0-9]{32}$/);
+    expect(mails).toHaveLength(1);
+    const m = mails[0]!;
+    expect(m.to).toBe('anna@example.org');
+    expect(m.subject).toBe('Your SlideBuddy sign-in for POS 3EHIF');
+    expect(m.text).toContain('/#/signin?t=');
+    expect(pinOf(m)).toMatch(/^\d{6}$/);
+    expect(m.html).toContain(pinOf(m));
+  });
+
+  it('answers 202, sends nothing and stores nothing for an unknown email', async () => {
+    const res = await login('stranger@example.org');
+    expect(res.status).toBe(202);
+    expect(await requestIdOf(res)).toMatch(/^[a-f0-9]{32}$/);
+    expect(mails).toHaveLength(0);
+    expect((await requestRows())[0]!.n).toBe(0);
+  });
+
+  it('sends nothing to a blocked student', async () => {
+    await t.current().db`
+      INSERT INTO course_blocks (course_id, email, blocked_at, blocked_by)
+      VALUES (${COURSE_ID}, 'anna@example.org', ${new Date()}, ${teacherId})`;
+    expect((await login('anna@example.org')).status).toBe(202);
+    expect(mails).toHaveLength(0);
+    expect((await requestRows())[0]!.n).toBe(0);
+  });
+
+  it('sends nothing when the school year is deleted', async () => {
+    await t.current().db`INSERT INTO school_years (id, deleted_at) VALUES ('2026/27', ${new Date()})`;
+    expect((await login('anna@example.org')).status).toBe(202);
+    expect(mails).toHaveLength(0);
+  });
+
+  it('answers 404 for an unknown code', async () => {
+    const res = await login('anna@example.org', 'ZZZZZZ');
+    expect(res.status).toBe(404);
+  });
+
+  it('limits to 3 requests per email', async () => {
+    for (let i = 0; i < 3; i++) expect((await login('anna@example.org')).status).toBe(202);
+    const res = await login('anna@example.org');
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { error: string }).error).toBe('RATE_LIMITED');
+    expect((await login('ben@example.org')).status).toBe(202);
+  });
+
+  it('limits to 20 requests per IP', async () => {
+    for (let i = 0; i < 20; i++) expect((await login(`x${i}@example.org`, CODE, '10.0.0.1')).status).toBe(202);
+    expect((await login('y@example.org', CODE, '10.0.0.1')).status).toBe(429);
+    expect((await login('y@example.org', CODE, '10.0.0.2')).status).toBe(202);
+  });
+});
+
+describe('POST /api/student/login/verify', () => {
+  it('signs in with the link token, once', async () => {
+    await login('anna@example.org');
+    const token = tokenOf(mails[0]!);
+    const res = await post('/api/student/login/verify', { token });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { sessionToken: string; email: string; name: string; courseId: string };
+    expect(body).toMatchObject({ email: 'anna@example.org', name: 'Anna Aigner', courseId: COURSE_ID });
+    expect(body.sessionToken).toMatch(/^[a-f0-9]{64}$/);
+
+    const again = await post('/api/student/login/verify', { token });
+    expect(again.status).toBe(400);
+    expect(((await again.json()) as { error: string }).error).toBe('LINK_INVALID');
+  });
+
+  it('signs in with request id and PIN, once; the link dies with it', async () => {
+    const requestId = await requestIdOf(await login('ben@example.org'));
+    const m = mails[0]!;
+    const res = await post('/api/student/login/verify', { requestId, pin: pinOf(m) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ email: 'ben@example.org', name: 'Ben Bauer' });
+    expect((await post('/api/student/login/verify', { requestId, pin: pinOf(m) })).status).toBe(400);
+    expect((await post('/api/student/login/verify', { token: tokenOf(m) })).status).toBe(400);
+  });
+
+  it('rejects an expired request', async () => {
+    await login('anna@example.org');
+    await t.current().db`UPDATE student_login_requests SET expires_at = ${new Date(Date.now() - 1000)}`;
+    expect((await post('/api/student/login/verify', { token: tokenOf(mails[0]!) })).status).toBe(400);
+  });
+
+  it('kills the request after 5 wrong PINs, even for the right one', async () => {
+    const requestId = await requestIdOf(await login('anna@example.org'));
+    const right = pinOf(mails[0]!);
+    const wrong = right === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) {
+      expect((await post('/api/student/login/verify', { requestId, pin: wrong })).status).toBe(400);
+    }
+    expect((await post('/api/student/login/verify', { requestId, pin: right })).status).toBe(400);
+    expect((await post('/api/student/login/verify', { token: tokenOf(mails[0]!) })).status).toBe(400);
+  });
+
+  it('refuses when the student was blocked after the mail', async () => {
+    await login('anna@example.org');
+    await t.current().db`
+      INSERT INTO course_blocks (course_id, email, blocked_at, blocked_by)
+      VALUES (${COURSE_ID}, 'anna@example.org', ${new Date()}, ${teacherId})`;
+    expect((await post('/api/student/login/verify', { token: tokenOf(mails[0]!) })).status).toBe(400);
+  });
+
+  it('rejects unknown tokens and malformed bodies', async () => {
+    expect((await post('/api/student/login/verify', { token: 'nope' })).status).toBe(400);
+    expect((await post('/api/student/login/verify', { requestId: 'a'.repeat(32), pin: '123456' })).status).toBe(400);
+    expect((await post('/api/student/login/verify', { requestId: 'a', pin: 'x' })).status).toBe(400);
+  });
+});
+
+describe('sessions', () => {
+  it('logout needs a session and deletes it', async () => {
+    expect((await post('/api/student/logout', {})).status).toBe(401);
+    const bad = await post('/api/student/logout', {}, 'f'.repeat(64));
+    expect(bad.status).toBe(401);
+    expect(((await bad.json()) as { error: string }).error).toBe('SIGNED_OUT');
+
+    const token = await signedIn();
+    expect((await post('/api/student/logout', {}, token)).status).toBe(204);
+    expect((await post('/api/student/logout', {}, token)).status).toBe(401);
+  });
+
+  it('slides the expiry at most once an hour', async () => {
+    const db = t.current().db;
+    const { findStudentSession } = await import('../src/lib/student_auth.js');
+    const token = await signedIn();
+    const read = () =>
+      db<{ lastSeenAt: Date; expiresAt: Date }[]>`SELECT last_seen_at AS lastSeenAt, expires_at AS expiresAt FROM student_sessions`;
+
+    const fresh = (await read())[0]!;
+    expect(await findStudentSession(db, token)).toMatchObject({ email: 'anna@example.org' });
+    expect((await read())[0]).toEqual(fresh);
+
+    const old = new Date(Date.now() - 2 * 3600_000);
+    const soon = new Date(Date.now() + 24 * 3600_000);
+    await db`UPDATE student_sessions SET last_seen_at = ${old}, expires_at = ${soon}`;
+    expect(await findStudentSession(db, token)).not.toBeNull();
+    const after = (await read())[0]!;
+    expect(after.lastSeenAt.getTime()).toBeGreaterThan(old.getTime() + 3600_000);
+    expect(after.expiresAt.getTime()).toBeGreaterThan(Date.now() + 179 * 24 * 3600_000);
+
+    await db`UPDATE student_sessions SET expires_at = ${new Date(Date.now() - 1000)}`;
+    expect(await findStudentSession(db, token)).toBeNull();
+  });
+});
+
+describe('requireCourseAccess', () => {
+  it('returns the course for a roster student', async () => {
+    const course = await requireCourseAccess(t.current().db, 'Anna@example.org', COURSE_ID);
+    expect(course.name).toBe('POS 3EHIF');
+  });
+
+  it('answers 404 for an unknown course, a foreign student and a deleted year', async () => {
+    const db = t.current().db;
+    await expect(requireCourseAccess(db, 'anna@example.org', 'nope')).rejects.toMatchObject({ status: 404 });
+    await expect(requireCourseAccess(db, 'stranger@example.org', COURSE_ID)).rejects.toMatchObject({ status: 404 });
+    await db`INSERT INTO school_years (id, deleted_at) VALUES ('2026/27', ${new Date()})`;
+    await expect(requireCourseAccess(db, 'anna@example.org', COURSE_ID)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('answers 403 REVOKED for a blocked student', async () => {
+    const db = t.current().db;
+    await db`
+      INSERT INTO course_blocks (course_id, email, blocked_at, blocked_by)
+      VALUES (${COURSE_ID}, 'anna@example.org', ${new Date()}, ${teacherId})`;
+    await expect(requireCourseAccess(db, 'anna@example.org', COURSE_ID)).rejects.toMatchObject({
+      status: 403,
+      code: 'REVOKED',
+    });
+  });
+});

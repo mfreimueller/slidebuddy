@@ -8,6 +8,8 @@ import type {
   ExerciseSolution,
   JoinResponse,
   LookupResponse,
+  StudentLoginResponse,
+  StudentSessionResponse,
   StudentSlideResponse,
   StudentState,
   SubmitAnswersResponse,
@@ -17,18 +19,27 @@ import type { RenderedDeck } from '../lib/decks/parse.js';
 import { getDeckRepo } from '../lib/decks/repo.js';
 import type { Exercise } from '../lib/exercises.js';
 import { answerSchema, exerciseSeed, grade, parsonsLines, publicView } from '../lib/grading.js';
-import { parseJson } from '../lib/http.js';
+import { clientIp, parseJson } from '../lib/http.js';
 import { cleanName, heartbeat, initials, joinPresentation } from '../lib/participants.js';
 import { findByLiveCode, type Presentation } from '../lib/presentations.js';
 import { findActiveReviewCode } from '../lib/review_codes.js';
+import { getRoster } from '../lib/roster/index.js';
+import { courseIdByCode, deleteStudentSession, requestStudentLogin, verifyStudentLogin } from '../lib/student_auth.js';
 import { isSlideVisible, visibleSlides } from '../lib/visibility.js';
 import { studentAuth, type StudentVariables } from '../middleware/student_auth.js';
+import { studentSessionAuth } from '../middleware/student_session.js';
+import { bearerToken } from '../middleware/teacher_auth.js';
 import { runningSlideOf } from './presentations.js';
 
 export const studentRoutes = new Hono<{ Variables: StudentVariables }>();
 
 const lookupSchema = z.object({ code: z.string().max(40) });
 const joinSchema = z.object({ code: z.string().max(40), name: z.string().max(100) });
+const loginSchema = z.object({ code: z.string().max(40), email: z.string().trim().email().max(255) });
+const verifySchema = z.union([
+  z.object({ token: z.string().min(1).max(200) }),
+  z.object({ requestId: z.string().length(32), pin: z.string().regex(/^\d{6}$/) }),
+]);
 const answersSchema = z.object({
   slide: z.number().int().min(1),
   answers: z
@@ -58,7 +69,32 @@ studentRoutes.post('/lookup', async (c) => {
       return c.json({ kind: 'review', title: await deckTitle(review.deckSlug), maxSlide: review.maxSlide } satisfies LookupResponse);
     }
   }
+  const courseId = normalised ? await courseIdByCode(db, normalised) : null;
+  const course = courseId ? getRoster()?.course(courseId) : null;
+  if (course) return c.json({ kind: 'course', title: course.name } satisfies LookupResponse);
   return codeNotFound(c);
+});
+
+// Course code + school email: a mail with link and PIN, if the student is on the roster. Always 202.
+studentRoutes.post('/login', async (c) => {
+  const body = await parseJson(c, loginSchema);
+  assertNotGuessing(c);
+  const normalised = normaliseCode(body.code);
+  const db = getDb();
+  const courseId = normalised ? await courseIdByCode(db, normalised) : null;
+  if (!courseId || !getRoster()?.course(courseId)) return codeNotFound(c);
+  const result = await requestStudentLogin(db, courseId, body.email, clientIp(c));
+  return c.json(result satisfies StudentLoginResponse, 202);
+});
+
+studentRoutes.post('/login/verify', async (c) => {
+  const proof = await parseJson(c, verifySchema);
+  return c.json((await verifyStudentLogin(getDb(), proof)) satisfies StudentSessionResponse);
+});
+
+studentRoutes.post('/logout', studentSessionAuth, async (c) => {
+  await deleteStudentSession(getDb(), bearerToken(c)!);
+  return c.body(null, 204);
 });
 
 studentRoutes.post('/join', async (c) => {
@@ -70,6 +106,9 @@ studentRoutes.post('/join', async (c) => {
   if (!live) {
     if (normalised && (await findActiveReviewCode(db, normalised))) {
       throw new AppError(400, 'USE_REVIEW', 'This is a review code. Open the review instead of joining.');
+    }
+    if (normalised && (await courseIdByCode(db, normalised))) {
+      throw new AppError(400, 'USE_COURSE', 'This is a course code. Sign in with your school email instead.');
     }
     return codeNotFound(c);
   }
