@@ -113,7 +113,9 @@
 						{#if deck.error && deck.slideCount === 0}
 							<Badge tone="incorrect">Can't load</Badge>
 						{:else}
-							{#if deck.error}<Badge tone="incorrect">Newest version has errors</Badge>{/if}
+							{#if deck.error}<Badge tone="incorrect">Newest version has errors</Badge>{:else}
+								<Button variant="ghost" href="/decks/{deck.slug}/print">PDF</Button>
+							{/if}
 							{#if live}
 								<Badge tone="live" dot>Presenting now</Badge>
 								<Button href="/presentations/{live.id}">Open control panel</Button>

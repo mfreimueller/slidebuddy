@@ -57,6 +57,8 @@
 	}
 
 	// ---- end ----
+	const liveSince = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
 	type ReviewChoice = 'current' | 'all' | 'none';
 	let endOpen = $state(false);
 	let choice = $state<ReviewChoice>('current');
@@ -114,7 +116,7 @@
 <svelte:head><title>{ps?.title ?? 'Presentation'} · SlideBuddy</title></svelte:head>
 
 {#if ps}
-	<PageHeader title={ps.title} subtitle="Students join with {formatCode(ps.liveCode)}">
+	<PageHeader title={ps.title} subtitle="Live since {liveSince(ps.startedAt)} · students join with {formatCode(ps.liveCode)}">
 		{#snippet actions()}
 			<Badge tone="live" dot>Live</Badge>
 			<Button variant="secondary" onclick={openPresenter}>

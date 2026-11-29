@@ -25,6 +25,12 @@ export interface DeckSummary {
 	error?: string;
 }
 
+export interface DeckPrintResponse {
+	title: string;
+	css: string;
+	slides: { index: number; html: string }[];
+}
+
 export interface DeckListing {
 	decks: DeckSummary[];
 	syncedAt: string;
@@ -88,6 +94,8 @@ export interface TeacherPresentationState {
 	deckSlug: string;
 	title: string;
 	liveCode: string;
+	/** ISO timestamp the presentation started. */
+	startedAt: string;
 	currentSlide: number;
 	maxReached: number;
 	rev: number;

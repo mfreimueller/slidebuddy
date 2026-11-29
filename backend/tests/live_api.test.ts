@@ -117,6 +117,8 @@ describe('create and teacher reads', () => {
       studentVisible: [1],
       runs: [],
     });
+    expect(Date.now() - new Date(s.startedAt).getTime()).toBeLessThan(60_000);
+    expect(new Date(s.startedAt).toISOString()).toBe(s.startedAt);
     expect(s.participants).toMatchObject([{ name: 'Anna Huber', initials: 'AH', online: true, kicked: false }]);
   });
 });

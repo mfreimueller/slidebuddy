@@ -64,6 +64,8 @@ export interface TeacherPresentationState {
   deckSlug: string;
   title: string;
   liveCode: string;
+  /** ISO timestamp the presentation started. */
+  startedAt: string;
   currentSlide: number;
   maxReached: number;
   rev: number;
@@ -73,6 +75,13 @@ export interface TeacherPresentationState {
   studentVisible: number[];
   participants: ParticipantView[];
   runs: TeacherRunState[];
+}
+
+/** GET /api/teacher/decks/:slug/print: every printable slide (no exercise or dashboard slides). */
+export interface DeckPrintResponse {
+  title: string;
+  css: string;
+  slides: { index: number; html: string }[];
 }
 
 export interface EndPresentationResponse {
