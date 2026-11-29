@@ -165,6 +165,34 @@ export async function upsertAnswer(
   return now;
 }
 
+/**
+ * Stores all answers of one submission atomically. The run row is locked and re-checked, so an
+ * answer racing the teacher's "close" is either stored before the close or rejected, never lost
+ * silently after it.
+ */
+export async function upsertAnswers(
+  db: SQLInstance,
+  runId: number,
+  participantId: number,
+  items: { exerciseId: string; payload: AnswerPayload; score: number }[]
+): Promise<Date> {
+  const now = new Date();
+  await db.begin(async (tx) => {
+    const run = await tx<{ phase: RunPhase }[]>`SELECT phase FROM exercise_runs WHERE id = ${runId} FOR UPDATE`;
+    if (run[0]?.phase !== 'open') throw new AppError(409, 'NOT_OPEN', 'This exercise is not open for answers.');
+    for (const it of items) {
+      const json = JSON.stringify(it.payload);
+      const correct = isCorrect(it.score) ? 1 : 0;
+      await tx`
+        INSERT INTO answers (run_id, participant_id, exercise_id, payload, score, correct, submitted_at)
+        VALUES (${runId}, ${participantId}, ${it.exerciseId}, ${json}, ${it.score}, ${correct}, ${now})
+        ON DUPLICATE KEY UPDATE payload = ${json}, score = ${it.score}, correct = ${correct}, submitted_at = ${now}
+      `;
+    }
+  });
+  return now;
+}
+
 /** Teacher side: every answer to one exercise of a run, with names (never send these to a projector view). */
 export async function answersForExercise(db: SQLInstance, runId: number, exerciseId: string): Promise<AnswerRow[]> {
   const rows = await db<RawAnswerRow[]>`
@@ -205,4 +233,19 @@ export async function answerCounts(db: SQLInstance, runId: number): Promise<Map<
     SELECT exercise_id AS exerciseId, COUNT(*) AS n FROM answers WHERE run_id = ${runId} GROUP BY exercise_id
   `;
   return new Map(rows.map((r) => [r.exerciseId, Number(r.n)]));
+}
+
+/** Distinct participants who answered anything in this run. */
+export async function answeredByCount(db: SQLInstance, runId: number): Promise<number> {
+  const rows = await db<{ n: number }[]>`SELECT COUNT(DISTINCT participant_id) AS n FROM answers WHERE run_id = ${runId}`;
+  return Number(rows[0]!.n);
+}
+
+/** How many answers a participant has stored in this presentation; part of their state ETag. */
+export async function ownAnswerCount(db: SQLInstance, presentationId: number, participantId: number): Promise<number> {
+  const rows = await db<{ n: number }[]>`
+    SELECT COUNT(*) AS n FROM answers a JOIN exercise_runs r ON r.id = a.run_id
+    WHERE r.presentation_id = ${presentationId} AND a.participant_id = ${participantId}
+  `;
+  return Number(rows[0]!.n);
 }
