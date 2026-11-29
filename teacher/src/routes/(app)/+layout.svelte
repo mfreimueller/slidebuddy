@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 	import { api } from '#lib/api.js';
 	import { auth } from '#lib/auth.svelte.js';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 
 	let { children } = $props();
@@ -15,6 +17,11 @@
 			.join('')
 			.toUpperCase()
 	);
+
+	const nav = [
+		{ href: '/decks', label: 'Decks' },
+		{ href: '/review-codes', label: 'Review codes' }
+	];
 
 	async function signOut() {
 		try {
@@ -31,16 +38,20 @@
 	<aside>
 		<Logo />
 		<nav aria-label="Main">
-			<a href="/sets" aria-current={page.url.pathname.startsWith('/sets') ? 'page' : undefined}>Exercise sets</a>
-			<a href="/sessions" aria-current={page.url.pathname.startsWith('/sessions') ? 'page' : undefined}>Sessions</a>
+			{#each nav as item}
+				<a href={item.href} aria-current={page.url.pathname.startsWith(item.href) ? 'page' : undefined}>{item.label}</a>
+			{/each}
 		</nav>
 		<div class="grow"></div>
 		<div class="user">
-			<span class="avatar" aria-hidden="true">{initials}</span>
-			<div>
+			<Avatar {initials} />
+			<div class="who">
 				<strong>{auth.teacher?.displayName}</strong>
-				<button class="link" onclick={signOut}>Sign out</button>
+				<span>{auth.teacher?.email}</span>
 			</div>
+			<button class="signout" onclick={signOut} aria-label="Sign out" title="Sign out">
+				<Icon name="log-out" size={18} />
+			</button>
 		</div>
 	</aside>
 	<main>{@render children()}</main>
@@ -55,27 +66,33 @@
 	aside {
 		display: flex;
 		flex-direction: column;
-		gap: 24px;
-		padding: 20px;
-		background: var(--surface);
-		border-right: 1px solid var(--border);
+		gap: var(--space-6);
+		padding: var(--space-5) var(--space-4);
+		background: var(--color-bg-surface);
+		border-right: var(--border-width-thin) solid var(--color-border-default);
+	}
+	aside :global(.logo) {
+		padding: 0 var(--space-2);
 	}
 	nav {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: var(--space-1);
 	}
 	nav a {
-		padding: 10px 12px;
-		border-radius: var(--radius);
-		color: var(--text-muted);
-		font-weight: 500;
+		padding: 10px var(--space-3);
+		border-radius: var(--radius-md);
+		color: var(--color-text-secondary);
+		font: 600 15px/20px var(--font-sans);
 		text-decoration: none;
 	}
+	nav a:hover {
+		background: var(--color-bg-subtle);
+	}
 	nav a[aria-current='page'] {
-		background: var(--primary-soft);
-		color: var(--primary);
-		font-weight: 600;
+		background: var(--color-bg-selected);
+		color: var(--color-text-info);
+		font-weight: 700;
 	}
 	.grow {
 		flex: 1;
@@ -84,35 +101,43 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		font-size: 13px;
+		min-width: 0;
 	}
-	.user div {
+	.who {
 		display: flex;
 		flex-direction: column;
-		align-items: flex-start;
+		flex: 1;
+		min-width: 0;
+		font-size: 13px;
+		line-height: 16px;
 	}
-	.avatar {
+	.who strong {
+		font-weight: 700;
+	}
+	.who span {
+		overflow: hidden;
+		color: var(--color-text-muted);
+		font-size: 12px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.signout {
 		display: grid;
 		place-items: center;
 		width: 32px;
 		height: 32px;
-		border-radius: 50%;
-		background: var(--surface-alt);
-		color: var(--text-muted);
-		font-size: 12px;
-		font-weight: 600;
-	}
-	.link {
 		padding: 0;
 		border: 0;
+		border-radius: var(--radius-sm);
 		background: none;
-		color: var(--text-muted);
-		font-size: 12px;
+		color: var(--color-text-muted);
 		cursor: pointer;
-		text-decoration: underline;
+	}
+	.signout:hover {
+		background: var(--color-bg-subtle);
 	}
 	main {
-		padding: 40px;
+		padding: var(--space-10) var(--space-12);
 	}
 	@media (max-width: 900px) {
 		.app {
@@ -120,12 +145,16 @@
 		}
 		aside {
 			flex-direction: row;
+			flex-wrap: wrap;
 			align-items: center;
 			border-right: 0;
-			border-bottom: 1px solid var(--border);
+			border-bottom: var(--border-width-thin) solid var(--color-border-default);
+		}
+		.who {
+			display: none;
 		}
 		main {
-			padding: 24px 16px;
+			padding: var(--space-6) var(--space-4);
 		}
 	}
 </style>

@@ -59,8 +59,8 @@
 		width: 56px;
 		height: 56px;
 		border-radius: 50%;
-		background: var(--primary-soft);
-		color: var(--primary);
+		background: var(--color-bg-selected);
+		color: var(--color-bg-primary);
 		font-size: 26px;
 	}
 	.head {
@@ -69,18 +69,18 @@
 		gap: 8px;
 	}
 	h1 {
-		font-size: 30px;
-		font-weight: 700;
+		font: 700 32px/40px var(--font-sans);
+		letter-spacing: -0.01em;
 	}
 	.head p {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 15px;
 	}
 	.tip {
 		padding: 14px;
 		border-radius: 10px;
-		background: var(--surface-alt);
-		color: var(--text-muted);
+		background: var(--color-bg-subtle);
+		color: var(--color-text-muted);
 		font-size: 13px;
 	}
 	.actions {
@@ -90,7 +90,7 @@
 	}
 	.status {
 		min-height: 1.5em;
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 13px;
 	}
 </style>
