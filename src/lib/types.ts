@@ -1,4 +1,7 @@
-// API shapes for the student app (mirrors backend publicView + state response).
+// API shapes of the student app. Mirrors backend/src/lib/api_types.ts (types only) — keep in sync.
+
+export type SlideKind = 'slide' | 'exercise' | 'dashboard';
+export type RunPhase = 'open' | 'closed' | 'revealed';
 
 export interface PublicLine {
 	id: string;
@@ -6,26 +9,63 @@ export interface PublicLine {
 	indent: number;
 }
 
-export type PublicExercise = (
+export type PublicExercise =
 	| { id: string; type: 'mc'; title: string; question: string; options: string[] }
 	| { id: string; type: 'text'; title: string; prompt: string }
-	| { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] }
-) & { phase: 'active' | 'closed' };
-
-export interface OwnAnswer {
-	submittedAt: string;
-	score?: number;
-	correct?: boolean;
-}
-
-export interface RoomState {
-	session: { title: string; status: 'lobby' | 'running' | 'ended'; nameMode: string; joinLocked: boolean };
-	participant: { label: string };
-	exercise: PublicExercise | null;
-	answer: OwnAnswer | null;
-}
+	| { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] };
 
 export type AnswerPayload =
 	| { type: 'mc'; choice: number }
 	| { type: 'text'; answer: string }
 	| { type: 'parsons'; order: string[] };
+
+export type LookupResponse = { kind: 'live'; title: string } | { kind: 'review'; title: string; maxSlide: number };
+
+export interface JoinResponse {
+	token: string;
+	name: string;
+	initials: string;
+}
+
+export interface StudentState {
+	rev: number;
+	deckVersion: string;
+	title: string;
+	slideCount: number;
+	kinds: SlideKind[];
+	visible: number[];
+	running: { slide: number; phase: 'open' } | null;
+	status: 'live';
+}
+
+export type ExerciseSolution =
+	| { type: 'mc'; correctIndex: number }
+	| { type: 'text'; accepted: string[] }
+	| { type: 'parsons'; order: string[] };
+
+export interface OwnAnswer {
+	payload: AnswerPayload;
+	score?: number;
+	correct?: boolean;
+}
+
+export interface StudentSlideResponse {
+	index: number;
+	kind: SlideKind;
+	html: string;
+	exercises?: PublicExercise[];
+	run?: { phase: RunPhase } | null;
+	mine?: Record<string, OwnAnswer>;
+	solutions?: Record<string, ExerciseSolution>;
+}
+
+export interface SubmitAnswersResponse {
+	submittedAt: string;
+}
+
+export interface ReviewResponse {
+	title: string;
+	maxSlide: number;
+	css: string;
+	slides: { index: number; html: string }[];
+}

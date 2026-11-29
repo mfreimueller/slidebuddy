@@ -1,36 +1,23 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import { api, ApiError } from '#lib/api.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Checkbox from '#lib/components/Checkbox.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import TextField from '#lib/components/TextField.svelte';
-	import { session } from '#lib/session.svelte.js';
-
-	interface Found {
-		title: string;
-		nameMode: 'named' | 'anonymous';
-		status: string;
-		joinLocked: boolean;
-	}
-
-	const NAME_KEY = 'slidebuddy.student.name';
-
-	function rememberedName(): string {
-		try {
-			return localStorage.getItem(NAME_KEY) ?? '';
-		} catch {
-			return '';
-		}
-	}
+	import { loadJoined, rememberedName, saveJoined, setRememberedName } from '#lib/session.svelte.js';
+	import type { JoinResponse, LookupResponse } from '#lib/types.js';
 
 	// The QR code links here with ?code=ABC123; manual visitors type the code.
 	let code = $state((page.url.searchParams.get('code') ?? '').toUpperCase());
 	let name = $state(rememberedName());
 	let remember = $state(true);
 	let step = $state<'code' | 'name'>('code');
-	let found = $state<Found | null>(null);
+	let title = $state('');
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 
@@ -39,10 +26,10 @@
 		switch (err.code) {
 			case 'CODE_NOT_FOUND':
 				return 'We couldn’t find a presentation with this code. Check the spelling.';
-			case 'SESSION_ENDED':
-				return 'This presentation has ended.';
-			case 'JOIN_LOCKED':
-				return 'The teacher has locked this presentation. Ask them to let you in.';
+			case 'RATE_LIMITED':
+				return 'Too many attempts. Please wait a minute and try again.';
+			case 'USE_REVIEW':
+				return 'This is a review code. Look it up again to open the review.';
 			case 'VALIDATION':
 				return 'Please enter your name (max 60 characters).';
 			default:
@@ -50,8 +37,7 @@
 		}
 	}
 
-	async function lookup(e: SubmitEvent) {
-		e.preventDefault();
+	async function lookupCode() {
 		error = null;
 		const cleaned = code.replace(/[\s-]+/g, '').toUpperCase();
 		if (cleaned.length !== 6) {
@@ -61,22 +47,28 @@
 		code = cleaned;
 		busy = true;
 		try {
-			const res = await api<Found>('/student/lookup', { method: 'POST', body: { code: cleaned } });
-			found = res;
-			if (res.joinLocked) {
-				error = 'The teacher has locked this presentation. Ask them to let you in.';
+			const res = await api<LookupResponse>('/student/lookup', { method: 'POST', body: { code: cleaned } });
+			title = res.title;
+			if (res.kind === 'review') {
+				await goto(resolve('/review') + `?code=${cleaned}`);
 				return;
 			}
-			if (res.nameMode === 'named') {
-				step = 'name';
-			} else {
-				await doJoin();
+			// A reload or a second tab resumes the same participant.
+			if (loadJoined(cleaned)) {
+				await goto(resolve('/live') + `?code=${cleaned}`, { replaceState: true });
+				return;
 			}
+			step = 'name';
 		} catch (err) {
 			error = friendly(err);
 		} finally {
 			busy = false;
 		}
+	}
+
+	function lookup(e: SubmitEvent) {
+		e.preventDefault();
+		void lookupCode();
 	}
 
 	async function submitName(e: SubmitEvent) {
@@ -88,28 +80,24 @@
 		}
 		busy = true;
 		try {
-			await doJoin();
+			const res = await api<JoinResponse>('/student/join', { method: 'POST', body: { code, name: name.trim() } });
+			saveJoined({ code, token: res.token, name: res.name });
+			setRememberedName(remember ? name.trim() : null);
+			await goto(resolve('/live') + `?code=${code}`);
 		} catch (err) {
+			if (err instanceof ApiError && err.code === 'USE_REVIEW') {
+				await goto(resolve('/review') + `?code=${code}`);
+				return;
+			}
 			error = friendly(err);
 		} finally {
 			busy = false;
 		}
 	}
 
-	async function doJoin() {
-		const res = await api<{ token: string; label: string }>('/student/join', {
-			method: 'POST',
-			body: { code, ...(found?.nameMode === 'named' ? { name } : {}) }
-		});
-		session.set({ token: res.token, code, label: res.label });
-		try {
-			if (remember) localStorage.setItem(NAME_KEY, name.trim());
-			else localStorage.removeItem(NAME_KEY);
-		} catch {
-			// Storage blocked: the name just isn't remembered.
-		}
-		// P9: navigate to the live viewer once it exists.
-	}
+	onMount(() => {
+		if (code) void lookupCode();
+	});
 </script>
 
 <svelte:head><title>Join · SlideBuddy</title></svelte:head>
@@ -128,7 +116,7 @@
 			</form>
 		{:else}
 			<div class="head">
-				{#if found?.title}<span class="chip"><Badge tone="neutral">{found.title}</Badge></span>{/if}
+				{#if title}<span class="chip"><Badge tone="neutral">{title}</Badge></span>{/if}
 				<h1 class="t-h1">What’s your name?</h1>
 				<p class="t-body-l">Only your teacher sees your name. The projector shows your initials at most.</p>
 			</div>

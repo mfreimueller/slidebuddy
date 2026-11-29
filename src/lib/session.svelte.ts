@@ -1,60 +1,55 @@
-// What the browser remembers: the participant token plus the session it belongs to, so a
+// What the browser remembers. Per presentation code: the participant token and name, so a
 // reload, a locked screen or a reboot resumes the same participant instead of creating a new one.
-const KEY = 'slidebuddy.student.session';
+// "Remember my name" is a separate setting (NAME_KEY) and survives across presentations.
+const SESSION_PREFIX = 'slidebuddy.student.live.';
+const NAME_KEY = 'slidebuddy.student.name';
 
 export interface Joined {
-	token: string;
 	code: string;
-	label: string;
+	token: string;
+	name: string;
 }
 
-function read(): Joined | null {
+export function loadJoined(code: string): Joined | null {
 	try {
-		const raw = localStorage.getItem(KEY);
-		return raw ? (JSON.parse(raw) as Joined) : null;
+		const raw = localStorage.getItem(SESSION_PREFIX + code);
+		if (!raw) return null;
+		const v = JSON.parse(raw) as Partial<Joined>;
+		return v.token && v.name ? { code, token: v.token, name: v.name } : null;
 	} catch {
 		return null;
 	}
 }
 
-function write(value: Joined | null) {
+export function saveJoined(joined: Joined): void {
 	try {
-		if (value === null) localStorage.removeItem(KEY);
-		else localStorage.setItem(KEY, JSON.stringify(value));
+		localStorage.setItem(SESSION_PREFIX + joined.code, JSON.stringify(joined));
 	} catch {
-		// Storage blocked (private mode): the app still works until the page is reloaded.
+		// Storage blocked (private mode): the app works until the page is reloaded.
 	}
 }
 
-class Session {
-	token = $state<string | null>(null);
-	code = $state<string | null>(null);
-	label = $state<string | null>(null);
-
-	constructor() {
-		if (typeof localStorage === 'undefined') return;
-		const joined = read();
-		if (joined) {
-			this.token = joined.token;
-			this.code = joined.code;
-			this.label = joined.label;
-		}
-	}
-
-	set(joined: Joined) {
-		this.token = joined.token;
-		this.code = joined.code;
-		this.label = joined.label;
-		write(joined);
-	}
-
-	/** Forget everything, for "not you?" and for expired tokens. */
-	clear() {
-		this.token = null;
-		this.code = null;
-		this.label = null;
-		write(null);
+export function clearJoined(code: string): void {
+	try {
+		localStorage.removeItem(SESSION_PREFIX + code);
+	} catch {
+		// nothing to clean up
 	}
 }
 
-export const session = new Session();
+export function rememberedName(): string {
+	try {
+		return localStorage.getItem(NAME_KEY) ?? '';
+	} catch {
+		return '';
+	}
+}
+
+export function setRememberedName(name: string | null): void {
+	try {
+		if (name) localStorage.setItem(NAME_KEY, name);
+		else localStorage.removeItem(NAME_KEY);
+	} catch {
+		// Storage blocked: the name just isn't remembered.
+	}
+}
