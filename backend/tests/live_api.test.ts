@@ -162,11 +162,11 @@ describe('visibility (spec criteria 2 and 3)', () => {
     expect(st7.visible).not.toContain(7);
   });
 
-  it('jumping ahead unlocks the skipped slides but never dashboards', async () => {
+  it('jumping to the last slide unlocks the skipped slides and the last one, but never dashboards', async () => {
     const l = await live();
     await l.goto(deck.slides.length);
     const visible = await l.visible();
-    expect(visible).toEqual(range(1, deck.slides.length - 1).filter((i) => deck.slides[i - 1]!.kind !== 'dashboard'));
+    expect(visible).toEqual(range(1, deck.slides.length).filter((i) => deck.slides[i - 1]!.kind !== 'dashboard'));
     for (const d of deck.slides.filter((s) => s.kind === 'dashboard')) {
       expect((await l.student.get(`/slides/${d.index}`)).status).toBe(403);
     }

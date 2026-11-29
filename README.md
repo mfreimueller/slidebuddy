@@ -1,7 +1,8 @@
 # SlideBuddy
 
 A gated presentation tool for the classroom: students follow the teacher's Marp slides on their own
-devices — but only up to the slide before the one on the projector (the title slide is shared). Exercise
+devices — but only up to the slide before the one on the projector (the title slide is shared; the last
+slide unlocks once the teacher reaches it). Exercise
 slides (Parsons puzzles, multiple choice, short text) are part of the deck; the teacher starts them and
 students are pulled in.
 

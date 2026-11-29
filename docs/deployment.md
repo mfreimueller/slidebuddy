@@ -325,7 +325,7 @@ teacher app with the new `VITE_STUDENT_URL` and update `PUBLIC_STUDENT_URL` on t
 1. Teacher: sign in → Decks → **Sync now** (shows the commit) → **Present** on the pilot deck.
 2. "Open presenter view" → title slide shows QR + code.
 3. Phone (school Wi-Fi, not your laptop): scan the QR → name → you see slide 1.
-4. Press → a few times: the phone unlocks only the slides *before* the projector slide.
+4. Press → a few times: the phone unlocks only the slides *before* the projector slide; on the last slide that slide unlocks too.
 5. On the exercise slide: **Start exercise** → the phone jumps there → answer → **Close & show results** →
    **Reveal answers**.
 6. **End presentation** → "Up to the current slide" → copy the review code → open

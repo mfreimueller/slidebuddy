@@ -18,6 +18,9 @@ export function visibilityHint(s: TeacherPresentationState, kind: SlideKind | un
 	const onCurrent = s.studentVisible.includes(s.currentSlide);
 	if (s.currentSlide === 1) return 'Students see the title slide with you';
 	if (onCurrent && kind === 'exercise') return 'Everyone is on this slide';
+	if (onCurrent && kind === 'slide' && s.currentSlide === s.slideCount) {
+		return `Students can open slides ${ranges(s.studentVisible)} — the last slide is unlocked too.`;
+	}
 	const others = s.studentVisible.filter((n) => n !== s.currentSlide);
 	const text = others.length ? `Students can open slides ${ranges(others)}.` : 'Students see no slides yet.';
 	return onCurrent ? text : `${text} This slide stays on the projector.`;

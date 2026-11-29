@@ -33,7 +33,10 @@ export function visibleSlides(kinds: readonly SlideKind[], ctx: VisibilityContex
     }
     // `i < maxReached` (not <=): the slide the teacher is on stays hidden, except slide 1
     // and a running exercise, which students need to join in.
-    if (i === 1 || i < ctx.maxReached || i === ctx.runningSlide) out.push(i);
+    // Once the teacher has reached the last slide there is nothing left to read ahead to, so
+    // that slide opens too (plain slides only; exercises and dashboards keep their own rules).
+    const lastReached = kind === 'slide' && i === kinds.length && ctx.maxReached >= kinds.length;
+    if (i === 1 || i < ctx.maxReached || i === ctx.runningSlide || lastReached) out.push(i);
   });
   return out;
 }

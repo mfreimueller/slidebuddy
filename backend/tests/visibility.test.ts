@@ -19,7 +19,9 @@ describe('visibleSlides', () => {
     ['live: teacher on slide 3 -> 1-2', live(3), [1, 2]],
     ['live: current slide is hidden', live(4), [1, 2, 3]],
     ['live: skipped exercise slide is visible once passed, dashboard never', live(7), [1, 2, 3, 4, 6]],
-    ['live: jump ahead unlocks everything before it', live(9), [1, 2, 3, 4, 6, 7]],
+    ['live: jump ahead unlocks everything before it', live(8), [1, 2, 3, 4, 6, 7]],
+    ['live: last slide reached -> it is visible too', live(9), [1, 2, 3, 4, 6, 7, 9]],
+    ['live: teacher went back from the last slide (maxReached stays last) -> still visible', live(9, null), [1, 2, 3, 4, 6, 7, 9]],
     ['live: running exercise slide is visible although current', live(4, 4), [1, 2, 3, 4]],
     ['live: running exercise on the later slide', live(7, 7), [1, 2, 3, 4, 6, 7]],
     ['live: maxReached stays after going back (caller keeps max)', live(7), [1, 2, 3, 4, 6]],
@@ -40,6 +42,17 @@ describe('visibleSlides', () => {
       expect(v).not.toContain(5);
       expect(v).not.toContain(8);
     }
+  });
+
+  it('last slide that is an exercise or dashboard keeps its own rules', () => {
+    expect(visibleSlides(['slide', 'slide', 'exercise'], live(3))).toEqual([1, 2]);
+    expect(visibleSlides(['slide', 'slide', 'exercise'], live(3, 3))).toEqual([1, 2, 3]);
+    expect(visibleSlides(['slide', 'slide', 'dashboard'], live(3, 3))).toEqual([1, 2]);
+  });
+
+  it('one-slide deck: slide 1 is visible', () => {
+    expect(visibleSlides(['slide'], live(1))).toEqual([1]);
+    expect(visibleSlides(['slide'], live(0))).toEqual([1]);
   });
 
   it('returns ascending indices', () => {
