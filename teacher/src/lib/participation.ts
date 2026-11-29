@@ -1,4 +1,5 @@
 // Pure helpers for the participation table, the delete-year notice and the CSV download.
+import { formatDate, t } from './i18n/index.svelte.js';
 import type { ParticipationLesson } from './types.js';
 
 export type CellTone = 'neutral' | 'correct' | 'partial';
@@ -7,9 +8,9 @@ export interface CellView {
 	tone: CellTone;
 }
 
-/** "absent", or "✓ k/n" (correct when all opened runs were answered, partial otherwise); plain "✓" when no run was opened. */
+/** "abwesend" ("absent"), or "✓ k/n" (correct when all opened runs were answered, partial otherwise); plain "✓" when no run was opened. */
 export function participationCell(cell: { present: boolean; answered: number }, runsOpened: number): CellView {
-	if (!cell.present) return { label: 'absent', tone: 'neutral' };
+	if (!cell.present) return { label: t.participation.absent, tone: 'neutral' };
 	if (runsOpened <= 0) return { label: '✓', tone: 'correct' };
 	const k = Math.min(cell.answered, runsOpened);
 	return { label: `✓ ${k}/${runsOpened}`, tone: k >= runsOpened ? 'correct' : 'partial' };
@@ -17,10 +18,9 @@ export function participationCell(cell: { present: boolean; answered: number }, 
 
 const MAX_TITLE = 18;
 
-/** "24 Nov · Intro to SQL", the deck title cut to a readable length. */
+/** "24. Nov. · Intro to SQL" (per locale), the deck title cut to a readable length. */
 export function lessonHeader(lesson: Pick<ParticipationLesson, 'startedAt' | 'title'>): string {
-	const d = new Date(lesson.startedAt);
-	const date = `${d.getDate()} ${d.toLocaleDateString('en-GB', { month: 'short' })}`;
+	const date = formatDate(lesson.startedAt, { day: 'numeric', month: 'short' });
 	const title = lesson.title.length > MAX_TITLE ? `${lesson.title.slice(0, MAX_TITLE - 1).trimEnd()}…` : lesson.title;
 	return `${date} · ${title}`;
 }

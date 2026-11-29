@@ -6,6 +6,7 @@
 	import { auth, type Teacher } from '#lib/auth.svelte.js';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 
 	let phase = $state<'checking' | 'expired' | 'invalid' | 'error'>('checking');
 	let errorMessage = $state('');
@@ -29,36 +30,36 @@
 			else if (err instanceof ApiError && err.code === 'LINK_INVALID') phase = 'invalid';
 			else {
 				phase = 'error';
-				errorMessage = err instanceof ApiError ? err.message : 'Something went wrong.';
+				errorMessage = errorText(err);
 			}
 		}
 	});
 </script>
 
-<svelte:head><title>Signing in · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(t.auth.checkingPageTitle)}</title></svelte:head>
 
 {#if phase === 'checking'}
-	<p class="checking" role="status">Signing you in…</p>
+	<p class="checking" role="status">{t.auth.checking}</p>
 {:else if phase === 'expired'}
 	<div class="icon warn" aria-hidden="true"><Icon name="hourglass" size={26} /></div>
 	<div class="head">
-		<h1>This link has expired</h1>
-		<p>Sign-in links can be used once and are valid for 15 minutes. Request a new one to continue.</p>
+		<h1>{t.auth.expiredTitle}</h1>
+		<p>{t.auth.expiredText}</p>
 	</div>
-	<Button block href="/login">Send a new link</Button>
+	<Button block href="/login">{t.auth.newLink}</Button>
 {:else if phase === 'invalid'}
 	<div class="icon warn" aria-hidden="true"><Icon name="hourglass" size={26} /></div>
 	<div class="head">
-		<h1>This link doesn’t work</h1>
-		<p>It was already used or is not valid. Request a new one to continue.</p>
+		<h1>{t.auth.invalidTitle}</h1>
+		<p>{t.auth.invalidText}</p>
 	</div>
-	<Button block href="/login">Send a new link</Button>
+	<Button block href="/login">{t.auth.newLink}</Button>
 {:else}
 	<div class="head">
-		<h1>We couldn’t sign you in</h1>
+		<h1>{t.auth.failedTitle}</h1>
 		<p>{errorMessage}</p>
 	</div>
-	<Button block href="/login">Back to sign in</Button>
+	<Button block href="/login">{t.auth.backToSignIn}</Button>
 {/if}
 
 <style>

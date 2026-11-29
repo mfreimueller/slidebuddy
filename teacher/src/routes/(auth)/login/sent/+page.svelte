@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { api } from '#lib/api.js';
 	import Button from '#lib/components/Button.svelte';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 
 	const email = $derived(page.url.searchParams.get('email') ?? '');
 	const COOLDOWN = 45;
@@ -24,31 +25,31 @@
 		try {
 			await api('/teacher/auth/request-link', { method: 'POST', body: { email }, auth: false });
 			seconds = COOLDOWN;
-			message = 'We sent another link.';
+			message = t.auth.resent;
 		} catch (err) {
-			message = err instanceof ApiError ? err.message : 'Something went wrong.';
+			message = errorText(err);
 		} finally {
 			resending = false;
 		}
 	}
 
-	const label = $derived(seconds > 0 ? `Resend link in 0:${String(seconds).padStart(2, '0')}` : 'Resend link');
+	const label = $derived(seconds > 0 ? t.auth.resendIn(`0:${String(seconds).padStart(2, '0')}`) : t.auth.resend);
 </script>
 
-<svelte:head><title>Check your inbox · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(t.auth.sentPageTitle)}</title></svelte:head>
 
 <div class="icon" aria-hidden="true">✉</div>
 <div class="head">
-	<h1>Check your inbox</h1>
+	<h1>{t.auth.sentTitle}</h1>
 	<p>
-		If <strong>{email || 'your address'}</strong> is registered, a sign-in link is on its way. It works once and expires
-		in 15 minutes.
+		{t.auth.sentBefore} <strong>{email || t.auth.yourAddress}</strong>
+		{t.auth.sentAfter}
 	</p>
 </div>
-<p class="tip">Nothing yet? Check your spam folder.</p>
+<p class="tip">{t.auth.spamTip}</p>
 <div class="actions">
 	<Button variant="secondary" block disabled={seconds > 0} loading={resending} onclick={resend}>{label}</Button>
-	<Button variant="ghost" block href="/login">Use a different email</Button>
+	<Button variant="ghost" block href="/login">{t.auth.otherEmail}</Button>
 </div>
 <p class="status" role="status">{message ?? ''}</p>
 

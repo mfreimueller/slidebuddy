@@ -38,11 +38,11 @@ describe('chipLayout', () => {
 		const groups = [g('x', 4), ...Array.from({ length: 14 }, (_, i) => g(`a${String(i).padStart(2, '0')}`, 1))];
 		const out = chipLayout(groups);
 		expect(out.chips).toHaveLength(12);
-		expect(out.more).toBe('+ 3 more (each given once)');
+		expect(out.more).toBe('+ 3 weitere (je einmal genannt)');
 	});
 	it('plain "more" when the rest has repeats', () => {
 		const groups = Array.from({ length: 14 }, (_, i) => g(`a${String(i).padStart(2, '0')}`, 14 - i));
-		expect(chipLayout(groups).more).toBe('+ 2 more');
+		expect(chipLayout(groups).more).toBe('+ 2 weitere');
 	});
 	it('assigns tiers relative to the top answer', () => {
 		const out = chipLayout([g('a', 6), g('b', 3), g('c', 1)]);
@@ -63,11 +63,11 @@ describe('open answer wall', () => {
 		const texts = Array.from({ length: MAX_WALL_CARDS + 3 }, (_, i) => `t${i}`);
 		const w = wallLayout(texts);
 		expect(w.cards).toEqual(texts.slice(0, MAX_WALL_CARDS));
-		expect(w.more).toBe('+ 3 more');
+		expect(w.more).toBe('+ 3 weitere');
 		expect(wallLayout(['a', 'b']).more).toBeNull();
-		expect(openSummary('text', 1, 5)).toBe('1 answer');
-		expect(openSummary('text', 7, 5)).toBe('7 answers');
-		expect(openSummary('none', 3, 10)).toBe('3 of 10 done');
-		expect(openSummary('none', 4, 2)).toBe('4 of 4 done');
+		expect(openSummary('text', 1, 5)).toBe('1 Antwort');
+		expect(openSummary('text', 7, 5)).toBe('7 Antworten');
+		expect(openSummary('none', 3, 10)).toBe('3 von 10 erledigt');
+		expect(openSummary('none', 4, 2)).toBe('4 von 4 erledigt');
 	});
 });

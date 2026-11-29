@@ -3,6 +3,7 @@
 	// images, then opens the print dialog. `?noprint=1` skips the dialog (automated checks).
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Button from './Button.svelte';
 
 	interface Props {
@@ -50,9 +51,9 @@
 </svelte:head>
 
 <div class="hint">
-	<p>Use “Save as PDF” in the print dialog.</p>
-	<Button onclick={() => window.print()} disabled={!ready}>Print</Button>
-	<Button variant="ghost" href={backHref}>Back</Button>
+	<p>{t.decks.printHint}</p>
+	<Button onclick={() => window.print()} disabled={!ready}>{t.decks.print}</Button>
+	<Button variant="ghost" href={backHref}>{t.common.back}</Button>
 </div>
 
 <div class="pages" data-ready={ready}>

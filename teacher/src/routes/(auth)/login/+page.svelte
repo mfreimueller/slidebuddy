@@ -3,6 +3,7 @@
 	import { api, ApiError } from '#lib/api.js';
 	import Button from '#lib/components/Button.svelte';
 	import TextField from '#lib/components/TextField.svelte';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 
 	let email = $state('');
 	let error = $state<string | null>(null);
@@ -16,31 +17,31 @@
 			await api('/teacher/auth/request-link', { method: 'POST', body: { email }, auth: false });
 			await goto(`/login/sent?email=${encodeURIComponent(email.trim())}`);
 		} catch (err) {
-			error = err instanceof ApiError ? friendly(err) : 'Something went wrong.';
+			error = friendly(err);
 		} finally {
 			sending = false;
 		}
 	}
 
-	function friendly(err: ApiError): string {
-		if (err.code === 'VALIDATION') return 'Please enter a valid email address.';
-		return err.message;
+	function friendly(err: unknown): string {
+		if (err instanceof ApiError && err.code === 'VALIDATION') return t.auth.invalidEmail;
+		return errorText(err);
 	}
 </script>
 
-<svelte:head><title>Sign in · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(t.auth.signInTitle)}</title></svelte:head>
 
 <div class="head">
-	<h1>Sign in</h1>
-	<p>Enter your school email and we’ll send you a one-time sign-in link. No password needed.</p>
+	<h1>{t.auth.signInTitle}</h1>
+	<p>{t.auth.signInIntro}</p>
 </div>
 
 <form onsubmit={submit} novalidate>
-	<TextField label="Email address" type="email" autocomplete="email" bind:value={email} {error} required />
-	<Button type="submit" block loading={sending}>Send sign-in link</Button>
+	<TextField label={t.auth.emailLabel} type="email" autocomplete="email" bind:value={email} {error} required />
+	<Button type="submit" block loading={sending}>{t.auth.sendLink}</Button>
 </form>
 
-<p class="note">Access is limited to registered teachers. Need an account? Contact your administrator.</p>
+<p class="note">{t.auth.note}</p>
 
 <style>
 	.head {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.js';
 	import { sortGroups } from '#lib/results.js';
 	import type { TeacherDeckResponse, TeacherPresentationState } from '#lib/types.js';
 
@@ -24,17 +25,17 @@
 
 {#if items.length > 0}
 	<section class="card">
-		<h2 class="t-h3">Text answers</h2>
-		<p class="t-body-s muted">Every distinct answer, most given first. The projector shows only the top ones.</p>
+		<h2 class="t-h3">{t.textAnswers.title}</h2>
+		<p class="t-body-s muted">{t.textAnswers.subtitle}</p>
 		{#each items as it (it.id)}
-			<h3 class="t-label-m">Slide {it.slide} · {it.prompt}</h3>
+			<h3 class="t-label-m">{t.textAnswers.heading(it.slide, it.prompt)}</h3>
 			{#if it.groups.length === 0}
-				<p class="t-body-s muted">No answers yet.</p>
+				<p class="t-body-s muted">{t.textAnswers.none}</p>
 			{:else}
 				<ul class="answers">
 					{#each it.groups as g (g.answer)}
 						<li>
-							<span class="a">{g.answer}{#if it.correct && g.correct}<span class="ok"> ✓ correct</span>{/if}</span>
+							<span class="a">{g.answer}{#if it.correct && g.correct}<span class="ok"> {t.textAnswers.correct}</span>{/if}</span>
 							<span class="n">×{g.count}</span>
 						</li>
 					{/each}

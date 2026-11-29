@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { api } from '#lib/api.js';
+	import { errorText, formatDate, formatTime, t } from '#lib/i18n/index.svelte.js';
 	import { copyText, formatCode, moodleLine } from '#lib/codes.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
@@ -20,7 +21,7 @@
 			codes = await api<ReviewCodeListItem[]>('/teacher/review-codes');
 			error = null;
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not load the review codes.';
+			error = errorText(e, t.reviewCodes.loadFailed);
 		}
 	}
 	onMount(load);
@@ -30,7 +31,7 @@
 			copiedId = rc.id;
 			setTimeout(() => (copiedId = null), 2000);
 		} else {
-			error = 'Copying is not allowed in this browser. Select the code and copy it by hand.';
+			error = t.common.copyBlocked;
 		}
 	}
 
@@ -47,34 +48,31 @@
 			confirmOpen = false;
 			await load();
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not revoke the code.';
+			error = errorText(e, t.reviewCodes.revokeFailed);
 			confirmOpen = false;
 		} finally {
 			revoking = false;
 		}
 	}
 
-	const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-	const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+	const day = (iso: string) => formatDate(iso, { day: 'numeric', month: 'short' });
+	const time = (iso: string) => formatTime(iso);
 	function created(iso: string): string {
-		return new Date(iso).toDateString() === new Date().toDateString() ? `today ${time(iso)}` : day(iso);
+		return new Date(iso).toDateString() === new Date().toDateString() ? t.time.today(time(iso)) : day(iso);
 	}
 </script>
 
-<svelte:head><title>Review codes · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(t.reviewCodes.title)}</title></svelte:head>
 
-<PageHeader
-	title="Review codes"
-	subtitle="Codes you posted in Moodle after class. Each one unlocks a range of one deck — never exercise or results slides."
-/>
+<PageHeader title={t.reviewCodes.title} subtitle={t.reviewCodes.subtitle} />
 
 {#if error}<p class="t-body-m notice" role="alert">{error}</p>{/if}
 
 {#if codes}
 	{#if codes.length === 0}
 		<div class="empty">
-			<h2 class="t-h3">No review codes yet</h2>
-			<p class="t-body-m">When you end a presentation you can create one for your students.</p>
+			<h2 class="t-h3">{t.reviewCodes.emptyTitle}</h2>
+			<p class="t-body-m">{t.reviewCodes.emptyText}</p>
 		</div>
 	{:else}
 		<ul class="codes">
@@ -84,16 +82,16 @@
 					<div class="info">
 						<h2 class="t-label-m">{rc.deckTitle}</h2>
 						<p class="t-body-s meta">
-							{rc.label ? `${rc.label} · ` : ''}Slides 1–{rc.maxSlide} · created {created(rc.createdAt)}{#if rc.revokedAt} · revoked {day(rc.revokedAt)}{/if}
+							{rc.label ? `${rc.label} · ` : ''}{t.reviewCodes.slidesRange(rc.maxSlide)} · {t.reviewCodes.createdAt(created(rc.createdAt))}{#if rc.revokedAt} · {t.reviewCodes.revokedAt(day(rc.revokedAt))}{/if}
 						</p>
 					</div>
 					<div class="actions">
 						{#if rc.revokedAt}
-							<Badge>Revoked</Badge>
+							<Badge>{t.reviewCodes.revoked}</Badge>
 						{:else}
-							<Badge tone="correct">Active</Badge>
-							<Button variant="ghost" onclick={() => copy(rc)}>{copiedId === rc.id ? 'Copied' : 'Copy'}</Button>
-							<Button variant="secondary" onclick={() => askRevoke(rc)}>Revoke</Button>
+							<Badge tone="correct">{t.reviewCodes.active}</Badge>
+							<Button variant="ghost" onclick={() => copy(rc)}>{copiedId === rc.id ? t.common.copied : t.reviewCodes.copy}</Button>
+							<Button variant="secondary" onclick={() => askRevoke(rc)}>{t.reviewCodes.revoke}</Button>
 						{/if}
 					</div>
 				</li>
@@ -101,17 +99,16 @@
 		</ul>
 	{/if}
 {:else if !error}
-	<p class="t-body-m meta">Loading…</p>
+	<p class="t-body-m meta">{t.common.loading}</p>
 {/if}
 
-<Dialog bind:open={confirmOpen} title="Revoke this code?" width={440}>
+<Dialog bind:open={confirmOpen} title={t.reviewCodes.revokeTitle} width={440}>
 	<p class="t-body-m">
-		{#if confirming}<strong class="t-code-l">{formatCode(confirming.code)}</strong> stops working right away. Students who
-			already opened it lose access on their next page load.{/if}
+		{#if confirming}<strong class="t-code-l">{formatCode(confirming.code)}</strong> {t.reviewCodes.revokeAfter}{/if}
 	</p>
 	<div class="dialog-actions">
-		<Button variant="ghost" onclick={() => (confirmOpen = false)}>Cancel</Button>
-		<Button variant="danger" loading={revoking} onclick={revoke}>Revoke code</Button>
+		<Button variant="ghost" onclick={() => (confirmOpen = false)}>{t.common.cancel}</Button>
+		<Button variant="danger" loading={revoking} onclick={revoke}>{t.reviewCodes.revokeConfirm}</Button>
 	</div>
 </Dialog>
 

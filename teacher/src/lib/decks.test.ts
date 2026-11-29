@@ -19,7 +19,7 @@ describe("groupLabel", () => {
   it("uses the parent folders", () => {
     expect(groupLabel("POS/3xHIF/06_TDD_FIRST")).toBe("POS › 3xHIF");
     expect(groupLabel("POS/intro")).toBe("POS");
-    expect(groupLabel("intro")).toBe("Top level");
+    expect(groupLabel("intro")).toBe("Oberste Ebene");
   });
 });
 
@@ -38,7 +38,7 @@ describe("groupDecks", () => {
       "POS › 1AHIF",
       "POS › 3xHIF",
       "SYT › 4AHIF",
-      "Top level",
+      "Oberste Ebene",
     ]);
     expect(groups[1]!.decks.map((d) => d.path)).toEqual([
       "POS/3xHIF/02_Y",

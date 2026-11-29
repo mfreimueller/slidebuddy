@@ -1,12 +1,11 @@
+import { t } from "./i18n/index.svelte.js";
 import type { DeckSummary } from "./types.js";
 
 export interface DeckGroup {
-  /** Folder of the decks, e.g. "POS › 3xHIF"; "Top level" for decks at the repository root. */
+  /** Folder of the decks, e.g. "POS › 3xHIF"; a localized "top level" label for decks at the repository root. */
   label: string;
   decks: DeckSummary[];
 }
-
-export const TOP_LEVEL = "Top level";
 
 const byText = (a: string, b: string) =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
@@ -14,7 +13,7 @@ const byText = (a: string, b: string) =>
 /** "POS/3xHIF/06_TDD" -> "POS › 3xHIF" (the deck's own folder is the last segment and not part of the label). */
 export function groupLabel(path: string): string {
   const parents = path.split("/").filter(Boolean).slice(0, -1);
-  return parents.length ? parents.join(" › ") : TOP_LEVEL;
+  return parents.length ? parents.join(" › ") : t.decks.topLevel;
 }
 
 /** Whether every word of `filter` occurs in the deck's title, slug or path (case-insensitive). */
@@ -33,7 +32,8 @@ export function groupDecks(decks: DeckSummary[], filter = ""): DeckGroup[] {
     groups.set(label, [...(groups.get(label) ?? []), d]);
   }
   return [...groups.entries()]
-    .sort(([a], [b]) => byText(a, b))
+    // Decks at the repository root come last, whatever the language of the label.
+    .sort(([a], [b]) => Number(a === t.decks.topLevel) - Number(b === t.decks.topLevel) || byText(a, b))
     .map(([label, list]) => ({
       label,
       decks: [...list].sort((a, b) => byText(a.path, b.path)),

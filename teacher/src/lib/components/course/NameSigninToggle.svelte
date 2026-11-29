@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { api } from '#lib/api.js';
 	import { clockTime, countdown } from '#lib/courses.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import type { CourseDetailResponse, NameSigninResponse } from '#lib/types.js';
 	import Button from '../Button.svelte';
 
@@ -42,7 +43,7 @@
 			until = (await api<NameSigninResponse>(`${base}/name-signin`, { method: 'POST', body: { minutes: 15 } })).until;
 			now = Date.now();
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not open sign-in by name.';
+			error = errorText(e, t.nameSignin.openFailed);
 		} finally {
 			busy = false;
 		}
@@ -55,7 +56,7 @@
 			await api(`${base}/name-signin`, { method: 'DELETE' });
 			until = null;
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not close sign-in by name.';
+			error = errorText(e, t.nameSignin.closeFailed);
 		} finally {
 			busy = false;
 		}
@@ -66,14 +67,14 @@
 	<div class="box">
 		{#if open && until}
 			<p class="t-label-m">
-				Sign-in by name open until {clockTime(until)}
+				{t.nameSignin.openUntil(clockTime(until))}
 				<span class="left" aria-hidden="true">· {countdown(until, now)}</span>
 			</p>
-			<Button variant="secondary" loading={busy} onclick={stop}>Stop</Button>
+			<Button variant="secondary" loading={busy} onclick={stop}>{t.nameSignin.stop}</Button>
 		{:else}
-			<Button variant="secondary" loading={busy} onclick={start}>Allow sign-in by name</Button>
+			<Button variant="secondary" loading={busy} onclick={start}>{t.nameSignin.allow}</Button>
 		{/if}
-		<p class="t-body-s muted">Students without the mail can pick their name from the list. Each name can be taken once.</p>
+		<p class="t-body-s muted">{t.nameSignin.hint}</p>
 		{#if error}<p class="t-body-s err" role="alert">{error}</p>{/if}
 	</div>
 {/if}

@@ -14,40 +14,40 @@ describe('ranges', () => {
 
 describe('visibilityHint', () => {
 	it('title slide', () => {
-		expect(visibilityHint(state(1, [1]), 'slide')).toBe('Students see the title slide with you');
+		expect(visibilityHint(state(1, [1]), 'slide')).toBe('Schüler:innen sehen die Titelfolie mit dir');
 	});
 
 	it('middle slide stays on the projector', () => {
 		expect(visibilityHint(state(4, [1, 2, 3]), 'slide')).toBe(
-			'Students can open slides 1–3. This slide stays on the projector.'
+			'Schüler:innen können die Folien 1–3 öffnen. Diese Folie bleibt auf dem Beamer.'
 		);
 	});
 
 	it('last slide reached and visible is unlocked, not on the projector', () => {
 		const hint = visibilityHint(state(10, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), 'slide');
-		expect(hint).toBe('Students can open slides 1–10 — the last slide is unlocked too.');
-		expect(hint).not.toContain('projector');
+		expect(hint).toBe('Schüler:innen können die Folien 1–10 öffnen – die letzte Folie ist auch freigeschaltet.');
+		expect(hint).not.toContain('Beamer');
 	});
 
 	it('last slide that is not visible (dashboard) keeps the old wording', () => {
 		expect(visibilityHint(state(10, [1, 2, 3, 9]), 'dashboard')).toBe(
-			'Students can open slides 1–3, 9. This slide stays on the projector.'
+			'Schüler:innen können die Folien 1–3, 9 öffnen. Diese Folie bleibt auf dem Beamer.'
 		);
 	});
 
 	it('last slide that is an exercise and not running keeps the old wording', () => {
 		expect(visibilityHint(state(10, [1, 2, 9]), 'exercise')).toBe(
-			'Students can open slides 1–2, 9. This slide stays on the projector.'
+			'Schüler:innen können die Folien 1–2, 9 öffnen. Diese Folie bleibt auf dem Beamer.'
 		);
 	});
 
 	it('running exercise: everyone is on this slide', () => {
-		expect(visibilityHint(state(5, [1, 2, 5]), 'exercise')).toBe('Everyone is on this slide');
+		expect(visibilityHint(state(5, [1, 2, 5]), 'exercise')).toBe('Alle sind auf dieser Folie');
 	});
 
 	it('no slides yet', () => {
 		expect(visibilityHint(state(2, []), 'slide')).toBe(
-			'Students see no slides yet. This slide stays on the projector.'
+			'Schüler:innen sehen noch keine Folien. Diese Folie bleibt auf dem Beamer.'
 		);
 	});
 });

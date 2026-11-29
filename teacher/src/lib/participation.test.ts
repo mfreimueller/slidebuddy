@@ -3,7 +3,7 @@ import { commonFolder, filenameFromDisposition, lessonHeader, participationCell 
 
 describe('participationCell', () => {
 	it('marks absent students neutral', () => {
-		expect(participationCell({ present: false, answered: 0 }, 3)).toEqual({ label: 'absent', tone: 'neutral' });
+		expect(participationCell({ present: false, answered: 0 }, 3)).toEqual({ label: 'abwesend', tone: 'neutral' });
 	});
 	it('is correct when every opened run was answered', () => {
 		expect(participationCell({ present: true, answered: 2 }, 2)).toEqual({ label: '✓ 2/2', tone: 'correct' });
@@ -20,7 +20,7 @@ describe('participationCell', () => {
 describe('lessonHeader', () => {
 	it('joins day, month and deck title', () => {
 		const h = lessonHeader({ startedAt: '2026-11-24T10:00:00', title: 'SQL basics' });
-		expect(h).toBe('24 Nov · SQL basics');
+		expect(h).toBe('24. Nov. · SQL basics');
 	});
 	it('shortens long titles', () => {
 		const h = lessonHeader({ startedAt: '2026-11-03T10:00:00', title: 'Introduction to relational databases' });

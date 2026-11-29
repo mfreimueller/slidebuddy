@@ -1,5 +1,6 @@
 import { goto } from '$app/navigation';
 import { api, ApiError } from './api.js';
+import { errorText, t } from './i18n/index.svelte.js';
 import type { TeacherDeckResponse, TeacherPresentationState, TeacherRunState } from './types.js';
 
 const POLL_MS = 2000;
@@ -45,7 +46,7 @@ export class LivePresentation {
 				await goto('/decks');
 				return;
 			}
-			this.error = e instanceof ApiError ? e.message : 'Connection lost. Retrying…';
+			this.error = errorText(e, t.control.connectionLost);
 		}
 		if (!this.stopped) this.timer = setTimeout(() => void this.poll(), POLL_MS);
 	}
@@ -64,7 +65,7 @@ export class LivePresentation {
 		try {
 			this.deck = await api<TeacherDeckResponse>(`/teacher/presentations/${this.id}/deck`);
 		} catch (e) {
-			this.error = e instanceof ApiError ? e.message : 'Could not load the deck.';
+			this.error = errorText(e, t.control.deckLoadFailed);
 		} finally {
 			this.loadingVersion = null;
 		}
@@ -76,7 +77,7 @@ export class LivePresentation {
 			this.apply(await api<TeacherPresentationState>(`/teacher/presentations/${this.id}${path}`, { method: 'POST', body }));
 			this.error = null;
 		} catch (e) {
-			this.error = e instanceof ApiError ? e.message : 'The action failed.';
+			this.error = errorText(e, t.control.actionFailed);
 		} finally {
 			this.busy = false;
 		}
@@ -109,7 +110,7 @@ export class LivePresentation {
 				this.apply(await api<TeacherPresentationState>(`/teacher/presentations/${this.id}/goto`, { method: 'POST', body: { slide: sending } }));
 				this.error = null;
 			} catch (e) {
-				this.error = e instanceof ApiError ? e.message : 'The action failed.';
+				this.error = errorText(e, t.control.actionFailed);
 				this.target = null;
 				return;
 			}
@@ -128,7 +129,7 @@ export class LivePresentation {
 			await api(`/teacher/presentations/${this.id}/participants/${participantId}/kick`, { method: 'POST', body: {} });
 			this.error = null;
 		} catch (e) {
-			this.error = e instanceof ApiError ? e.message : 'Could not remove the participant.';
+			this.error = errorText(e, t.control.kickFailed);
 		}
 	}
 

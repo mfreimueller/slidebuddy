@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { api, ApiError } from '#lib/api.js';
-	import { copyTargets, plural } from '#lib/courses.js';
+	import { api } from '#lib/api.js';
+	import { copyTargets } from '#lib/courses.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import type { CopyCourseDecksResponse, CourseListResponse } from '#lib/types.js';
 	import Button from '../Button.svelte';
 	import Dialog from '../Dialog.svelte';
@@ -31,7 +32,7 @@
 		error = null;
 		api<CourseListResponse>('/courses')
 			.then((l) => (list = l))
-			.catch((e) => (error = e instanceof ApiError ? e.message : 'Could not load your courses.'));
+			.catch((e) => (error = errorText(e, t.copyDecks.loadFailed)));
 	});
 
 	async function copy() {
@@ -44,32 +45,29 @@
 			});
 			result = res.results;
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not copy the decks.';
+			error = errorText(e, t.copyDecks.copyFailed);
 		} finally {
 			saving = false;
 		}
 	}
 </script>
 
-<Dialog bind:open title={slugs.length === 1 ? `Copy “${titleOf(slugs[0]!)}” to…` : `Copy ${slugs.length} decks to…`} width={520}>
+<Dialog bind:open title={slugs.length === 1 ? t.copyDecks.titleOne(titleOf(slugs[0]!)) : t.copyDecks.titleMany(slugs.length)} width={520}>
 	{#if result}
 		<ul class="results" role="status">
 			{#each result as r (r.courseId)}
 				<li class="t-body-m">
-					<strong>{nameOf(r.courseId)}</strong>: {plural(r.added.length, 'deck')} added{#if r.skipped.length > 0}, {r.skipped.length} skipped (already
-						there){/if}
+					<strong>{nameOf(r.courseId)}</strong>: {t.copyDecks.added(r.added.length)}{#if r.skipped.length > 0}{t.copyDecks.skipped(r.skipped.length)}{/if}
 				</li>
 			{/each}
 		</ul>
-		<div class="dialog-actions"><Button onclick={() => (open = false)}>Done</Button></div>
+		<div class="dialog-actions"><Button onclick={() => (open = false)}>{t.common.done}</Button></div>
 	{:else}
-		<p class="t-body-s muted">
-			Copies are added at the end of the other course with “Unlocked to” 0, so students see nothing until you unlock a slide.
-		</p>
+		<p class="t-body-s muted">{t.copyDecks.note}</p>
 		{#if error}<p class="t-body-m err" role="alert">{error}</p>{/if}
 		{#if list}
 			{#if groups.length === 0}
-				<p class="t-body-m muted">You have no other courses in a current school year.</p>
+				<p class="t-body-m muted">{t.copyDecks.noOthers}</p>
 			{/if}
 			{#each groups as g (g.year.id)}
 				<fieldset>
@@ -78,18 +76,18 @@
 						<label class="t-body-m">
 							<input type="checkbox" value={c.id} bind:group={selected} disabled={c.id === courseId} />
 							{c.name}
-							<span class="t-body-s muted">· {c.id === courseId ? 'this course' : plural(c.deckCount, 'deck')}</span>
+							<span class="t-body-s muted">· {c.id === courseId ? t.copyDecks.thisCourse : t.common.decks(c.deckCount)}</span>
 						</label>
 					{/each}
 				</fieldset>
 			{/each}
 		{:else if !error}
-			<p class="t-body-m muted">Loading…</p>
+			<p class="t-body-m muted">{t.common.loading}</p>
 		{/if}
 		<div class="dialog-actions">
-			<Button variant="ghost" onclick={() => (open = false)}>Cancel</Button>
+			<Button variant="ghost" onclick={() => (open = false)}>{t.common.cancel}</Button>
 			<Button disabled={selected.length === 0} loading={saving} onclick={copy}>
-				{selected.length === 0 ? 'Copy' : `Copy to ${plural(selected.length, 'course')}`}
+				{selected.length === 0 ? t.copyDecks.copy : t.copyDecks.copyToCourses(selected.length)}
 			</Button>
 		</div>
 	{/if}

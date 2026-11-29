@@ -5,6 +5,7 @@
 	import { formatCode, joinLink, studentHost } from '#lib/codes.js';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import StageSlide from '#lib/components/StageSlide.svelte';
 	import { LivePresentation } from '#lib/presentation.svelte.js';
 	import { onlineCount, onlyOpenExercises, visibilityHint } from '#lib/presenting.js';
@@ -78,21 +79,21 @@
 	const action = $derived.by(() => {
 		if (!ps) return null;
 		if (kind === 'exercise') {
-			if (!run) return { label: 'Start exercise', primary: true, run: () => live.startExercise(slide) };
-			if (run.phase === 'open') return { label: 'Close & show results', primary: false, run: closeAndShowResults };
+			if (!run) return { label: t.present.startExercise, primary: true, run: () => live.startExercise(slide) };
+			if (run.phase === 'open') return { label: t.present.closeAndShow, primary: false, run: closeAndShowResults };
 			return null;
 		}
 		if (kind === 'dashboard' && run) {
 			// Nothing to reveal when every exercise on the slide is open (the backend answers 409).
 			if (onlyOpenExercises(deck?.slides[sourceSlide - 1]?.exercises ?? [])) return null;
-			if (run.phase === 'closed') return { label: 'Reveal answers to students', primary: false, run: () => live.revealExercise(sourceSlide) };
-			if (run.phase === 'revealed') return { label: 'Answers revealed', primary: false, done: true, run: () => Promise.resolve() };
+			if (run.phase === 'closed') return { label: t.present.reveal, primary: false, run: () => live.revealExercise(sourceSlide) };
+			if (run.phase === 'revealed') return { label: t.present.revealed, primary: false, done: true, run: () => Promise.resolve() };
 		}
 		return null;
 	});
 </script>
 
-<svelte:head><title>{ps?.title ?? 'Presenter'} · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(ps?.title ?? t.present.fallbackTitle)}</title></svelte:head>
 <svelte:window onkeydown={onKey} onfullscreenchange={() => (fullscreen = !!document.fullscreenElement)} />
 
 <div class="presenter">
@@ -103,15 +104,15 @@
 		</div>
 		<div class="presence">
 			{#if onlinePeople.length}
-				<ul class="avatars" aria-label="Connected students, initials">
+				<ul class="avatars" aria-label={t.present.avatars}>
 					{#each shownAvatars as p (p.id)}<li><Avatar initials={p.initials} size={28} /></li>{/each}
 					{#if extra}<li><Avatar initials="+{extra}" size={28} /></li>{/if}
 				</ul>
 			{/if}
-			<span class="online">{online} online</span>
+			<span class="online">{t.present.online(online)}</span>
 			{#if ps}
 				{#if ps.course}
-					<span class="chip">Students: open SlideBuddy → <strong>{ps.course.name}</strong></span>
+					<span class="chip">{t.present.joinPrefix} <strong>{ps.course.name}</strong></span>
 				{:else}
 					<span class="chip">{studentHost()} <strong>{formatCode(ps.liveCode)}</strong></span>
 				{/if}
@@ -127,16 +128,16 @@
 						{#if slide === 1}
 							{#if ps.course}
 								<div class="join course">
-									<p class="join-title">Join the lesson</p>
-									<p class="join-course">Students: open SlideBuddy → <strong>{ps.course.name}</strong></p>
+									<p class="join-title">{t.present.joinLesson}</p>
+									<p class="join-course">{t.present.joinPrefix} <strong>{ps.course.name}</strong></p>
 									<p class="join-host">{studentHost()}</p>
 								</div>
 							{:else}
 								<div class="join">
-									<p class="join-title">Join the presentation</p>
-									{#if qr}<img src={qr} alt="QR code for {joinLink(ps.liveCode)}" width="240" height="240" />{/if}
+									<p class="join-title">{t.present.joinPresentation}</p>
+									{#if qr}<img src={qr} alt={t.present.qrAlt(joinLink(ps.liveCode))} width="240" height="240" />{/if}
 									<p class="join-code">{formatCode(ps.liveCode)}</p>
-									<p class="join-host">or go to {studentHost()}</p>
+									<p class="join-host">{t.present.orGoTo(studentHost())}</p>
 								</div>
 							{/if}
 						{/if}
@@ -146,7 +147,7 @@
 		{:else if live.error}
 			<p class="status" role="alert">{live.error}</p>
 		{:else}
-			<p class="status">Loading…</p>
+			<p class="status">{t.common.loading}</p>
 		{/if}
 	</main>
 
@@ -164,9 +165,9 @@
 					{action.label}{#if 'done' in action}&nbsp;<Icon name="check" size={16} />{/if}
 				</button>
 			{/if}
-			<button class="btn" disabled={live.busy || slide <= 1} onclick={live.previous}>← Back</button>
-			<button class="btn" disabled={live.busy || !ps || slide >= ps.slideCount} onclick={live.next}>Next →</button>
-			<button class="btn icon" onclick={toggleFullscreen} aria-label={fullscreen ? 'Leave fullscreen (F)' : 'Fullscreen (F)'} title="Fullscreen (F)">
+			<button class="btn" disabled={live.busy || slide <= 1} onclick={live.previous}>{t.present.back}</button>
+			<button class="btn" disabled={live.busy || !ps || slide >= ps.slideCount} onclick={live.next}>{t.present.next}</button>
+			<button class="btn icon" onclick={toggleFullscreen} aria-label={fullscreen ? t.present.fullscreenLeave : t.present.fullscreen} title={t.present.fullscreen}>
 				<Icon name="maximize" size={18} />
 			</button>
 		</div>

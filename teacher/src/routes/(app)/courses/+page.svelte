@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { api } from '#lib/api.js';
+	import { errorText, formatTime, t } from '#lib/i18n/index.svelte.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { courseMeta, groupByYear, plural } from '#lib/courses.js';
+	import { courseMeta, groupByYear } from '#lib/courses.js';
 	import DeleteYearDialog from '#lib/components/course/DeleteYearDialog.svelte';
 	import { commonFolder } from '#lib/participation.js';
 	import type { CourseListResponse, DeleteYearResponse } from '#lib/types.js';
@@ -20,7 +21,7 @@
 			list = await api<CourseListResponse>('/courses');
 			loadError = null;
 		} catch (e) {
-			loadError = e instanceof ApiError ? e.message : 'Could not load the courses.';
+			loadError = errorText(e, t.courses.loadFailed);
 		}
 	}
 	onMount(load);
@@ -31,7 +32,7 @@
 			list = await api<CourseListResponse>('/courses/reload', { method: 'POST', body: {} });
 			loadError = null;
 		} catch (e) {
-			loadError = e instanceof ApiError ? e.message : 'Could not reload the roster.';
+			loadError = errorText(e, t.courses.reloadFailed);
 		} finally {
 			reloading = false;
 		}
@@ -50,29 +51,26 @@
 		const folder = commonFolder(res.rosterFiles);
 		const where =
 			folder != null
-				? `the folder “${folder}” in ROSTER_DIR`
+				? t.courses.whereFolder(folder)
 				: res.rosterFiles.length > 0
-					? `these roster files from ROSTER_DIR: ${res.rosterFiles.join(', ')}`
-					: 'the roster files of that year from ROSTER_DIR';
-		deletedNotice = `School year ${res.yearId} deleted (${plural(res.deletedCourses, 'course')}). You can now remove ${where}. SlideBuddy ignores that year from now on.`;
+					? t.courses.whereFiles(res.rosterFiles.join(', '))
+					: t.courses.whereYear;
+		deletedNotice = t.courses.deleted(res.yearId, t.common.courses(res.deletedCourses), where);
 		await load();
 	}
 
-	const hhmm = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+	const hhmm = (iso: string) => formatTime(iso);
 </script>
 
-<svelte:head><title>Courses · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(t.courses.title)}</title></svelte:head>
 
-<PageHeader
-	title="Courses"
-	subtitle="Your courses from the roster on the server. Each course has one code for its Moodle course."
->
+<PageHeader title={t.courses.title} subtitle={t.courses.subtitle}>
 	{#snippet actions()}
 		{#if list?.enabled}
 			<span class="t-body-s muted">
-				{#if list.loadedAt}Roster loaded {hhmm(list.loadedAt)} · {/if}{plural(list.courses.length, 'course')}
+				{#if list.loadedAt}{t.courses.rosterLoaded(hhmm(list.loadedAt))} · {/if}{t.common.courses(list.courses.length)}
 			</span>
-			<Button variant="secondary" loading={reloading} onclick={reload}>Reload roster</Button>
+			<Button variant="secondary" loading={reloading} onclick={reload}>{t.courses.reloadRoster}</Button>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -83,16 +81,15 @@
 {#if list}
 	{#if !list.enabled}
 		<div class="empty">
-			<h2 class="t-h3">No roster configured</h2>
+			<h2 class="t-h3">{t.courses.noRosterTitle}</h2>
 			<p class="t-body-m">
-				Courses come from roster files on the server. Set <span class="t-code-m">ROSTER_DIR</span> to a folder with one JSON
-				file per course and restart the backend.
+				{t.courses.noRosterBefore} <span class="t-code-m">ROSTER_DIR</span> {t.courses.noRosterAfter}
 			</p>
 		</div>
 	{:else}
 		{#if list.errors.length > 0}
 			<div class="banner" role="alert">
-				<h2 class="t-label-m">{list.errors.length === 1 ? '1 roster file has a problem' : `${list.errors.length} roster files have problems`}</h2>
+				<h2 class="t-label-m">{t.courses.rosterErrors(list.errors.length)}</h2>
 				<ul>
 					{#each list.errors as err}
 						<li class="t-body-s">{err.file} — {err.message}</li>
@@ -103,8 +100,8 @@
 
 		{#if groups.length === 0}
 			<div class="empty">
-				<h2 class="t-h3">No courses yet</h2>
-				<p class="t-body-m">You are not listed as a teacher in any roster file. Add your email to a course and reload the roster.</p>
+				<h2 class="t-h3">{t.courses.noCoursesTitle}</h2>
+				<p class="t-body-m">{t.courses.noCoursesText}</p>
 			</div>
 		{/if}
 
@@ -112,7 +109,7 @@
 			<section>
 				<div class="year-head">
 					<h2 class="t-eyebrow muted">
-						{year.id} · {year.archived ? 'Archived — students can still review' : 'Current year'}
+						{year.id} · {year.archived ? t.courses.yearArchived : t.courses.yearCurrent}
 					</h2>
 					{#if year.archived}
 						<Button
@@ -123,7 +120,7 @@
 									courses.map((c) => c.name)
 								)}
 						>
-							Delete year…
+							{t.courses.deleteYear}
 						</Button>
 					{/if}
 				</div>
@@ -135,13 +132,13 @@
 								<p class="t-body-s muted">{courseMeta(c, year.archived)}</p>
 							</div>
 							<div class="actions">
-								{#if c.livePresentationId != null}<Badge tone="live" dot>Presenting now</Badge>{/if}
-								{#if year.archived}<Badge>Archived</Badge>{/if}
+								{#if c.livePresentationId != null}<Badge tone="live" dot>{t.common.presentingNow}</Badge>{/if}
+								{#if year.archived}<Badge>{t.common.archived}</Badge>{/if}
 								<Button
 									variant={c.livePresentationId != null ? 'primary' : 'secondary'}
 									href="/courses/{encodeURIComponent(c.id)}"
 								>
-									Open
+									{t.courses.open}
 								</Button>
 							</div>
 						</li>
@@ -150,12 +147,10 @@
 			</section>
 		{/each}
 
-		<p class="t-body-s muted footnote">
-			Roster files live in ROSTER_DIR on the server, one JSON file per course. Changes show up after “Reload roster”.
-		</p>
+		<p class="t-body-s muted footnote">{t.courses.footnote}</p>
 	{/if}
 {:else if !loadError}
-	<p class="t-body-m muted">Loading…</p>
+	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
 
 {#if deleteYear}

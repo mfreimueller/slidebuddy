@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.js';
+	import { formatTime, t } from '#lib/i18n/index.svelte.js';
 	import { openAnswersSlide } from '#lib/presenting.js';
 	import type { OpenAnswersResponse, TeacherDeckResponse, TeacherPresentationState } from '#lib/types.js';
 
@@ -43,35 +44,35 @@
 	});
 
 	const shown = $derived(slide === null ? [] : (data?.exercises ?? []).filter((e) => e.slide === slide));
-	const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	const time = (iso: string) => formatTime(iso);
 </script>
 
 {#if slide !== null}
 	<section class="card">
-		<h2 class="t-h3">Open answers</h2>
-		<p class="t-body-s muted">Slide {slide}. Names are shown only here, never on the projector. Newest first.</p>
-		{#if failed}<p class="t-body-s muted" role="status">Could not refresh. Retrying…</p>{/if}
+		<h2 class="t-h3">{t.openAnswers.title}</h2>
+		<p class="t-body-s muted">{t.openAnswers.subtitle(slide)}</p>
+		{#if failed}<p class="t-body-s muted" role="status">{t.openAnswers.refreshFailed}</p>{/if}
 		{#each shown as ex (ex.exerciseId)}
 			<h3 class="t-label-m prompt">{ex.title}</h3>
 			<p class="t-body-s muted prompt">{ex.prompt}</p>
 			<p class="t-body-s count" aria-live="polite">
-				{ex.input === 'none' ? `${ex.answers.length} done` : `${ex.answers.length} ${ex.answers.length === 1 ? 'answer' : 'answers'}`}
+				{ex.input === 'none' ? t.results.done(ex.answers.length) : t.results.answers(ex.answers.length)}
 			</p>
 			{#if ex.answers.length === 0}
-				<p class="t-body-s muted">No answers yet.</p>
+				<p class="t-body-s muted">{t.openAnswers.none}</p>
 			{:else}
 				<ul class="answers">
 					{#each ex.answers as a, i (a.name + a.submittedAt + i)}
 						<li>
 							<span class="who">{a.name} <time class="muted" datetime={a.submittedAt}>{time(a.submittedAt)}</time></span>
-							{#if a.text !== undefined}<span class="text">{a.text}</span>{:else}<span class="done">Done ✓</span>{/if}
+							{#if a.text !== undefined}<span class="text">{a.text}</span>{:else}<span class="done">{t.openAnswers.doneMark}</span>{/if}
 						</li>
 					{/each}
 				</ul>
 			{/if}
 			{#if ex.missing.length > 0}
 				<details class="missing">
-					<summary>No answer yet ({ex.missing.length})</summary>
+					<summary>{t.openAnswers.missing(ex.missing.length)}</summary>
 					<p class="t-body-s">{ex.missing.join(', ')}</p>
 				</details>
 			{/if}

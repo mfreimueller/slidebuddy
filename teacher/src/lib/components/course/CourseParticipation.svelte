@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, ApiError, download } from '#lib/api.js';
+	import { api, download } from '#lib/api.js';
+	import { errorText, formatDateTime, t } from '#lib/i18n/index.svelte.js';
 	import { lessonHeader, participationCell } from '#lib/participation.js';
 	import type { ParticipationResponse } from '#lib/types.js';
 	import Badge from '../Badge.svelte';
@@ -21,7 +22,7 @@
 		try {
 			data = await api<ParticipationResponse>(`/courses/${encodeURIComponent(courseId)}/participation`);
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not load the participation.';
+			error = errorText(e, t.participation.loadFailed);
 		}
 	});
 
@@ -31,7 +32,7 @@
 		try {
 			await download(`/courses/${encodeURIComponent(courseId)}/participation.csv`, 'participation.csv');
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not export the CSV.';
+			error = errorText(e, t.participation.exportFailed);
 		} finally {
 			exporting = false;
 		}
@@ -44,22 +45,19 @@
 		answersOpen = true;
 	}
 
-	const fullDate = (iso: string) => new Date(iso).toLocaleString();
+	const fullDate = (iso: string) => formatDateTime(iso);
 </script>
 
 {#if error}<p class="t-body-m notice" role="alert">{error}</p>{/if}
 
 {#if data}
 	{#if data.lessons.length === 0}
-		<p class="t-body-m empty">Participation appears after the first lesson.</p>
+		<p class="t-body-m empty">{t.participation.empty}</p>
 	{:else}
 		<div class="bar">
-			<p class="t-body-s muted">
-				One column per lesson, newest first. A tick means the student joined; the number is how many of the opened exercises they
-				answered.
-			</p>
+			<p class="t-body-s muted">{t.participation.hint}</p>
 			<Button variant="secondary" loading={exporting} onclick={exportCsv}>
-				Export CSV
+				{t.participation.exportCsv}
 				{#snippet icon()}<Icon name="upload" size={18} />{/snippet}
 			</Button>
 		</div>
@@ -68,16 +66,16 @@
 			<table>
 				<thead>
 					<tr>
-						<th class="sticky">Student</th>
+						<th class="sticky">{t.participation.student}</th>
 						{#each data.lessons as l (l.presentationId)}
 							<th title="{fullDate(l.startedAt)} · {l.title}">
 								{lessonHeader(l)}
 								{#if l.openAnswers > 0}
-									<button type="button" class="link" onclick={() => showOpenAnswers(l)}>Open answers ({l.openAnswers})</button>
+									<button type="button" class="link" onclick={() => showOpenAnswers(l)}>{t.participation.openAnswers(l.openAnswers)}</button>
 								{/if}
 							</th>
 						{/each}
-						<th>Total</th>
+						<th>{t.participation.total}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -85,7 +83,7 @@
 						<tr class:blocked={s.blocked}>
 							<td class="sticky">
 								<strong class="t-label-m">{s.name}</strong>
-								{#if s.blocked}<span class="t-body-s muted">revoked</span>{/if}
+								{#if s.blocked}<span class="t-body-s muted">{t.participation.revoked}</span>{/if}
 							</td>
 							{#each s.cells as cell, i (data.lessons[i]!.presentationId)}
 								{@const view = participationCell(cell, data.lessons[i]!.runsOpened)}
@@ -99,7 +97,7 @@
 		</div>
 	{/if}
 {:else if !error}
-	<p class="t-body-m muted">Loading…</p>
+	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
 
 {#if answersFor}

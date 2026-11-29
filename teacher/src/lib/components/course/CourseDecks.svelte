@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { api, ApiError } from '#lib/api.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import { move, parseUnlocked } from '#lib/courses.js';
 	import { groupDecks } from '#lib/decks.js';
 	import type { CourseDeckItem, CourseDecksResponse, CreatePresentationResponse, DeckListing } from '#lib/types.js';
@@ -42,14 +43,14 @@
 	const titleOf = (slug: string) => decks?.find((d) => d.slug === slug)?.title ?? slug;
 	const available = $derived((repo?.decks ?? []).filter((d) => !(d.error && d.slideCount === 0) && !decks?.some((x) => x.slug === d.slug)));
 	const addGroups = $derived(groupDecks(available, filter));
-	const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+	const msg = errorText;
 
 	async function load() {
 		try {
 			decks = (await api<CourseDecksResponse>(`${base}/decks`)).decks;
 			error = null;
 		} catch (e) {
-			error = msg(e, 'Could not load the decks.');
+			error = msg(e, t.courseDecks.loadFailed);
 		}
 	}
 	onMount(load);
@@ -63,7 +64,7 @@
 			await api(`${base}/decks/order`, { method: 'PUT', body: { slugs: next.map((d) => d.slug) } });
 			error = null;
 		} catch (e) {
-			error = msg(e, 'Could not save the order.');
+			error = msg(e, t.courseDecks.orderFailed);
 			await load();
 		}
 	}
@@ -81,7 +82,7 @@
 			error = null;
 		} catch (e) {
 			input.value = String(d.unlockedTo);
-			error = msg(e, 'Could not save “Unlocked to”.');
+			error = msg(e, t.courseDecks.unlockedFailed);
 		}
 	}
 
@@ -97,7 +98,7 @@
 				await refreshCourse();
 				liveOpen = true;
 			} else {
-				error = msg(e, 'Could not start the presentation.');
+				error = msg(e, t.courseDecks.startFailed);
 			}
 		}
 	}
@@ -121,7 +122,7 @@
 			await load();
 		} catch (e) {
 			removeOpen = false;
-			error = msg(e, 'Could not remove the deck.');
+			error = msg(e, t.courseDecks.removeFailed);
 		} finally {
 			busy = null;
 		}
@@ -134,7 +135,7 @@
 		try {
 			repo = await api<DeckListing>('/teacher/decks');
 		} catch (e) {
-			addError = msg(e, 'Could not load the decks.');
+			addError = msg(e, t.courseDecks.loadFailed);
 		}
 	}
 
@@ -145,7 +146,7 @@
 			addOpen = false;
 			await load();
 		} catch (e) {
-			addError = msg(e, 'Could not add the deck.');
+			addError = msg(e, t.courseDecks.addFailed);
 		} finally {
 			busy = null;
 		}
@@ -153,27 +154,25 @@
 </script>
 
 {#if archived}
-	<p class="t-body-m readonly">This school year is archived. Decks are read-only; you can still copy them to your current courses.</p>
+	<p class="t-body-m readonly">{t.courseDecks.archivedNote}</p>
 {/if}
 {#if error}<p class="t-body-m notice" role="alert">{error}</p>{/if}
 
 {#if decks}
 	<div class="toolbar">
-		<p class="t-body-s muted">
-			Students see decks from top to bottom. A deck appears once at least one slide is unlocked.
-		</p>
+		<p class="t-body-s muted">{t.courseDecks.intro}</p>
 		<div class="toolbar-actions">
 			{#if decks.length > 0}
-				<Button variant="ghost" onclick={() => askCopy(decks!.map((d) => d.slug))}>Copy all to…</Button>
+				<Button variant="ghost" onclick={() => askCopy(decks!.map((d) => d.slug))}>{t.courseDecks.copyAll}</Button>
 			{/if}
-			{#if !archived}<Button variant="secondary" onclick={openAdd}>Add deck</Button>{/if}
+			{#if !archived}<Button variant="secondary" onclick={openAdd}>{t.courseDecks.add}</Button>{/if}
 		</div>
 	</div>
 
 	{#if decks.length === 0}
 		<div class="empty">
-			<h2 class="t-h3">No decks yet</h2>
-			<p class="t-body-m">{archived ? 'This course had no decks.' : 'Add a deck from your slide repository.'}</p>
+			<h2 class="t-h3">{t.courseDecks.emptyTitle}</h2>
+			<p class="t-body-m">{archived ? t.courseDecks.emptyArchived : t.courseDecks.emptyAdd}</p>
 		</div>
 	{:else}
 		<ul class="decks">
@@ -181,40 +180,40 @@
 				<li class="deck" class:broken={!!d.error || d.missing}>
 					{#if !archived}
 						<div class="order">
-							<button type="button" aria-label="Move “{d.title}” up" disabled={i === 0} onclick={() => reorder(i, -1)}>↑</button>
-							<button type="button" aria-label="Move “{d.title}” down" disabled={i === decks.length - 1} onclick={() => reorder(i, 1)}>↓</button>
+							<button type="button" aria-label={t.courseDecks.moveUp(d.title)} disabled={i === 0} onclick={() => reorder(i, -1)}>↑</button>
+							<button type="button" aria-label={t.courseDecks.moveDown(d.title)} disabled={i === decks.length - 1} onclick={() => reorder(i, 1)}>↓</button>
 						</div>
 					{/if}
 					<div class="info">
 						<h3 class="t-label-m">{d.title}</h3>
 						<p class="t-body-s muted">
-							<span class="t-code-m">{d.slug}</span>{#if d.exerciseSlideCount > 0} · {d.exerciseSlideCount} exercise slide{d.exerciseSlideCount === 1 ? '' : 's'}{/if}
+							<span class="t-code-m">{d.slug}</span>{#if d.exerciseSlideCount > 0} · {t.common.exerciseSlides(d.exerciseSlideCount)}{/if}
 						</p>
-						{#if d.missing}<p class="t-body-s err">This deck is no longer in the slide repository.</p>
+						{#if d.missing}<p class="t-body-s err">{t.courseDecks.missingText}</p>
 						{:else if d.error}<p class="t-body-s err">{d.error}</p>{/if}
 					</div>
 					<div class="controls">
-						{#if d.unlockedTo === 0}<Badge>Hidden</Badge>{/if}
-						{#if d.missing}<Badge tone="incorrect">Missing</Badge>{:else if d.error}<Badge tone="incorrect">Has errors</Badge>{/if}
+						{#if d.unlockedTo === 0}<Badge>{t.courseDecks.hidden}</Badge>{/if}
+						{#if d.missing}<Badge tone="incorrect">{t.courseDecks.missing}</Badge>{:else if d.error}<Badge tone="incorrect">{t.courseDecks.hasErrors}</Badge>{/if}
 						<label class="unlock t-body-s">
-							Unlocked to
+							{t.courseDecks.unlockedTo}
 							<input
 								type="number"
 								min="0"
 								max={d.slideCount}
 								value={d.unlockedTo}
 								disabled={archived || d.missing}
-								aria-label="Unlocked to slide, “{d.title}”"
+								aria-label={t.courseDecks.unlockedAria(d.title)}
 								onchange={(e) => saveUnlocked(d, e.currentTarget)}
 							/>
-							of {d.slideCount}
+							{t.courseDecks.ofTotal(d.slideCount)}
 						</label>
-						{#if !d.missing}<Button variant="ghost" onclick={() => askCopy([d.slug])}>Copy to…</Button>{/if}
+						{#if !d.missing}<Button variant="ghost" onclick={() => askCopy([d.slug])}>{t.courseDecks.copyTo}</Button>{/if}
 						{#if !archived}
 							{#if !d.missing}
-								<Button variant="secondary" loading={busy === d.slug} onclick={() => present(d)}>Present</Button>
+								<Button variant="secondary" loading={busy === d.slug} onclick={() => present(d)}>{t.common.present}</Button>
 							{/if}
-							<Button variant="ghost" onclick={() => askRemove(d)}>Remove</Button>
+							<Button variant="ghost" onclick={() => askRemove(d)}>{t.courseDecks.remove}</Button>
 						{/if}
 					</div>
 				</li>
@@ -222,28 +221,28 @@
 		</ul>
 	{/if}
 {:else if !error}
-	<p class="t-body-m muted">Loading…</p>
+	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
 
 <CopyDecksDialog bind:open={copyOpen} {courseId} slugs={copySlugs} {titleOf} />
 
-<Dialog bind:open={removeOpen} title="Remove this deck from the course?" width={440}>
+<Dialog bind:open={removeOpen} title={t.courseDecks.removeTitle} width={440}>
 	<p class="t-body-m">
-		“{removing?.title}” disappears for the students of this course. The deck itself and past presentations are not deleted.
+		{t.courseDecks.removeText(removing?.title ?? '')}
 	</p>
 	<div class="dialog-actions">
-		<Button variant="ghost" onclick={() => (removeOpen = false)}>Cancel</Button>
-		<Button variant="danger" loading={busy === removing?.slug} onclick={remove}>Remove deck</Button>
+		<Button variant="ghost" onclick={() => (removeOpen = false)}>{t.common.cancel}</Button>
+		<Button variant="danger" loading={busy === removing?.slug} onclick={remove}>{t.courseDecks.removeConfirm}</Button>
 	</div>
 </Dialog>
 
-<Dialog bind:open={addOpen} title="Add a deck" width={520}>
+<Dialog bind:open={addOpen} title={t.courseDecks.addTitle} width={520}>
 	{#if addError}<p class="t-body-m err" role="alert">{addError}</p>{/if}
 	{#if repo}
 		{#if available.length === 0}
-			<p class="t-body-m muted">All decks of your slide repository are already in this course.</p>
+			<p class="t-body-m muted">{t.courseDecks.allAdded}</p>
 		{:else}
-			<input class="filter t-body-m" type="search" placeholder="Filter by title, folder or slug" aria-label="Filter decks" bind:value={filter} />
+			<input class="filter t-body-m" type="search" placeholder={t.courseDecks.filterPlaceholder} aria-label={t.courseDecks.filterLabel} bind:value={filter} />
 			<div class="picker">
 				{#each addGroups as group (group.label)}
 					<h4 class="t-label-s group-title">{group.label}</h4>
@@ -254,27 +253,27 @@
 									<strong class="t-label-m">{d.title}</strong>
 									<span class="t-code-m muted">{d.slug}</span>
 								</div>
-								<Button variant="secondary" loading={busy === d.slug} onclick={() => add(d.slug)}>Add</Button>
+								<Button variant="secondary" loading={busy === d.slug} onclick={() => add(d.slug)}>{t.courseDecks.addButton}</Button>
 							</li>
 						{/each}
 					</ul>
 				{:else}
-					<p class="t-body-m muted">No deck matches “{filter}”.</p>
+					<p class="t-body-m muted">{t.courseDecks.noMatch(filter)}</p>
 				{/each}
 			</div>
 		{/if}
 	{:else if !addError}
-		<p class="t-body-m muted">Loading…</p>
+		<p class="t-body-m muted">{t.common.loading}</p>
 	{/if}
-	<div class="dialog-actions"><Button variant="ghost" onclick={() => (addOpen = false)}>Close</Button></div>
+	<div class="dialog-actions"><Button variant="ghost" onclick={() => (addOpen = false)}>{t.common.close}</Button></div>
 </Dialog>
 
-<Dialog bind:open={liveOpen} title="This course is already presenting" width={440}>
-	<p class="t-body-m">Only one presentation can run per course. End the running one before starting another deck.</p>
+<Dialog bind:open={liveOpen} title={t.courseDecks.liveTitle} width={440}>
+	<p class="t-body-m">{t.courseDecks.liveText}</p>
 	<div class="dialog-actions">
-		<Button variant="ghost" onclick={() => (liveOpen = false)}>Close</Button>
+		<Button variant="ghost" onclick={() => (liveOpen = false)}>{t.common.close}</Button>
 		{#if livePresentationId != null}
-			<Button href="/presentations/{livePresentationId}">Open running presentation</Button>
+			<Button href="/presentations/{livePresentationId}">{t.courseDecks.openRunning}</Button>
 		{/if}
 	</div>
 </Dialog>

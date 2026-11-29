@@ -1,3 +1,4 @@
+import { t } from './i18n/index.svelte.js';
 import type { ParticipantView, SlideKind, TeacherPresentationState } from './types.js';
 
 /** [1,2,3,5] -> "1–3, 5" */
@@ -16,14 +17,14 @@ export function ranges(nums: number[]): string {
 /** What students can see right now, in a sentence for the teacher. */
 export function visibilityHint(s: TeacherPresentationState, kind: SlideKind | undefined): string {
 	const onCurrent = s.studentVisible.includes(s.currentSlide);
-	if (s.currentSlide === 1) return 'Students see the title slide with you';
-	if (onCurrent && kind === 'exercise') return 'Everyone is on this slide';
+	if (s.currentSlide === 1) return t.hints.titleSlide;
+	if (onCurrent && kind === 'exercise') return t.hints.everyoneHere;
 	if (onCurrent && kind === 'slide' && s.currentSlide === s.slideCount) {
-		return `Students can open slides ${ranges(s.studentVisible)} — the last slide is unlocked too.`;
+		return t.hints.lastUnlocked(ranges(s.studentVisible));
 	}
 	const others = s.studentVisible.filter((n) => n !== s.currentSlide);
-	const text = others.length ? `Students can open slides ${ranges(others)}.` : 'Students see no slides yet.';
-	return onCurrent ? text : `${text} This slide stays on the projector.`;
+	const text = others.length ? t.hints.canOpen(ranges(others)) : t.hints.noSlides;
+	return onCurrent ? text : `${text} ${t.hints.staysOnProjector}`;
 }
 
 /** The first heading of a slide, as plain text. */

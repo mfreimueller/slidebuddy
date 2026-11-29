@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { api } from '#lib/api.js';
 	import Button from '#lib/components/Button.svelte';
 	import PrintSheet from '#lib/components/PrintSheet.svelte';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import type { DeckPrintResponse } from '#lib/types.js';
 
 	let deck = $state<DeckPrintResponse | null>(null);
@@ -13,7 +14,7 @@
 		try {
 			deck = await api<DeckPrintResponse>(`/teacher/decks/${encodeURIComponent(page.params.slug ?? '')}/print`);
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not load the deck.';
+			error = errorText(e, t.decks.printLoadFailed);
 		}
 	});
 </script>
@@ -23,10 +24,10 @@
 {:else if error}
 	<main class="msg">
 		<p role="alert">{error}</p>
-		<Button variant="secondary" href="/decks">Back to decks</Button>
+		<Button variant="secondary" href="/decks">{t.decks.backToDecks}</Button>
 	</main>
 {:else}
-	<main class="msg" aria-busy="true"><p>Preparing the PDF…</p></main>
+	<main class="msg" aria-busy="true"><p>{t.decks.preparingPdf}</p></main>
 {/if}
 
 <style>

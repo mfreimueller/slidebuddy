@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { api, ApiError } from '#lib/api.js';
-	import { accessOf, plural, relativeTime, studentSummary } from '#lib/courses.js';
+	import { api } from '#lib/api.js';
+	import { accessOf, relativeTime, studentSummary } from '#lib/courses.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import type { CourseStudentState } from '#lib/types.js';
 	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
@@ -33,7 +34,7 @@
 			await onchange();
 		} catch (e) {
 			confirmOpen = false;
-			error = e instanceof ApiError ? e.message : `Could not ${action} access.`;
+			error = errorText(e, action === 'revoke' ? t.students.revokeFailed : t.students.restoreFailed);
 		} finally {
 			busy = null;
 		}
@@ -44,12 +45,12 @@
 {#if error}<p class="t-body-m notice" role="alert">{error}</p>{/if}
 
 {#if students.length === 0}
-	<p class="t-body-m empty">This course has no students in the roster.</p>
+	<p class="t-body-m empty">{t.students.empty}</p>
 {:else}
 	<div class="table-wrap">
 		<table>
 			<thead>
-				<tr><th>Student</th><th>Access</th><th>Last seen</th><th>Participation</th><th><span class="sr-only">Actions</span></th></tr>
+				<tr><th>{t.students.student}</th><th>{t.students.access}</th><th>{t.students.lastSeen}</th><th>{t.students.participation}</th><th><span class="sr-only">{t.students.actions}</span></th></tr>
 			</thead>
 			<tbody>
 				{#each students as s (s.email)}
@@ -60,16 +61,16 @@
 							<span class="t-body-s muted">{s.email}</span>
 						</td>
 						<td>
-							{#if access === 'revoked'}<Badge tone="incorrect">Revoked</Badge>
-							{:else if access === 'signed-in'}<Badge tone="correct">Signed in</Badge>
-								{#if s.signInMethod === 'name'}<span class="t-body-s muted by">by name</span>{/if}
-							{:else}<Badge>Never signed in</Badge>{/if}
+							{#if access === 'revoked'}<Badge tone="incorrect">{t.students.revoked}</Badge>
+							{:else if access === 'signed-in'}<Badge tone="correct">{t.students.signedIn}</Badge>
+								{#if s.signInMethod === 'name'}<span class="t-body-s muted by">{t.students.byName}</span>{/if}
+							{:else}<Badge>{t.students.never}</Badge>{/if}
 						</td>
 						<td class="t-body-s muted">{s.lastSeenAt ? relativeTime(s.lastSeenAt) : '—'}</td>
-						<td class="t-body-s">{s.attended} of {plural(lessonCount, 'lesson')}</td>
+						<td class="t-body-s">{t.students.attended(s.attended, lessonCount)}</td>
 						<td class="act">
 							{#if access === 'revoked'}
-								<Button variant="secondary" loading={busy === s.email} onclick={() => run(s, 'restore')}>Restore</Button>
+								<Button variant="secondary" loading={busy === s.email} onclick={() => run(s, 'restore')}>{t.students.restore}</Button>
 							{:else}
 								<Button
 									variant="ghost"
@@ -78,7 +79,7 @@
 										confirmOpen = true;
 									}}
 								>
-									Revoke
+									{t.students.revoke}
 								</Button>
 							{/if}
 						</td>
@@ -89,16 +90,15 @@
 	</div>
 {/if}
 
-<Dialog bind:open={confirmOpen} title="Revoke access?" width={460}>
+<Dialog bind:open={confirmOpen} title={t.students.revokeTitle} width={460}>
 	{#if confirming}
 		<p class="t-body-m">
-			<strong>{confirming.name}</strong> can no longer open this course. Other courses are not affected. If a presentation of this
-			course is running, they drop out of it right away. You can restore access at any time.
+			<strong>{confirming.name}</strong> {t.students.revokeAfter}
 		</p>
 		<div class="dialog-actions">
-			<Button variant="ghost" onclick={() => (confirmOpen = false)}>Cancel</Button>
+			<Button variant="ghost" onclick={() => (confirmOpen = false)}>{t.common.cancel}</Button>
 			<Button variant="danger" loading={busy === confirming.email} onclick={() => confirming && run(confirming, 'revoke')}>
-				Revoke access
+				{t.students.revokeConfirm}
 			</Button>
 		</div>
 	{/if}

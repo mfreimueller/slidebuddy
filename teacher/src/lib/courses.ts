@@ -1,4 +1,5 @@
 // Pure helpers for the course screens (list grouping, relative times, copy targets).
+import { formatDate, formatTime, t } from './i18n/index.svelte.js';
 import type { CourseListItem, CourseListResponse, CourseStudentState, CourseYearInfo } from './types.js';
 
 export interface YearGroup {
@@ -21,23 +22,21 @@ export function groupByYear(list: Pick<CourseListResponse, 'years' | 'courses'>)
 		.filter((g) => g.courses.length > 0);
 }
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 export function courseMeta(c: CourseListItem, archived: boolean): string {
-	const parts = [c.subject, `class ${c.className}`, plural(c.studentCount, 'student'), plural(c.deckCount, 'deck')];
-	if (archived) parts.push('read-only');
+	const parts = [c.subject, t.courses.metaClass(c.className), t.common.students(c.studentCount), t.common.decks(c.deckCount)];
+	if (archived) parts.push(t.courses.metaReadOnly);
 	return parts.join(' · ');
 }
 
-/** "3 min ago", "2 h ago", "5 d ago", else a date. */
+/** "vor 3 Min.", "vor 2 Std.", "vor 5 Tg.", else a date. */
 export function relativeTime(iso: string, now: number = Date.now()): string {
 	const mins = Math.floor((now - new Date(iso).getTime()) / 60000);
-	if (mins < 1) return 'just now';
-	if (mins < 60) return `${mins} min ago`;
+	if (mins < 1) return t.time.justNow;
+	if (mins < 60) return t.time.minutesAgo(mins);
 	const h = Math.floor(mins / 60);
-	if (h < 24) return `${h} h ago`;
+	if (h < 24) return t.time.hoursAgo(h);
 	const d = Math.floor(h / 24);
-	return d < 30 ? `${d} d ago` : new Date(iso).toLocaleDateString();
+	return d < 30 ? t.time.daysAgo(d) : formatDate(iso);
 }
 
 export type Access = 'revoked' | 'signed-in' | 'never';
@@ -47,7 +46,7 @@ export function studentSummary(students: CourseStudentState[]): string {
 	const revoked = students.filter((s) => s.blocked).length;
 	const signedIn = students.filter((s) => !s.blocked && s.signedIn).length;
 	const never = students.length - revoked - signedIn;
-	return `${plural(students.length, 'student')} · ${signedIn} signed in · ${never} never signed in · ${revoked} revoked`;
+	return t.courses.studentSummary(t.common.students(students.length), signedIn, never, revoked);
 }
 
 /** Courses in non-archived years, grouped by year, for the copy dialog (the source course is disabled there). */
@@ -79,5 +78,5 @@ export function countdown(untilIso: string, now: number = Date.now()): string {
 
 /** Local clock time of the window end, "09:47". */
 export function clockTime(iso: string): string {
-	return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	return formatTime(iso);
 }

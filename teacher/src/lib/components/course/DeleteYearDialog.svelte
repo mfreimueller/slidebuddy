@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { api, ApiError } from '#lib/api.js';
-	import { plural } from '#lib/courses.js';
+	import { api } from '#lib/api.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import type { DeleteYearResponse } from '#lib/types.js';
 	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
@@ -39,30 +39,24 @@
 			open = false;
 			await ondeleted(res);
 		} catch (e) {
-			error = e instanceof ApiError ? e.message : 'Could not delete the school year.';
+			error = errorText(e, t.deleteYear.failed);
 		} finally {
 			busy = false;
 		}
 	}
 </script>
 
-<Dialog bind:open title="Delete school year {yearId}?" width={520}>
-	<p class="t-body-s">
-		This permanently deletes everything SlideBuddy stored for {plural(courseNames.length, 'course')} ({courseNames.join(', ')}): the
-		course code, deck assignments, revoked students, presentations with attendance and answers, and sign-ins used only for this year.
-		Students lose access immediately.
-	</p>
+<Dialog bind:open title={t.deleteYear.title(yearId)} width={520}>
+	<p class="t-body-s">{t.deleteYear.text(t.common.courses(courseNames.length), courseNames.join(', '))}</p>
 	<p class="warn t-body-s">
-		<Badge tone="incorrect">Cannot be undone</Badge>
-		<span class="muted">Export participation first if you still need it.</span>
+		<Badge tone="incorrect">{t.deleteYear.cannotUndo}</Badge>
+		<span class="muted">{t.deleteYear.exportFirst}</span>
 	</p>
-	<TextField label="Type {yearId} to confirm" bind:value={typed} {error} />
-	<p class="t-body-s muted">
-		Afterwards, remove the roster files of this year from ROSTER_DIR. SlideBuddy ignores them from now on.
-	</p>
+	<TextField label={t.deleteYear.typeToConfirm(yearId)} bind:value={typed} {error} />
+	<p class="t-body-s muted">{t.deleteYear.afterwards}</p>
 	<div class="dialog-actions">
-		<Button variant="ghost" onclick={() => (open = false)}>Cancel</Button>
-		<Button variant="danger" disabled={!matches} loading={busy} onclick={remove}>Delete year</Button>
+		<Button variant="ghost" onclick={() => (open = false)}>{t.common.cancel}</Button>
+		<Button variant="danger" disabled={!matches} loading={busy} onclick={remove}>{t.deleteYear.confirm}</Button>
 	</div>
 </Dialog>
 

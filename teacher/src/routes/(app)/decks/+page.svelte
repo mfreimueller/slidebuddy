@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { api } from '#lib/api.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
+	import { relativeTime } from '#lib/courses.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -29,7 +31,7 @@
 			running = pres.presentations;
 			loadError = null;
 		} catch (e) {
-			loadError = e instanceof ApiError ? e.message : 'Could not load the decks.';
+			loadError = errorText(e, t.decks.loadFailed);
 		}
 	}
 	onMount(load);
@@ -40,9 +42,9 @@
 		try {
 			const res = await api<SyncResult>('/teacher/decks/sync', { method: 'POST', body: {} });
 			listing = res;
-			syncMessage = { tone: 'ok', text: res.message ?? 'Synced with the slide repository.' };
+			syncMessage = { tone: 'ok', text: res.message ?? t.decks.syncDefault };
 		} catch (e) {
-			syncMessage = { tone: 'error', text: e instanceof ApiError ? e.message : 'Sync failed.' };
+			syncMessage = { tone: 'error', text: errorText(e, t.decks.syncFailed) };
 		} finally {
 			syncing = false;
 		}
@@ -55,31 +57,23 @@
 			const res = await api<CreatePresentationResponse>('/teacher/presentations', { method: 'POST', body: { deck: slug } });
 			await goto(`/presentations/${res.id}`);
 		} catch (e) {
-			startError = e instanceof ApiError ? e.message : 'Could not start the presentation.';
+			startError = errorText(e, t.decks.startFailed);
 			starting = null;
 		}
 	}
 
-	function ago(iso: string): string {
-		const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-		if (mins < 1) return 'just now';
-		if (mins < 60) return `${mins} min ago`;
-		const h = Math.round(mins / 60);
-		return h < 24 ? `${h} h ago` : new Date(iso).toLocaleDateString();
-	}
-	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 </script>
 
-<svelte:head><title>Decks · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(t.decks.title)}</title></svelte:head>
 
-<PageHeader title="Decks" subtitle="From your slide repository. Push your changes to GitHub, then sync.">
+<PageHeader title={t.decks.title} subtitle={t.decks.subtitle}>
 	{#snippet actions()}
 		{#if listing}
 			<span class="t-body-s synced">
-				Synced {ago(listing.syncedAt)}{#if listing.commit} · commit {listing.commit.slice(0, 7)}{/if}
+				{t.decks.synced(relativeTime(listing.syncedAt), listing.commit ? listing.commit.slice(0, 7) : undefined)}
 			</span>
 		{/if}
-		<Button variant="secondary" loading={syncing} onclick={sync}>Sync now</Button>
+		<Button variant="secondary" loading={syncing} onclick={sync}>{t.decks.syncNow}</Button>
 	{/snippet}
 </PageHeader>
 
@@ -94,8 +88,8 @@
 {#if listing}
 	{#if listing.decks.length === 0}
 		<div class="empty">
-			<h2 class="t-h3">No decks yet</h2>
-			<p class="t-body-m">Every folder with a deck.md in your slide repository is a deck. Sync to load them.</p>
+			<h2 class="t-h3">{t.decks.emptyTitle}</h2>
+			<p class="t-body-m">{t.decks.emptyText}</p>
 		</div>
 	{:else}
 		{#each groups as group (group.label)}
@@ -109,23 +103,23 @@
 							<h3 class="t-label-l">{deck.title}</h3>
 							<p class="t-body-s meta">
 								<span class="t-code-m slug">{deck.slug}</span> · {deck.path.split('/').at(-1)}
-								{#if deck.slideCount === 0}· not loaded
-								{:else}· {plural(deck.slideCount, 'slide')}{#if deck.exerciseSlideCount > 0} · {plural(deck.exerciseSlideCount, 'exercise slide')}{/if}{/if}
+								{#if deck.slideCount === 0}· {t.decks.notLoaded}
+								{:else}· {t.common.slides(deck.slideCount)}{#if deck.exerciseSlideCount > 0} · {t.common.exerciseSlides(deck.exerciseSlideCount)}{/if}{/if}
 							</p>
 							{#if deck.error}<p class="t-body-s error-text">{deck.error}</p>{/if}
 						</div>
 						<div class="actions">
 							{#if deck.error && deck.slideCount === 0}
-								<Badge tone="incorrect">Can't load</Badge>
+								<Badge tone="incorrect">{t.decks.cantLoad}</Badge>
 							{:else}
-								{#if deck.error}<Badge tone="incorrect">Newest version has errors</Badge>{:else}
-									<Button variant="ghost" href="/decks/{deck.slug}/print">PDF</Button>
+								{#if deck.error}<Badge tone="incorrect">{t.decks.newestHasErrors}</Badge>{:else}
+									<Button variant="ghost" href="/decks/{deck.slug}/print">{t.decks.pdf}</Button>
 								{/if}
 								{#if live}
-									<Badge tone="live" dot>Presenting now</Badge>
-									<Button href="/presentations/{live.id}">Open control panel</Button>
+									<Badge tone="live" dot>{t.common.presentingNow}</Badge>
+									<Button href="/presentations/{live.id}">{t.common.openControl}</Button>
 								{:else}
-									<Button variant="secondary" loading={starting === deck.slug} onclick={() => present(deck.slug)}>Present</Button>
+									<Button variant="secondary" loading={starting === deck.slug} onclick={() => present(deck.slug)}>{t.common.present}</Button>
 								{/if}
 							{/if}
 						</div>
@@ -135,12 +129,9 @@
 			</section>
 		{/each}
 	{/if}
-	<p class="t-body-s footnote">
-		Every folder with a deck.md in your slide repository is a deck. Exercise blocks are checked on sync — a deck with errors
-		keeps its last good version.
-	</p>
+	<p class="t-body-s footnote">{t.decks.footnote}</p>
 {:else if !loadError}
-	<p class="t-body-m muted">Loading…</p>
+	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
 
 <style>

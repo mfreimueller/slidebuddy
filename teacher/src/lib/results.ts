@@ -1,4 +1,5 @@
 /** Pure helpers for the projector results view of free-text exercises. */
+import { t } from './i18n/index.svelte.js';
 
 export interface TextGroup {
 	answer: string;
@@ -49,7 +50,7 @@ export function chipLayout(groups: readonly TextGroup[], cap = MAX_CHIPS): ChipL
 }
 
 export function moreText(rest: readonly TextGroup[]): string {
-	return rest.every((g) => g.count === 1) ? `+ ${rest.length} more (each given once)` : `+ ${rest.length} more`;
+	return rest.every((g) => g.count === 1) ? t.results.moreEachOnce(rest.length) : t.results.more(rest.length);
 }
 
 /** Scale factor that makes `needed` px of content fit into `available` px, within [MIN_FIT_FACTOR, 1]. */
@@ -70,11 +71,11 @@ export interface WallLayout {
 /** The anonymous answer wall of an open exercise: submission order, capped, never sorted by author. */
 export function wallLayout(texts: readonly string[], cap = MAX_WALL_CARDS): WallLayout {
 	const rest = texts.length - cap;
-	return { cards: texts.slice(0, cap), more: rest > 0 ? `+ ${rest} more` : null };
+	return { cards: texts.slice(0, cap), more: rest > 0 ? t.results.more(rest) : null };
 }
 
 /** Header line of an open exercise on the projector. */
 export function openSummary(input: 'text' | 'none', count: number, present: number): string {
-	if (input === 'none') return `${count} of ${Math.max(present, count)} done`;
-	return `${count} ${count === 1 ? 'answer' : 'answers'}`;
+	if (input === 'none') return t.results.doneOf(count, Math.max(present, count));
+	return t.results.answers(count);
 }

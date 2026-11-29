@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Icon from './Icon.svelte';
 	import { chipLayout, CHIP_FONT_PX, fitFactor, openSummary, wallLayout } from '#lib/results.js';
 	import type { Exercise, TeacherRunState } from '#lib/types.js';
@@ -56,12 +57,12 @@
 	style:margin-bottom={factor < 1 ? `${natural * (factor - 1)}px` : undefined}
 >
 	{#if !run}
-		<p class="state">Not started</p>
+		<p class="state">{t.results.notStarted}</p>
 	{:else if run.phase === 'open'}
-		<p class="state">Answers are coming in… <strong class="num">{run.answeredBy}</strong> of {Math.max(online, run.answeredBy)}</p>
+		<p class="state">{t.results.comingIn} <strong class="num">{run.answeredBy}</strong> {t.results.ofTotal(Math.max(online, run.answeredBy))}</p>
 	{:else if dist && (entry?.answered ?? 0) === 0}
 		<p class="prompt">{exercise.type === 'mc' ? exercise.question : exercise.type === 'text' || exercise.type === 'open' ? exercise.prompt : exercise.description || exercise.title}</p>
-		<p class="state">No answers</p>
+		<p class="state">{t.results.noAnswers}</p>
 	{:else if dist?.kind === 'mc'}
 		{@const total = dist.options.reduce((s, o) => s + o.count, 0)}
 		<p class="prompt">{exercise.type === 'mc' ? exercise.question : exercise.title}</p>
@@ -72,7 +73,7 @@
 					<span class="key">{#if ok}<Icon name="check" size={26} />{:else}{String.fromCharCode(65 + i)}{/if}</span>
 					<span class="text">
 						{o.text}
-						{#if ok}<em class="verdict">Correct</em>{/if}
+						{#if ok}<em class="verdict">{t.results.correct}</em>{/if}
 					</span>
 					<span class="bar" aria-hidden="true"><span style:width="{pct(o.count, total)}%"></span></span>
 					<span class="count"><strong class="num">{o.count}</strong> {pct(o.count, total)}%</span>
@@ -82,8 +83,8 @@
 	{:else if dist?.kind === 'text'}
 		<p class="prompt">{exercise.type === 'text' ? exercise.prompt : exercise.title}</p>
 		<p class="summary">
-			<span><strong class="num">{dist.correctCount}</strong> correct</span>
-			<span><strong class="num">{dist.wrongCount}</strong> wrong</span>
+			<span><strong class="num">{dist.correctCount}</strong> {t.results.correctCount}</span>
+			<span><strong class="num">{dist.wrongCount}</strong> {t.results.wrongCount}</span>
 		</p>
 		<ul class="chips">
 			{#each layout?.chips ?? [] as g (g.answer)}
@@ -91,8 +92,8 @@
 				<li class="chip" class:ok style:font-size="{CHIP_FONT_PX[g.tier]}px">
 					{#if ok}<Icon name="check" size={Math.round(CHIP_FONT_PX[g.tier] * 0.8)} />{/if}
 					<span class="answer">{g.answer}</span>
-					{#if ok}<span class="sr">Correct</span>{/if}
-					<span class="times"><span aria-hidden="true">×</span>{g.count}<span class="sr"> times</span></span>
+					{#if ok}<span class="sr">{t.results.correct}</span>{/if}
+					<span class="times"><span aria-hidden="true">×</span>{g.count}<span class="sr"> {t.results.times}</span></span>
 				</li>
 			{/each}
 			{#if layout?.more}
@@ -115,8 +116,8 @@
 	{:else if dist?.kind === 'parsons'}
 		<p class="prompt">{exercise.type === 'parsons' ? exercise.description || exercise.title : exercise.title}</p>
 		<p class="summary">
-			<span><strong class="num">{dist.correctCount}</strong> of {entry?.answered ?? 0} fully correct</span>
-			<span><strong class="num">{Math.round(dist.averageScore * 100)}%</strong> average score</span>
+			<span><strong class="num">{dist.correctCount}</strong> {t.results.fullyCorrect(entry?.answered ?? 0)}</span>
+			<span><strong class="num">{Math.round(dist.averageScore * 100)}%</strong> {t.results.average}</span>
 		</p>
 	{/if}
 </div>

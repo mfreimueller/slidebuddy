@@ -1,4 +1,5 @@
 // Join links and review-code text shared by the control panel, presenter view and review-code list.
+import { t } from './i18n/index.svelte.js';
 
 /** Where the student app lives; the QR code and join links point there. */
 export const STUDENT_URL: string = (import.meta.env.VITE_STUDENT_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
@@ -24,12 +25,12 @@ export function studentHost(): string {
 
 /** The one line a teacher pastes into Moodle. */
 export function moodleLine(title: string, code: string): string {
-	return `Review code for “${title}”: ${formatCode(rawCode(code))} – ${joinLink(code)}`;
+	return t.codes.reviewLine(title, formatCode(rawCode(code)), joinLink(code));
 }
 
 /** The one line a teacher pastes into the Moodle course: students sign in once with their school email. */
 export function courseMoodleLine(courseName: string, code: string): string {
-	return `SlideBuddy for “${courseName}”: ${joinLink(code)} – course code ${formatCode(rawCode(code))}`;
+	return t.codes.courseLine(courseName, joinLink(code), formatCode(rawCode(code)));
 }
 
 export async function copyText(text: string): Promise<boolean> {

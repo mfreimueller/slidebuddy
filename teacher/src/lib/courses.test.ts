@@ -35,10 +35,10 @@ describe('copyTargets', () => {
 describe('relativeTime', () => {
 	const now = Date.parse('2026-11-29T12:00:00Z');
 	it('formats minutes, hours and days', () => {
-		expect(relativeTime('2026-11-29T11:59:50Z', now)).toBe('just now');
-		expect(relativeTime('2026-11-29T11:45:00Z', now)).toBe('15 min ago');
-		expect(relativeTime('2026-11-29T09:00:00Z', now)).toBe('3 h ago');
-		expect(relativeTime('2026-11-24T12:00:00Z', now)).toBe('5 d ago');
+		expect(relativeTime('2026-11-29T11:59:50Z', now)).toBe('gerade eben');
+		expect(relativeTime('2026-11-29T11:45:00Z', now)).toBe('vor 15 Min.');
+		expect(relativeTime('2026-11-29T09:00:00Z', now)).toBe('vor 3 Std.');
+		expect(relativeTime('2026-11-24T12:00:00Z', now)).toBe('vor 5 Tg.');
 	});
 });
 
@@ -50,7 +50,7 @@ describe('students', () => {
 	});
 	it('summarises', () => {
 		expect(studentSummary([student({ signedIn: true }), student({}), student({ blocked: true })])).toBe(
-			'3 students · 1 signed in · 1 never signed in · 1 revoked'
+			'3 Schüler:innen · 1 angemeldet · 1 nie angemeldet · 1 gesperrt'
 		);
 	});
 });

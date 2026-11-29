@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import LanguageSwitch from './LanguageSwitch.svelte';
 	import Logo from './Logo.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -15,8 +17,8 @@
 	<aside class="brand">
 		<Logo inverse />
 		<div class="pitch">
-			<h2>Quick checks that<br />make your slides stick.</h2>
-			<p>Share a code, unlock small exercises, and watch answers arrive live.</p>
+			<h2>{t.auth.pitchLine1}<br />{t.auth.pitchLine2}</h2>
+			<p>{t.auth.pitchText}</p>
 			<ul aria-hidden="true">
 				{#each pieces as [code, indent, herring]}
 					<li style:margin-left="{indent}px" class:herring>{code}</li>
@@ -26,6 +28,7 @@
 		<small>© 2026 SlideBuddy</small>
 	</aside>
 	<main>
+		<div class="lang"><LanguageSwitch /></div>
 		<div class="form">{@render children()}</div>
 	</main>
 </div>
@@ -82,9 +85,15 @@
 		color: var(--color-text-subtle);
 	}
 	main {
+		position: relative;
 		display: grid;
 		place-items: center;
 		padding: 48px 24px;
+	}
+	.lang {
+		position: absolute;
+		top: 16px;
+		right: 16px;
 	}
 	.form {
 		display: flex;

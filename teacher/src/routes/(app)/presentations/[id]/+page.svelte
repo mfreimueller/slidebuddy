@@ -2,7 +2,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { api } from '#lib/api.js';
+	import { errorText, formatTime, t } from '#lib/i18n/index.svelte.js';
 	import { copyText, formatCode, joinLink, moodleLine, studentHost } from '#lib/codes.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
@@ -40,7 +41,7 @@
 			.map((s, i) => ({
 				index: s.index,
 				n: i + 1,
-				title: slideTitle(s.html, `Exercise slide ${s.index}`),
+				title: slideTitle(s.html, t.common.exerciseSlide(s.index)),
 				count: s.exercises.length,
 				nothingToReveal: onlyOpenExercises(s.exercises)
 			}))
@@ -68,7 +69,7 @@
 	}
 
 	// ---- end ----
-	const liveSince = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	const liveSince = (iso: string) => formatTime(iso);
 
 	type ReviewChoice = 'current' | 'all' | 'none';
 	let endOpen = $state(false);
@@ -101,7 +102,7 @@
 				await goto(courseId ? `/courses/${encodeURIComponent(courseId)}` : '/decks');
 			}
 		} catch (e) {
-			endError = e instanceof ApiError ? e.message : 'Could not end the presentation.';
+			endError = errorText(e, t.control.endFailed);
 			live.start();
 		} finally {
 			ending = false;
@@ -120,23 +121,23 @@
 	}
 
 	const options = $derived([
-		{ value: 'current' as const, title: 'Up to the current slide', text: `Slides 1–${ps?.currentSlide ?? 1}. Exercise and results slides stay hidden.` },
-		{ value: 'all' as const, title: 'Whole deck', text: 'All slides. Exercise and results slides stay hidden.' },
-		{ value: 'none' as const, title: 'No review code', text: 'Students keep nothing after class.' }
+		{ value: 'current' as const, title: t.control.optCurrentTitle, text: t.control.optCurrentText(ps?.currentSlide ?? 1) },
+		{ value: 'all' as const, title: t.control.optAllTitle, text: t.control.optAllText },
+		{ value: 'none' as const, title: t.control.optNoneTitle, text: t.control.optNoneText }
 	]);
 </script>
 
-<svelte:head><title>{ps?.title ?? 'Presentation'} · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(ps?.title ?? t.control.fallbackTitle)}</title></svelte:head>
 
 {#if ps}
-	<PageHeader title={ps.title} subtitle="Live since {liveSince(ps.startedAt)} · {ps.course ? `students open SlideBuddy → ${ps.course.name}` : `students join with ${formatCode(ps.liveCode)}`}">
+	<PageHeader title={ps.title} subtitle="{t.control.liveSince(liveSince(ps.startedAt))} · {ps.course ? t.control.studentsOpen(ps.course.name) : t.control.studentsJoinWith(formatCode(ps.liveCode))}">
 		{#snippet actions()}
-			<Badge tone="live" dot>Live</Badge>
+			<Badge tone="live" dot>{t.control.live}</Badge>
 			<Button variant="secondary" onclick={openPresenter}>
-				Open presenter view
+				{t.control.openPresenter}
 				{#snippet icon()}<Icon name="eye" size={18} />{/snippet}
 			</Button>
-			<Button variant="danger" onclick={() => ((endError = null), (endOpen = true))}>End presentation</Button>
+			<Button variant="danger" onclick={() => ((endError = null), (endOpen = true))}>{t.control.end}</Button>
 		{/snippet}
 	</PageHeader>
 
@@ -145,15 +146,15 @@
 	<div class="grid">
 		<div class="main">
 			<section class="card">
-				<h2 class="t-h3">Now on the projector</h2>
-				<p class="t-body-s muted">Use ← → in the presenter view, or the buttons here.</p>
+				<h2 class="t-h3">{t.control.projectorTitle}</h2>
+				<p class="t-body-s muted">{t.control.projectorHint}</p>
 				<div class="projector">
 					<div class="thumb">
-						{#if deck}<StageSlide {deck} state={ps} slide={ps.currentSlide} thumbnail />{:else}<div class="thumb-empty">Loading…</div>{/if}
+						{#if deck}<StageSlide {deck} state={ps} slide={ps.currentSlide} thumbnail />{:else}<div class="thumb-empty">{t.common.loading}</div>{/if}
 					</div>
 					<div class="side">
-						<p class="t-eyebrow muted">Slide {ps.currentSlide} of {ps.slideCount}</p>
-						<h3 class="t-h2">{current ? (current.kind === 'dashboard' ? 'Results' : slideTitle(current.html, `Slide ${current.index}`)) : '…'}</h3>
+						<p class="t-eyebrow muted">{t.control.slideOf(ps.currentSlide, ps.slideCount)}</p>
+						<h3 class="t-h2">{current ? (current.kind === 'dashboard' ? t.control.resultsTitle : slideTitle(current.html, t.common.slide(current.index))) : '…'}</h3>
 						<p class="hint t-body-m">
 							<Icon name="lock" size={20} />
 							<span>{visibilityHint(ps, current?.kind)}</span>
@@ -161,10 +162,10 @@
 						<div class="nav">
 							<Button variant="secondary" size="l" disabled={live.busy || ps.currentSlide <= 1} onclick={live.previous}>
 								{#snippet icon()}<Icon name="arrow-left" size={18} />{/snippet}
-								Previous
+								{t.control.previous}
 							</Button>
 							<Button size="l" disabled={live.busy || ps.currentSlide >= ps.slideCount} onclick={live.next}>
-								Next slide
+								{t.control.next}
 								{#snippet icon()}<Icon name="arrow-right" size={18} />{/snippet}
 							</Button>
 						</div>
@@ -173,10 +174,10 @@
 			</section>
 
 			<section class="card">
-				<h2 class="t-h3">Exercise slides</h2>
-				<p class="t-body-s muted">Students are pulled onto an exercise slide when you start it. Results show on the next slide.</p>
+				<h2 class="t-h3">{t.control.exerciseSlidesTitle}</h2>
+				<p class="t-body-s muted">{t.control.exerciseSlidesHint}</p>
 				{#if exerciseSlides.length === 0}
-					<p class="t-body-m muted">This deck has no exercise slides.</p>
+					<p class="t-body-m muted">{t.control.noExerciseSlides}</p>
 				{:else}
 					<ul class="exercises">
 						{#each exerciseSlides as ex (ex.index)}
@@ -187,25 +188,25 @@
 								<div class="ex-info">
 									<h3 class="t-label-m">{ex.title}</h3>
 									<p class="t-body-s muted">
-										Slide {ex.index} · {ex.count} {ex.count === 1 ? 'exercise' : 'exercises'}{#if run} · {run.answeredBy} of {Math.max(online, run.answeredBy)} answered{/if}
+										{t.control.exerciseMeta(ex.index, t.common.exercises(ex.count))}{#if run}{t.control.answered(run.answeredBy, Math.max(online, run.answeredBy))}{/if}
 									</p>
 								</div>
 								<div class="ex-actions">
 									{#if !run}
 										{#if here}
-											<Button variant="secondary" disabled={live.busy} onclick={() => live.startExercise(ex.index)}>Start</Button>
+											<Button variant="secondary" disabled={live.busy} onclick={() => live.startExercise(ex.index)}>{t.control.start}</Button>
 										{:else}
-											<Button variant="ghost" disabled={live.busy} onclick={() => live.goto(ex.index)}>Go to slide</Button>
+											<Button variant="ghost" disabled={live.busy} onclick={() => live.goto(ex.index)}>{t.control.goToSlide}</Button>
 										{/if}
 									{:else if run.phase === 'open'}
-										<Badge tone="live" dot>Open</Badge>
-										<Button variant="secondary" disabled={live.busy} onclick={() => live.closeExercise(ex.index)}>Close</Button>
+										<Badge tone="live" dot>{t.control.open}</Badge>
+										<Button variant="secondary" disabled={live.busy} onclick={() => live.closeExercise(ex.index)}>{t.control.close}</Button>
 									{:else}
-										<Badge tone={run.phase === 'revealed' ? 'correct' : 'neutral'}>{run.phase === 'revealed' ? 'Revealed' : 'Closed'}</Badge>
+										<Badge tone={run.phase === 'revealed' ? 'correct' : 'neutral'}>{run.phase === 'revealed' ? t.control.revealedBadge : t.control.closedBadge}</Badge>
 										{#if run.phase === 'closed' && !ex.nothingToReveal}
-											<Button variant="secondary" disabled={live.busy} onclick={() => live.revealExercise(ex.index)}>Reveal</Button>
+											<Button variant="secondary" disabled={live.busy} onclick={() => live.revealExercise(ex.index)}>{t.control.reveal}</Button>
 										{/if}
-										<Button variant="ghost" disabled={live.busy} onclick={() => live.goto(ex.index + 1)}>Show results</Button>
+										<Button variant="ghost" disabled={live.busy} onclick={() => live.goto(ex.index + 1)}>{t.control.showResults}</Button>
 									{/if}
 								</div>
 							</li>
@@ -222,77 +223,70 @@
 			{#if ps.course}
 				<section class="card">
 					<div class="row">
-						<h2 class="t-h3">How students join</h2>
-						<Badge tone="live" dot>Joining open</Badge>
+						<h2 class="t-h3">{t.control.howJoin}</h2>
+						<Badge tone="live" dot>{t.control.joiningOpen}</Badge>
 					</div>
-					<p class="t-body-l"><strong>Students: open SlideBuddy → {ps.course.name}</strong></p>
-					<p class="t-body-s muted">
-						No code needed: students are signed in with their school email and see this course on {studentHost()}.
-					</p>
+					<p class="t-body-l"><strong>{t.present.joinPrefix} {ps.course.name}</strong></p>
+					<p class="t-body-s muted">{t.control.noCodeNeeded(studentHost())}</p>
 				</section>
 			{:else}
 				<section class="card">
 					<div class="row">
-						<h2 class="t-h3">Join code</h2>
-						<Badge tone="live" dot>Joining open</Badge>
+						<h2 class="t-h3">{t.control.joinCode}</h2>
+						<Badge tone="live" dot>{t.control.joiningOpen}</Badge>
 					</div>
 					<p class="t-code-display code">{formatCode(ps.liveCode)}</p>
-					<p class="t-body-s muted">
-						Shown on the title slide with a QR code. Students on a PC open {studentHost()} and type it in.
-					</p>
+					<p class="t-body-s muted">{t.control.joinCodeHint(studentHost())}</p>
 					<p class="t-body-s"><a href={joinLink(ps.liveCode)} target="_blank" rel="noreferrer">{joinLink(ps.liveCode)}</a></p>
 				</section>
 			{/if}
 
 			<section class="card">
-				<h2 class="t-h3">Connected</h2>
-				<p class="t-body-s muted">{online} online · {people.length} joined</p>
+				<h2 class="t-h3">{t.control.connected}</h2>
+				<p class="t-body-s muted">{t.control.onlineJoined(online, people.length)}</p>
 				{#if people.length === 0}
-					<p class="t-body-m muted">Nobody has joined yet.</p>
+					<p class="t-body-m muted">{t.control.nobody}</p>
 				{:else}
 					<ul class="people">
 						{#each shownPeople as p (p.id)}
 							<li class="person">
 								<span class="dot" class:on={p.online} aria-hidden="true"></span>
-								<span class="name">{p.name}<span class="sr">, {p.online ? 'online' : 'offline'}</span></span>
-								<button class="kick" onclick={() => askKick(p)} aria-label="Remove {p.name}" title="Remove {p.name}">
+								<span class="name">{p.name}<span class="sr">, {p.online ? t.control.online : t.control.offline}</span></span>
+								<button class="kick" onclick={() => askKick(p)} aria-label={t.control.removeName(p.name)} title={t.control.removeName(p.name)}>
 									<Icon name="x" size={16} />
 								</button>
 							</li>
 						{/each}
 					</ul>
 					{#if people.length > SHOWN}
-						<button class="more" onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer' : `+ ${people.length - SHOWN} more`}</button>
+						<button class="more" onclick={() => (showAll = !showAll)}>{showAll ? t.control.showFewer : t.control.more(people.length - SHOWN)}</button>
 					{/if}
 				{/if}
-				<p class="t-body-s muted">Full names appear only here. The presenter view shows initials.</p>
+				<p class="t-body-s muted">{t.control.namesNote}</p>
 			</section>
 		</div>
 	</div>
 {:else if live.error}
 	<p class="notice" role="alert">{live.error}</p>
 {:else}
-	<p class="t-body-m muted">Loading…</p>
+	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
 
-<Dialog bind:open={kickOpen} title="Remove {kickTarget?.name ?? 'student'}?" width={440}>
-	<p class="t-body-m">They are disconnected and cannot rejoin this presentation with the same device.</p>
+<Dialog bind:open={kickOpen} title={t.control.kickTitle(kickTarget?.name ?? t.control.kickFallbackName)} width={440}>
+	<p class="t-body-m">{t.control.kickText}</p>
 	<div class="dialog-actions">
-		<Button variant="ghost" onclick={() => (kickOpen = false)}>Cancel</Button>
-		<Button variant="danger" onclick={confirmKick}>Remove</Button>
+		<Button variant="ghost" onclick={() => (kickOpen = false)}>{t.common.cancel}</Button>
+		<Button variant="danger" onclick={confirmKick}>{t.control.kickConfirm}</Button>
 	</div>
 </Dialog>
 
-<Dialog bind:open={endOpen} title="End presentation?" width={520}>
+<Dialog bind:open={endOpen} title={t.control.endTitle} width={520}>
 	{#if ps?.course}
-		<p class="t-body-m">
-			Students see “Presentation ended”. Slides 1–{ps.currentSlide} of “{ps.title}” are now unlocked for review in {ps.course.name}.
-			Exercise and results slides stay hidden. Attendance and answers stay in the course participation.
-		</p>
+		<p class="t-body-m">{t.control.endCourseText(ps.currentSlide, ps.title, ps.course.name)}</p>
 	{:else}
-	<p class="t-body-m">Answers and the list of who was connected are deleted for good. Students see “Presentation ended”.</p>
+	<p class="t-body-m">{t.control.endPlainText}</p>
 	<fieldset>
-		<legend class="t-eyebrow muted">Review code for Moodle</legend>
+		<legend class="t-eyebrow muted">{t.control.reviewLegend}</legend>
 		{#each options as o}
 			<label class="option" class:selected={choice === o.value}>
 				<input type="radio" name="review" value={o.value} bind:group={choice} />
@@ -306,27 +300,25 @@
 	{/if}
 	{#if endError}<p class="notice" role="alert">{endError}</p>{/if}
 	<div class="dialog-actions">
-		<Button variant="ghost" onclick={() => (endOpen = false)}>Cancel</Button>
-		<Button variant="danger" loading={ending} onclick={endPresentation}>End presentation</Button>
+		<Button variant="ghost" onclick={() => (endOpen = false)}>{t.common.cancel}</Button>
+		<Button variant="danger" loading={ending} onclick={endPresentation}>{t.control.end}</Button>
 	</div>
 </Dialog>
 
-<Dialog bind:open={resultOpen} title="Presentation ended" width={520}>
+<Dialog bind:open={resultOpen} title={t.control.endedTitle} width={520}>
 	{#if result}
-		<p class="t-body-m">
-			Post this code in Moodle. It unlocks slides 1–{result.maxSlide} of “{result.title}” — exercise and results slides stay hidden.
-		</p>
+		<p class="t-body-m">{t.control.endedText(result.maxSlide, result.title)}</p>
 		<div class="result">
 			<div>
 				<p class="t-code-display result-code">{formatCode(result.code)}</p>
 				<p class="t-code-m muted">{studentHost()}/?code={result.code}</p>
 			</div>
-			<Button onclick={copyForMoodle}>{copied ? 'Copied' : 'Copy for Moodle'}</Button>
+			<Button onclick={copyForMoodle}>{copied ? t.common.copied : t.courseCode.copyForMoodle}</Button>
 		</div>
-		<p class="t-body-s muted">Copies the link and the code as one line. You can revoke it any time under Review codes.</p>
+		<p class="t-body-s muted">{t.control.endedNote}</p>
 	{/if}
 	<div class="dialog-actions">
-		<Button variant="secondary" onclick={() => goto('/decks')}>Back to decks</Button>
+		<Button variant="secondary" onclick={() => goto('/decks')}>{t.control.backToDecks}</Button>
 	</div>
 </Dialog>
 

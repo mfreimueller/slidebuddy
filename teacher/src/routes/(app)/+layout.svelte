@@ -5,7 +5,9 @@
 	import { auth } from '#lib/auth.svelte.js';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import LanguageSwitch from '#lib/components/LanguageSwitch.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import { nav as navHint } from '#lib/nav.svelte.js';
 
 	let { children } = $props();
@@ -20,11 +22,11 @@
 	);
 
 	// `also` lists further route prefixes that keep an entry active (presentations belong to a deck).
-	const nav = [
-		{ href: '/decks', label: 'Decks', also: ['/presentations'] },
-		{ href: '/courses', label: 'Courses', also: [] as string[] }
-	];
-	const isActive = (item: (typeof nav)[number]) =>
+	const nav = $derived([
+		{ href: '/decks', label: t.nav.decks, also: ['/presentations'] },
+		{ href: '/courses', label: t.nav.courses, also: [] as string[] }
+	]);
+	const isActive = (item: { href: string; also: string[] }) =>
 		navHint.section ? item.href === navHint.section : [item.href, ...item.also].some((p) => page.url.pathname === p || page.url.pathname.startsWith(p + '/'));
 
 	async function signOut() {
@@ -41,19 +43,20 @@
 <div class="app">
 	<aside>
 		<Logo />
-		<nav aria-label="Main">
+		<nav aria-label={t.nav.main}>
 			{#each nav as item}
 				<a href={item.href} aria-current={isActive(item) ? 'page' : undefined}>{item.label}</a>
 			{/each}
 		</nav>
 		<div class="grow"></div>
+		<LanguageSwitch />
 		<div class="user">
 			<Avatar {initials} />
 			<div class="who">
 				<strong>{auth.teacher?.displayName}</strong>
 				<span>{auth.teacher?.email}</span>
 			</div>
-			<button class="signout" onclick={signOut} aria-label="Sign out" title="Sign out">
+			<button class="signout" onclick={signOut} aria-label={t.nav.signOut} title={t.nav.signOut}>
 				<Icon name="log-out" size={18} />
 			</button>
 		</div>

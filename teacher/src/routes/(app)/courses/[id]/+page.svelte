@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import CourseCodeCard from '#lib/components/course/CourseCodeCard.svelte';
@@ -8,7 +9,6 @@
 	import CourseParticipation from '#lib/components/course/CourseParticipation.svelte';
 	import CourseStudents from '#lib/components/course/CourseStudents.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { plural } from '#lib/courses.js';
 	import type { CourseDetailResponse } from '#lib/types.js';
 
 	const id = $derived(page.params.id ?? '');
@@ -23,11 +23,7 @@
 			error = null;
 		} catch (e) {
 			error =
-				e instanceof ApiError
-					? e.status === 404
-						? 'This course does not exist or is not yours.'
-						: e.message
-					: 'Could not load the course.';
+				e instanceof ApiError && e.status === 404 ? t.courses.notFound : errorText(e, t.courses.detailLoadFailed);
 		}
 	}
 	$effect(() => {
@@ -37,44 +33,44 @@
 	});
 
 	const tabs = $derived([
-		{ key: 'decks', label: 'Decks' },
-		{ key: 'students', label: course ? `Students · ${course.students.length}` : 'Students' },
-		{ key: 'participation', label: 'Participation' }
+		{ key: 'decks', label: t.courses.tabDecks },
+		{ key: 'students', label: course ? `${t.courses.tabStudents} · ${course.students.length}` : t.courses.tabStudents },
+		{ key: 'participation', label: t.courses.tabParticipation }
 	] as const);
 </script>
 
-<svelte:head><title>{course?.name ?? 'Course'} · SlideBuddy</title></svelte:head>
+<svelte:head><title>{t.common.pageTitle(course?.name ?? t.courses.fallbackTitle)}</title></svelte:head>
 
 {#if error}
-	<PageHeader title="Course" crumbs={[{ label: 'Courses', href: '/courses' }]} />
+	<PageHeader title={t.courses.fallbackTitle} crumbs={[{ label: t.nav.courses, href: '/courses' }]} />
 	<p class="t-body-m notice" role="alert">{error}</p>
 {:else if course}
 	{@const archived = course.schoolYear.archived}
 	<PageHeader
 		title={course.name}
-		subtitle="{course.subject} · class {course.className} · {course.schoolYear.id} · {plural(course.students.length, 'student')}"
-		crumbs={[{ label: 'Courses', href: '/courses' }]}
+		subtitle={t.courses.subtitleDetail(course.subject, course.className, course.schoolYear.id, t.common.students(course.students.length))}
+		crumbs={[{ label: t.nav.courses, href: '/courses' }]}
 	>
 		{#snippet actions()}
-			{#if archived}<Badge>Archived</Badge>{/if}
+			{#if archived}<Badge>{t.common.archived}</Badge>{/if}
 			{#if course!.livePresentationId != null}
-				<Badge tone="live" dot>Presenting now</Badge>
-				<Button href="/presentations/{course!.livePresentationId}">Open control panel</Button>
+				<Badge tone="live" dot>{t.common.presentingNow}</Badge>
+				<Button href="/presentations/{course!.livePresentationId}">{t.courses.openControlPanel}</Button>
 			{/if}
 		{/snippet}
 	</PageHeader>
 
-	<div class="tabs" role="tablist" aria-label="Course">
-		{#each tabs as t (t.key)}
+	<div class="tabs" role="tablist" aria-label={t.courses.tabsLabel}>
+		{#each tabs as item (item.key)}
 			<button
 				type="button"
 				role="tab"
-				id="tab-{t.key}"
-				aria-selected={tab === t.key}
-				aria-controls="panel-{t.key}"
-				onclick={() => (tab = t.key)}
+				id="tab-{item.key}"
+				aria-selected={tab === item.key}
+				aria-controls="panel-{item.key}"
+				onclick={() => (tab = item.key)}
 			>
-				{t.label}
+				{item.label}
 			</button>
 		{/each}
 	</div>
@@ -100,7 +96,7 @@
 			/>
 	</div>
 {:else}
-	<p class="t-body-m muted">Loading…</p>
+	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
 
 <style>

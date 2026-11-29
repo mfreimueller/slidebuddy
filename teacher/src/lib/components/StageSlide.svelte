@@ -3,6 +3,7 @@
 	import ExercisePreview from './ExercisePreview.svelte';
 	import ResultsView from './ResultsView.svelte';
 	import SlideView from './SlideView.svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import { onlineCount } from '#lib/presenting.js';
 	import type { TeacherDeckResponse, TeacherPresentationState } from '#lib/types.js';
 
@@ -39,7 +40,7 @@
 		if (current.kind !== 'dashboard') return current.html;
 		const exercises = source?.exercises ?? [];
 		const meta = sourceRun
-			? `<p style="margin:0 0 12px;font:700 15px/18px sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5b6178">${sourceRun.answeredBy} of ${Math.max(online, sourceRun.answeredBy)} answered · no names, ever</p>`
+			? `<p style="margin:0 0 12px;font:700 15px/18px sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#5b6178">${esc(t.results.meta(sourceRun.answeredBy, Math.max(online, sourceRun.answeredBy)))}</p>`
 			: '';
 		// Same wrapper as Marp's own output, so the deck theme styles it like any other slide.
 		const theme = /data-theme="([^"]*)"/.exec(source?.html ?? '')?.[1] ?? '';
@@ -47,7 +48,7 @@
 		return (
 			`<svg data-marpit-svg="" viewBox="0 0 1280 720"><foreignObject width="1280" height="720">` +
 			`<section data-results="" data-theme="${esc(theme)}" lang="${esc(lang)}" data-size="16:9" style="--theme:${esc(theme)};">` +
-			`<h2>Results: ${esc(headingOf(source?.html ?? ''))}</h2>${meta}` +
+			`<h2>${esc(t.results.heading(headingOf(source?.html ?? '')))}</h2>${meta}` +
 			exercises.map((_, k) => `<div data-exercise="${k}"></div>`).join('') +
 			`</section></foreignObject></svg>`
 		);
@@ -80,20 +81,20 @@
 	const pctDone = $derived(online === 0 ? 0 : Math.min(100, Math.round((answered / online) * 100)));
 </script>
 
-<SlideView {html} css={deck.css} {mountExercise} label={thumbnail ? `Slide ${slide}` : undefined}>
+<SlideView {html} css={deck.css} {mountExercise} label={thumbnail ? t.common.slide(slide) : undefined}>
 	{#snippet overlay()}
 		{#if current?.kind === 'exercise' && !thumbnail}
 			<span class="badge" class:live={run?.phase === 'open'}>
-				{#if run?.phase === 'open'}<i aria-hidden="true"></i>Answer now on your device
-				{:else if run}{run.phase === 'closed' ? 'Closed' : 'Answers revealed'}
-				{:else}{current.exercises.length} {current.exercises.length === 1 ? 'exercise' : 'exercises'}{/if}
+				{#if run?.phase === 'open'}<i aria-hidden="true"></i>{t.results.answerNow}
+				{:else if run}{run.phase === 'closed' ? t.results.closed : t.results.revealed}
+				{:else}{t.common.exercises(current.exercises.length)}{/if}
 			</span>
 			{#if run?.phase === 'open'}
 				<div class="progress">
 					<div class="track" role="progressbar" aria-valuemin="0" aria-valuemax={online} aria-valuenow={answered}>
 						<span style:width="{pctDone}%"></span>
 					</div>
-					<p><strong>{answered}</strong> of {online} answered</p>
+					<p><strong>{answered}</strong> {t.results.ofAnswered(online)}</p>
 				</div>
 			{/if}
 		{:else if current?.kind === 'slide' && extra}

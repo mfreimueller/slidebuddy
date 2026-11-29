@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { api, ApiError } from '#lib/api.js';
+	import { api } from '#lib/api.js';
 	import { copyText, courseMoodleLine, formatCode, joinLink } from '#lib/codes.js';
+	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import Button from '../Button.svelte';
 	import Dialog from '../Dialog.svelte';
 	import NameSigninToggle from './NameSigninToggle.svelte';
@@ -26,7 +27,7 @@
 			error = null;
 			setTimeout(() => (copied = false), 2000);
 		} else {
-			error = 'Copying is not allowed in this browser. Select the code and copy it by hand.';
+			error = t.common.copyBlocked;
 		}
 	}
 
@@ -38,7 +39,7 @@
 			error = null;
 		} catch (e) {
 			confirmOpen = false;
-			error = e instanceof ApiError ? e.message : 'Could not create a new code.';
+			error = errorText(e, t.courseCode.rotateFailed);
 		} finally {
 			rotating = false;
 		}
@@ -46,29 +47,26 @@
 </script>
 
 <aside>
-	<p class="t-eyebrow muted">Course code</p>
-	<p class="t-code-display code" aria-label="Course code {formatCode(code)}">{formatCode(code)}</p>
+	<p class="t-eyebrow muted">{t.courseCode.eyebrow}</p>
+	<p class="t-code-display code" aria-label={t.courseCode.aria(formatCode(code))}>{formatCode(code)}</p>
 	<p class="t-code-m link">{joinLink(code).replace(/^https?:\/\//, '')}</p>
-	<p class="t-body-s">
-		Post it once in the Moodle course. Each student signs in with their school email and keeps their own access.
-	</p>
+	<p class="t-body-s">{t.courseCode.text}</p>
 	<div class="buttons">
-		<Button onclick={copy}>{copied ? 'Copied' : 'Copy for Moodle'}</Button>
-		<Button variant="ghost" onclick={() => (confirmOpen = true)}>New code</Button>
+		<Button onclick={copy}>{copied ? t.common.copied : t.courseCode.copyForMoodle}</Button>
+		<Button variant="ghost" onclick={() => (confirmOpen = true)}>{t.courseCode.newCode}</Button>
 	</div>
 	{#if error}<p class="t-body-s err" role="alert">{error}</p>{/if}
-	<p class="t-body-s muted">A new code stops the old one immediately. Students who are signed in stay signed in.</p>
+	<p class="t-body-s muted">{t.courseCode.rotateNote}</p>
 	<NameSigninToggle {courseId} bind:until={nameSigninUntil} {archived} />
 </aside>
 
-<Dialog bind:open={confirmOpen} title="Create a new course code?" width={440}>
+<Dialog bind:open={confirmOpen} title={t.courseCode.confirmTitle} width={440}>
 	<p class="t-body-m">
-		<strong class="t-code-l">{formatCode(code)}</strong> stops working right away. Students who are already signed in stay
-		signed in. Post the new code in Moodle.
+		<strong class="t-code-l">{formatCode(code)}</strong> {t.courseCode.confirmAfter}
 	</p>
 	<div class="dialog-actions">
-		<Button variant="ghost" onclick={() => (confirmOpen = false)}>Cancel</Button>
-		<Button loading={rotating} onclick={rotate}>Create new code</Button>
+		<Button variant="ghost" onclick={() => (confirmOpen = false)}>{t.common.cancel}</Button>
+		<Button loading={rotating} onclick={rotate}>{t.courseCode.createNew}</Button>
 	</div>
 </Dialog>
 

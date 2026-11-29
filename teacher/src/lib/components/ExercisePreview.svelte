@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Icon from './Icon.svelte';
 	import type { Exercise } from '#lib/types.js';
 
@@ -11,7 +12,11 @@
 
 	const SHOWN_LINES = 4;
 	const kindLabel = (ex: Exercise) =>
-		ex.type === 'open' ? (ex.input === 'none' ? 'Discussion' : 'Open question') : { mc: 'Multiple choice', text: 'Text answer', parsons: 'Parsons puzzle' }[ex.type];
+		ex.type === 'open'
+			? ex.input === 'none'
+				? t.exercise.kindDiscussion
+				: t.exercise.kindOpen
+			: { mc: t.exercise.kindMc, text: t.exercise.kindText, parsons: t.exercise.kindParsons }[ex.type];
 
 	// Deterministic scramble so the projector never shows the solution order.
 	function scrambled<T>(items: T[], seed: string): T[] {
@@ -39,11 +44,11 @@
 		</ul>
 	{:else if exercise.type === 'text'}
 		<p class="prompt">{exercise.prompt}</p>
-		<div class="field" aria-hidden="true">Type your answer on your device</div>
+		<div class="field" aria-hidden="true">{t.exercise.typeAnswer}</div>
 	{:else if exercise.type === 'open'}
 		<p class="prompt wrap">{exercise.prompt}</p>
 		<div class="field" aria-hidden="true">
-			{exercise.input === 'none' ? 'Discuss it, then tap Done on your device' : (exercise.placeholder ?? 'Write your answer on your device')}
+			{exercise.input === 'none' ? t.exercise.discuss : (exercise.placeholder ?? t.exercise.writeAnswer)}
 		</div>
 	{:else}
 		<p class="prompt">{exercise.description || exercise.title}</p>
@@ -52,7 +57,7 @@
 				<li class="mono line"><Icon name="grip" size={22} /><span class="code" style:padding-left="{line.indent * 24}px">{line.code}</span></li>
 			{/each}
 			{#if lines.length > SHOWN_LINES}
-				<li class="mono line more">… {lines.length - SHOWN_LINES} more lines on the students' devices</li>
+				<li class="mono line more">{t.exercise.moreLines(lines.length - SHOWN_LINES)}</li>
 			{/if}
 		</ul>
 	{/if}

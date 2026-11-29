@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 
 	interface Props {
 		title: string;
@@ -13,7 +14,7 @@
 <header>
 	<div class="titles">
 		{#if crumbs.length}
-			<nav aria-label="Breadcrumb">
+			<nav aria-label={t.common.breadcrumb}>
 				{#each crumbs as c, i}
 					{#if c.href}<a href={c.href}>{c.label}</a>{:else}<span>{c.label}</span>{/if}
 					{#if i < crumbs.length - 1}<span aria-hidden="true">/</span>{/if}
