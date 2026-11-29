@@ -3,6 +3,7 @@ import { MIGRATION_0002_EXERCISE_SETS } from './0002_exercise_sets.js';
 import { MIGRATION_0003_SESSIONS_AND_PARTICIPANTS } from './0003_sessions_and_participants.js';
 import { MIGRATION_0004_ANSWERS_AND_RUNS } from './0004_answers_and_runs.js';
 import { MIGRATION_0005_PRESENTATIONS } from './0005_presentations.js';
+import { MIGRATION_0006_COURSES } from './0006_courses.js';
 
 export interface Migration {
   version: number;
@@ -16,4 +17,5 @@ export const MIGRATIONS: Migration[] = [
   MIGRATION_0003_SESSIONS_AND_PARTICIPANTS,
   MIGRATION_0004_ANSWERS_AND_RUNS,
   MIGRATION_0005_PRESENTATIONS,
+  MIGRATION_0006_COURSES,
 ];

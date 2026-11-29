@@ -16,6 +16,38 @@ async function tableNames(db: SQLInstance, dbName: string): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
+describe('migration 0006', () => {
+  it('adds the course columns and lets many rows share a NULL live_code or student_email', async () => {
+    const db = t.current().db;
+    const cols = await db<{ name: string; nullable: string }[]>`
+      SELECT COLUMN_NAME AS name, IS_NULLABLE AS nullable FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = ${t.current().dbName} AND TABLE_NAME IN ('presentations', 'participants')
+    `;
+    const byName = new Map(cols.map((c) => [c.name, c.nullable]));
+    for (const name of ['course_id', 'ended_at', 'student_email', 'joined_at', 'live_code']) {
+      expect(byName.get(name), name).toBe('YES');
+    }
+    const now = new Date();
+    await db`INSERT INTO teachers (email, display_name, created_at) VALUES ('m@example.com', 'M', ${now})`;
+    const tid = (await db<{ id: number }[]>`SELECT id FROM teachers WHERE email = 'm@example.com'`)[0]!.id;
+    for (const slug of ['a', 'b']) {
+      await db`INSERT INTO presentations (teacher_id, deck_slug, live_code, status, started_at, last_activity_at)
+               VALUES (${tid}, ${slug}, NULL, 'ended', ${now}, ${now})`;
+    }
+    const pid = (await db<{ id: number }[]>`SELECT id FROM presentations WHERE deck_slug = 'a'`)[0]!.id;
+    for (const n of ['x', 'y']) {
+      await db`INSERT INTO participants (presentation_id, name, token_hash, last_seen_at)
+               VALUES (${pid}, ${n}, ${n.repeat(64)}, ${now})`;
+    }
+    await db`INSERT INTO participants (presentation_id, name, token_hash, last_seen_at, student_email)
+             VALUES (${pid}, 'z', ${'z'.repeat(64)}, ${now}, 's@example.com')`;
+    await expect(
+      db`INSERT INTO participants (presentation_id, name, token_hash, last_seen_at, student_email)
+         VALUES (${pid}, 'z2', ${'w'.repeat(64)}, ${now}, 's@example.com')`
+    ).rejects.toMatchObject({ code: 'ER_DUP_ENTRY' });
+  });
+});
+
 describe('runMigrations', () => {
   it('applies every migration exactly once and is idempotent', async () => {
     const db = t.current().db;
@@ -28,6 +60,7 @@ describe('runMigrations', () => {
     for (const name of [
       'teachers', 'login_tokens', 'teacher_sessions',
       'presentations', 'participants', 'exercise_runs', 'answers', 'review_codes',
+      'course_codes', 'course_decks', 'course_blocks', 'student_login_requests', 'student_sessions', 'school_years',
     ]) {
       expect(names).toContain(name);
     }
@@ -78,7 +111,7 @@ describe('runMigrations', () => {
       expect(Number(counts[0]!.a)).toBe(0);
       expect(Number(counts[0]!.t)).toBe(1);
       const versions = await db<{ version: number }[]>`SELECT version FROM schema_migrations ORDER BY version`;
-      expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5]);
+      expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6]);
     } finally {
       await dropTestDb({ db, dbName });
     }

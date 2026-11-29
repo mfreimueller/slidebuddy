@@ -9,34 +9,41 @@ export interface Presentation {
   id: number;
   teacherId: number;
   deckSlug: string;
-  liveCode: string;
+  /** Null once a course presentation has ended: the code is free again. */
+  liveCode: string | null;
+  /** Course the presentation belongs to; null = ad-hoc. */
+  courseId: string | null;
   currentSlide: number;
   /** Highest slide the teacher has been on. Never decreases; it is what unlocks slides. */
   maxReached: number;
   /** Monotonic ETag of the student-facing state. Bumped on goto, run state change and end. */
   rev: number;
-  status: 'live';
+  status: 'live' | 'ended';
   startedAt: string;
   lastActivityAt: string;
+  endedAt: string | null;
 }
 
 interface PresentationRow {
   id: number;
   teacherId: number;
   deckSlug: string;
-  liveCode: string;
+  liveCode: string | null;
+  courseId: string | null;
   currentSlide: number;
   maxReached: number;
   rev: number;
-  status: 'live';
+  status: 'live' | 'ended';
   startedAt: Date;
   lastActivityAt: Date;
+  endedAt: Date | null;
 }
 
 const SELECT = `
   SELECT id, teacher_id AS teacherId, deck_slug AS deckSlug, live_code AS liveCode,
-         current_slide AS currentSlide, max_reached AS maxReached, rev, status,
-         started_at AS startedAt, last_activity_at AS lastActivityAt
+         course_id AS courseId, current_slide AS currentSlide, max_reached AS maxReached, rev, status,
+         started_at AS startedAt, last_activity_at AS lastActivityAt,
+         ended_at AS endedAt
   FROM presentations
 `;
 
@@ -46,17 +53,30 @@ function toPresentation(r: PresentationRow): Presentation {
     teacherId: r.teacherId,
     deckSlug: r.deckSlug,
     liveCode: r.liveCode,
+    courseId: r.courseId,
     currentSlide: Number(r.currentSlide),
     maxReached: Number(r.maxReached),
     rev: Number(r.rev),
     status: r.status,
     startedAt: r.startedAt.toISOString(),
     lastActivityAt: r.lastActivityAt.toISOString(),
+    endedAt: r.endedAt ? r.endedAt.toISOString() : null,
   };
 }
 
-/** Starts a presentation on slide 1 under a fresh live code. */
-export async function createPresentation(db: SQLInstance, teacherId: number, deckSlug: string): Promise<Presentation> {
+/** The live code of a presentation that is still running; ended ones have none. */
+export function requireLiveCode(p: Presentation): string {
+  if (p.liveCode === null) throw new AppError(500, 'INTERNAL', 'Presentation has no live code.');
+  return p.liveCode;
+}
+
+/** Starts a presentation on slide 1 under a fresh live code. courseId null = ad-hoc. */
+export async function createPresentation(
+  db: SQLInstance,
+  teacherId: number,
+  deckSlug: string,
+  courseId: string | null = null
+): Promise<Presentation> {
   // DATETIME has second precision; truncate so the returned value equals what a later read gives.
   const now = new Date(Math.floor(Date.now() / 1000) * 1000);
   // Codes are unique across live and review codes; on a collision just draw again.
@@ -65,20 +85,22 @@ export async function createPresentation(db: SQLInstance, teacherId: number, dec
     if (await codeTaken(db, liveCode)) continue;
     try {
       const res = await db`
-        INSERT INTO presentations (teacher_id, deck_slug, live_code, current_slide, max_reached, rev, status, started_at, last_activity_at)
-        VALUES (${teacherId}, ${deckSlug}, ${liveCode}, 1, 1, 1, 'live', ${now}, ${now})
+        INSERT INTO presentations (teacher_id, deck_slug, course_id, live_code, current_slide, max_reached, rev, status, started_at, last_activity_at)
+        VALUES (${teacherId}, ${deckSlug}, ${courseId}, ${liveCode}, 1, 1, 1, 'live', ${now}, ${now})
       `;
       return {
         id: res.lastInsertRowid,
         teacherId,
         deckSlug,
         liveCode,
+        courseId,
         currentSlide: 1,
         maxReached: 1,
         rev: 1,
         status: 'live',
         startedAt: now.toISOString(),
         lastActivityAt: now.toISOString(),
+        endedAt: null,
       };
     } catch (err) {
       if ((err as { code?: string }).code !== 'ER_DUP_ENTRY') throw err;
@@ -93,7 +115,7 @@ export async function findPresentationById(db: SQLInstance, id: number): Promise
 }
 
 export async function findByLiveCode(db: SQLInstance, code: string): Promise<Presentation | null> {
-  const rows = await db<PresentationRow[]>`${raw(SELECT)} WHERE live_code = ${code}`;
+  const rows = await db<PresentationRow[]>`${raw(SELECT)} WHERE live_code = ${code} AND status = 'live'`;
   return rows[0] ? toPresentation(rows[0]) : null;
 }
 
@@ -111,7 +133,7 @@ export async function requireForTeacher(db: SQLInstance, teacherId: number, id: 
 }
 
 export async function listForTeacher(db: SQLInstance, teacherId: number): Promise<Presentation[]> {
-  const rows = await db<PresentationRow[]>`${raw(SELECT)} WHERE teacher_id = ${teacherId} ORDER BY started_at DESC, id DESC`;
+  const rows = await db<PresentationRow[]>`${raw(SELECT)} WHERE teacher_id = ${teacherId} AND status = 'live' ORDER BY started_at DESC, id DESC`;
   return rows.map(toPresentation);
 }
 
@@ -144,17 +166,33 @@ export async function touch(db: SQLInstance, id: number, now = new Date()): Prom
 }
 
 /**
- * Ends the presentation: the row goes, and participants, runs and answers cascade with it.
- * Returns false when it was already gone.
+ * Ends the presentation. Ad-hoc: the row goes and participants, runs and answers cascade with it.
+ * Course: the row stays as 'ended' with all its data and gives its code back.
+ * Returns false when it was already gone or ended.
  */
 export async function endPresentation(db: SQLInstance, id: number): Promise<boolean> {
-  const res = await db`DELETE FROM presentations WHERE id = ${id}`;
+  const now = new Date();
+  const kept = await db`
+    UPDATE presentations
+    SET status = 'ended', ended_at = ${now}, live_code = NULL, rev = rev + 1
+    WHERE id = ${id} AND course_id IS NOT NULL AND status = 'live'
+  `;
+  if (kept.affectedRows === 1) return true;
+  const res = await db`DELETE FROM presentations WHERE id = ${id} AND course_id IS NULL`;
   return res.affectedRows === 1;
 }
 
-/** Deletes presentations idle for longer than maxIdleMs. Returns how many were removed. */
+/**
+ * Ends presentations idle for longer than maxIdleMs: ad-hoc ones are deleted, course ones are
+ * kept as ended. Returns how many were handled.
+ */
 export async function expireStale(db: SQLInstance, now = new Date(), maxIdleMs = IDLE_EXPIRY_MS): Promise<number> {
   const cutoff = new Date(now.getTime() - maxIdleMs);
-  const res = await db`DELETE FROM presentations WHERE last_activity_at < ${cutoff}`;
-  return res.affectedRows;
+  const ended = await db`
+    UPDATE presentations
+    SET status = 'ended', ended_at = ${now}, live_code = NULL, rev = rev + 1
+    WHERE course_id IS NOT NULL AND status = 'live' AND last_activity_at < ${cutoff}
+  `;
+  const deleted = await db`DELETE FROM presentations WHERE course_id IS NULL AND last_activity_at < ${cutoff}`;
+  return ended.affectedRows + deleted.affectedRows;
 }

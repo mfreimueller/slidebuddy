@@ -26,6 +26,9 @@ export interface ParticipantRow {
   name: string;
   kicked: number;
   lastSeenAt: Date;
+  /** Lowercase school email of a course student; null for anonymous ad-hoc participants. */
+  studentEmail: string | null;
+  joinedAt: Date | null;
 }
 
 export interface ParticipantView {
@@ -38,7 +41,8 @@ export interface ParticipantView {
 }
 
 const SELECT = `
-  SELECT id, presentation_id AS presentationId, name, kicked, last_seen_at AS lastSeenAt
+  SELECT id, presentation_id AS presentationId, name, kicked, last_seen_at AS lastSeenAt,
+         student_email AS studentEmail, joined_at AS joinedAt
   FROM participants
 `;
 
@@ -53,9 +57,10 @@ export async function joinPresentation(
 ): Promise<{ token: string; id: number; name: string }> {
   const token = generateToken();
   const cleaned = cleanName(name);
+  const now = new Date();
   const res = await db`
-    INSERT INTO participants (presentation_id, name, token_hash, kicked, last_seen_at)
-    VALUES (${presentationId}, ${cleaned}, ${hashToken(token)}, 0, ${new Date()})
+    INSERT INTO participants (presentation_id, name, token_hash, kicked, last_seen_at, joined_at)
+    VALUES (${presentationId}, ${cleaned}, ${hashToken(token)}, 0, ${now}, ${now})
   `;
   return { token, id: res.lastInsertRowid, name: cleaned };
 }

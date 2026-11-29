@@ -70,10 +70,10 @@ describe('review codes', () => {
     const db = t.current().db;
     const p = await createPresentation(db, teacherId, 'd');
     const rc = await createReviewCode(db, teacherId, 'd', 4);
-    expect(await codeTaken(db, p.liveCode)).toBe(true);
+    expect(await codeTaken(db, p.liveCode!)).toBe(true);
     expect(await codeTaken(db, rc.code)).toBe(true);
     await endPresentation(db, p.id);
-    expect(await codeTaken(db, p.liveCode)).toBe(false);
+    expect(await codeTaken(db, p.liveCode!)).toBe(false);
     expect(await findActiveReviewCode(db, rc.code)).not.toBeNull();
   });
 });

@@ -32,6 +32,7 @@ import {
   endPresentation,
   goto,
   listForTeacher,
+  requireLiveCode,
   requireForTeacher,
   touch,
   type Presentation,
@@ -110,7 +111,7 @@ async function presentationState(db: SQLInstance, p: Presentation, deck: Rendere
     id: p.id,
     deckSlug: p.deckSlug,
     title: deck.title,
-    liveCode: p.liveCode,
+    liveCode: requireLiveCode(p),
     startedAt: p.startedAt,
     currentSlide: p.currentSlide,
     maxReached: p.maxReached,
@@ -142,7 +143,7 @@ teacherPresentationRoutes.get('/', async (c) => {
       id: p.id,
       deckSlug: p.deckSlug,
       title: (await getDeckRepo().getDeck(p.deckSlug))?.title ?? p.deckSlug,
-      liveCode: p.liveCode,
+      liveCode: requireLiveCode(p),
       startedAt: p.startedAt,
     }))
   );
@@ -153,7 +154,7 @@ teacherPresentationRoutes.post('/', async (c) => {
   const { deck: slug } = await parseJson(c, createSchema);
   if (!(await getDeckRepo().getDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
   const p = await createPresentation(getDb(), c.get('teacher').id, slug);
-  return c.json({ id: p.id, liveCode: p.liveCode } satisfies CreatePresentationResponse, 201);
+  return c.json({ id: p.id, liveCode: requireLiveCode(p) } satisfies CreatePresentationResponse, 201);
 });
 
 teacherPresentationRoutes.get('/:id/deck', async (c) => {

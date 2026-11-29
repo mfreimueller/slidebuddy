@@ -20,13 +20,14 @@ export function normaliseCode(input: string): string | null {
 }
 
 /**
- * Live codes and review codes share one namespace: a student types either into the same
- * field, so a code must never exist in both tables.
+ * Live, review and course codes share one namespace: a student types any of them into the same
+ * field, so a code must never exist in two tables.
  */
 export async function codeTaken(db: SQLInstance, code: string): Promise<boolean> {
   const rows = await db<{ n: number }[]>`
     SELECT (SELECT COUNT(*) FROM presentations WHERE live_code = ${code})
-         + (SELECT COUNT(*) FROM review_codes WHERE code = ${code}) AS n
+         + (SELECT COUNT(*) FROM review_codes WHERE code = ${code})
+         + (SELECT COUNT(*) FROM course_codes WHERE code = ${code}) AS n
   `;
   return Number(rows[0]!.n) > 0;
 }
