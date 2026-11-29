@@ -1,4 +1,5 @@
-const API = import.meta.env.VITE_API_URL ?? '/api';
+/** Base URL of the backend API. Absolute when the app is served from another origin than the API. */
+export const API = import.meta.env.VITE_API_URL ?? '/api';
 
 export class ApiError extends Error {
 	constructor(
