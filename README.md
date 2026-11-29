@@ -12,6 +12,7 @@ anonymous on the projector and deleted when the presentation ends. Afterwards a 
 - Decks: a git repo with `themes/*.css` and `decks/<slug>/deck.md` (+ images), cloned on the server at
   `DECKS_DIR`; "Sync now" in the teacher app runs `git pull --ff-only`. Locally `DECKS_DIR=fixtures/decks`
   (pilot deck `06-tdd-first`).
+- Deployment (Uberspace + GitHub Pages): [`docs/deployment.md`](docs/deployment.md)
 - Original plan (exercise sets era): `.scratch/plans/slidebuddy-plan.md`
 - `.claude/skills/create-deck-exercises/` – skill (format, rules, validator) for agents that write `exercise` blocks into Marp decks
 - Sibling project / pattern source: [ParsonXam](../parsonxam)

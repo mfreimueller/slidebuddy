@@ -1,6 +1,18 @@
-# Uberspace (Apache): serve index.html for client-side routes, leave /api to the backend proxy.
+# Single-page app on Apache (Uberspace): unknown paths get index.html so deep links like
+# /decks or /presentations/3/present work after a reload. /api never reaches Apache — it is
+# routed to the Node backend by `uberspace web backend set /api …`.
 RewriteEngine On
-RewriteCond %{REQUEST_URI} !^/api/
+RewriteBase /
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^ /index.html [L]
+RewriteRule ^ index.html [L]
+
+# Hashed build assets never change; everything else (index.html) must be revalidated.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css|woff2?)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
