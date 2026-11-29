@@ -148,6 +148,22 @@ describe('aggregate', () => {
     expect(dist.groups).toHaveLength(2);
   });
 
+  it('text: case and whitespace variants share one group, shown with the most frequent spelling', () => {
+    const dist = aggregate(text, [
+      { payload: { type: 'text', answer: 'Post' }, score: 1 },
+      { payload: { type: 'text', answer: 'POST' }, score: 1 },
+      { payload: { type: 'text', answer: ' post  ' }, score: 1 },
+      { payload: { type: 'text', answer: 'POST' }, score: 1 },
+      { payload: { type: 'text', answer: 'get   it' }, score: 0 },
+      { payload: { type: 'text', answer: 'Get It' }, score: 0 },
+    ]);
+    if (dist.kind !== 'text') throw new Error('expected text');
+    expect(dist.groups).toEqual([
+      { answer: 'POST', count: 4, correct: true },
+      { answer: 'get it', count: 2, correct: false },
+    ]);
+  });
+
   it('parsons: correct count and average score', () => {
     const dist = aggregate(parsons, [
       { payload: { type: 'parsons', order: ['0'] }, score: 1 },

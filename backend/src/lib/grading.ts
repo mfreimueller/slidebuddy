@@ -126,21 +126,38 @@ export function aggregate(exercise: Exercise, answers: GradedAnswer[]): Distribu
       };
     }
     case 'text': {
-      const groups = new Map<string, { answer: string; count: number; correct: boolean }>();
+      // Grouped by the grading form (trimmed, single spaces, case-folded unless case-sensitive);
+      // each group is displayed with its most frequent spelling (first seen wins ties).
+      const groups = new Map<string, { count: number; correct: boolean; spellings: Map<string, number> }>();
       let correctCount = 0;
       for (const a of answers) {
         if (a.payload.type !== 'text') continue;
         const key = normaliseTextAnswer(a.payload.answer, exercise.caseSensitive);
-        const g = groups.get(key) ?? { answer: a.payload.answer.trim(), count: 0, correct: isCorrect(a.score) };
+        const g = groups.get(key) ?? { count: 0, correct: isCorrect(a.score), spellings: new Map() };
         g.count++;
+        const spelling = a.payload.answer.trim().replace(/\s+/g, ' ');
+        g.spellings.set(spelling, (g.spellings.get(spelling) ?? 0) + 1);
         groups.set(key, g);
         if (isCorrect(a.score)) correctCount++;
       }
+      const display = (spellings: Map<string, number>): string => {
+        let best = '';
+        let bestCount = 0;
+        for (const [s, n] of spellings) {
+          if (n > bestCount) {
+            best = s;
+            bestCount = n;
+          }
+        }
+        return best;
+      };
       return {
         kind: 'text',
         correctCount,
         wrongCount: answers.length - correctCount,
-        groups: [...groups.values()].sort((a, b) => b.count - a.count),
+        groups: [...groups.values()]
+          .map((g) => ({ answer: display(g.spellings), count: g.count, correct: g.correct }))
+          .sort((a, b) => b.count - a.count),
       };
     }
     case 'parsons': {

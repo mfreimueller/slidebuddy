@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
+	import { chipLayout, CHIP_FONT_PX, fitFactor } from '#lib/results.js';
 	import type { Exercise, TeacherRunState } from '#lib/types.js';
 
 	interface Props {
@@ -15,10 +16,44 @@
 	const dist = $derived(entry?.distribution);
 	const revealed = $derived(run?.phase === 'revealed');
 	const pct = (n: number, total: number) => (total === 0 ? 0 : Math.round((n / total) * 100));
-	const GROUPS_SHOWN = 6;
+	const layout = $derived(dist?.kind === 'text' ? chipLayout(dist.groups) : undefined);
+
+	// Shrink the results so that all result blocks of the slide fit above its bottom padding.
+	let root = $state<HTMLElement>();
+	let factor = $state(1);
+	let natural = $state(0);
+	$effect(() => {
+		const el = root;
+		const section = el?.closest('section');
+		if (!el || !section) return;
+		const fit = () => {
+			const all = [...section.querySelectorAll<HTMLElement>('[data-exercise] > .results')];
+			for (const r of all) ro.observe(r);
+			const needed = all.reduce((s, r) => s + r.offsetHeight, 0);
+			const first = section.querySelector<HTMLElement>('[data-exercise]');
+			// Rects are scaled by the stage transform; offsetHeight is not.
+			const zoom = section.offsetHeight ? section.getBoundingClientRect().height / section.offsetHeight : 1;
+			const top = first ? (first.getBoundingClientRect().top - section.getBoundingClientRect().top) / zoom : 0;
+			const bottomPad = parseFloat(getComputedStyle(section).paddingBottom) || 0;
+			const available = section.clientHeight - bottomPad - top - 12 * Math.max(0, all.length - 1);
+			factor = fitFactor(available, needed);
+			natural = el.offsetHeight;
+		};
+		const ro = new ResizeObserver(fit);
+		ro.observe(section);
+		ro.observe(el);
+		fit();
+		return () => ro.disconnect();
+	});
 </script>
 
-<div class="results">
+<div
+	class="results"
+	bind:this={root}
+	style:transform={factor < 1 ? `scale(${factor})` : undefined}
+	style:transform-origin="top left"
+	style:margin-bottom={factor < 1 ? `${natural * (factor - 1)}px` : undefined}
+>
 	{#if !run}
 		<p class="state">Not started</p>
 	{:else if run.phase === 'open'}
@@ -49,19 +84,18 @@
 			<span><strong class="num">{dist.correctCount}</strong> correct</span>
 			<span><strong class="num">{dist.wrongCount}</strong> wrong</span>
 		</p>
-		<ul>
-			{#each dist.groups.slice(0, GROUPS_SHOWN) as g}
+		<ul class="chips">
+			{#each layout?.chips ?? [] as g (g.answer)}
 				{@const ok = revealed && g.correct}
-				<li class:ok>
-					<span class="text mono">
-						{g.answer}
-						{#if ok}<em class="verdict"><Icon name="check" size={18} /> Correct</em>{/if}
-					</span>
-					<span class="count"><strong class="num">{g.count}</strong></span>
+				<li class="chip" class:ok style:font-size="{CHIP_FONT_PX[g.tier]}px">
+					{#if ok}<Icon name="check" size={Math.round(CHIP_FONT_PX[g.tier] * 0.8)} />{/if}
+					<span class="answer">{g.answer}</span>
+					{#if ok}<span class="sr">Correct</span>{/if}
+					<span class="times"><span aria-hidden="true">×</span>{g.count}<span class="sr"> times</span></span>
 				</li>
 			{/each}
-			{#if dist.groups.length > GROUPS_SHOWN}
-				<li class="more">+ {dist.groups.length - GROUPS_SHOWN} more answers</li>
+			{#if layout?.more}
+				<li class="chip more">{layout.more}</li>
 			{/if}
 		</ul>
 	{:else if dist?.kind === 'parsons'}
@@ -135,9 +169,6 @@
 		/* Option labels wrap, never truncate. */
 		overflow-wrap: anywhere;
 	}
-	.text.mono {
-		font-size: 22px;
-	}
 	.verdict {
 		display: block;
 		color: var(--color-text-correct);
@@ -178,8 +209,43 @@
 		color: var(--color-text-secondary);
 		font: 400 22px/30px var(--font-sans);
 	}
-	.more {
+	.results ul.chips {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 12px;
+	}
+	.results li.chip {
+		gap: 10px;
+		padding: 6px 16px;
+		border-radius: 999px;
+		line-height: 1.25;
+		max-width: 100%;
+	}
+	.chip .answer {
+		font-family: var(--font-mono);
+		overflow-wrap: anywhere;
+	}
+	.chip .times {
 		color: var(--color-text-muted);
-		font-size: 18px;
+		font: 700 0.8em/1 var(--font-mono);
+	}
+	.chip.ok :global(svg) {
+		flex-shrink: 0;
+		color: var(--color-text-correct);
+	}
+	.results li.more {
+		border-style: dashed;
+		background: transparent;
+		color: var(--color-text-muted);
+		font-size: 22px;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 </style>

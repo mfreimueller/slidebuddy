@@ -10,6 +10,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StageSlide from '#lib/components/StageSlide.svelte';
+	import TextAnswerList from '#lib/components/TextAnswerList.svelte';
 	import { nav } from '#lib/nav.svelte.js';
 	import { LivePresentation } from '#lib/presentation.svelte.js';
 	import { onlineCount, slideTitle, visibilityHint } from '#lib/presenting.js';
@@ -209,6 +210,8 @@
 					</ul>
 				{/if}
 			</section>
+
+			{#if deck}<TextAnswerList {deck} state={ps} />{/if}
 		</div>
 
 		<div class="rail">
