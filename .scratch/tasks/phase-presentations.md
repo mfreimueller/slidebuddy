@@ -104,3 +104,35 @@ P10 student: review viewer + PDF print route; teacher PDF.
   otherwise "answer received" never shows. Student heartbeats don't touch `last_activity_at`; teacher polls should.
   `upsertAnswer` trusts the caller: the route checks run open + participant belongs to presentation + exercise id
   belongs to the running slide.
+
+## Frontend tasks (designs approved 2026-11-29)
+
+Figma file key `IIYNY7PYqcsWEPXcY57CAP`, page "Screens – Presentations". Look at frames with the Figma MCP
+`get_screenshot` tool (fileKey + nodeId, enableBase64Response:true) — read-only, never modify the Figma file.
+Tokens and text styles: `.scratch/plans/design-tokens.md`. Component specs: Figma page "Components"
+(Button 40:36, Badge 40:55, Text field 41:18, MC option 41:49, Parsons line 41:110, Result row 42:67,
+Participant row 42:78, Exercise row 42:121, Avatar initials 50:66, Deck slide 50:65).
+
+Frames:
+- Teacher: P1 Decks 51:521 · P2 Control panel 51:566 · P3 End dialog 54:110 · P4 Review code created 54:218 · P5 Review codes 51:701
+- Presenter (projector window, opened from the control panel): 01 Title + join 55:277 · 02 Content 55:332 ·
+  03 Exercise ready 55:389 · 04 Exercise running 55:534 · 05 Results closed 55:678 · 06 Results revealed 56:567
+- Student: P1 Name + remember 57:606 · P2 Viewer up to date 57:640 · P3 Browsing back 57:702 · P4 Exercise answering 57:753 ·
+  P5 Exercise results 57:849 · P6 Review mode 57:954 · P7 Desktop viewer 58:794 · P8 Ended 58:856
+
+Design notes the frames don't show: option labels in result rows wrap, never truncate. Exercise and results slides are
+rendered by our Svelte components inside the 16:9 slide box (white, the deck theme's h2 look), not by Marp.
+Marp slides render as `<div class="marpit">{html}</div>` with the deck CSS injected once; scale the 1280×720 section
+with CSS `transform: scale()` to the container width (ResizeObserver), keeping 16:9.
+
+## P7 — Design foundation (teacher + student)
+Tokens as CSS custom properties in both `app.css` (identical block, comment "keep in sync"), fonts via @fontsource
+(Atkinson Hyperlegible Next + Mono; check the exact package names on npm), remove Inter/JetBrains. Restyle/introduce
+shared components to match Figma: Button (Primary/Secondary/Danger/Ghost × M/L, optional icon), Badge (tones),
+TextField, Avatar (initials), Checkbox. Teacher shell: sidebar nav "Decks" (/decks) and "Review codes" (/review-codes),
+`/` redirects to /decks; delete the sets and sessions pages and their API client code (backend no longer has them).
+Student: delete the old session page; keep the code-entry page restyled. `npm run check` and `npm run build` pass in both apps.
+
+## P8 — Teacher: decks, control panel, presenter view, end, review codes   (after P4 + P7)
+## P9 — Student: join, live viewer (mobile + desktop), exercise slides, ended   (after P4 + P7)
+## P10 — Review mode + PDF print routes (student + teacher)   (after P8 + P9)
