@@ -1,6 +1,7 @@
-import { raw, type SQLInstance, type TransactionSQL } from '../db/sql.js';
+import { raw, sql, type SQLInstance, type TransactionSQL } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { codeTaken, generateAccessCode } from './access_code.js';
+import { raiseUnlockedTo } from './course_decks.js';
 
 // A presentation with no teacher activity for this long is deleted by expireStale.
 export const IDLE_EXPIRY_MS = 12 * 60 * 60_000;
@@ -119,9 +120,30 @@ export async function findByLiveCode(db: SQLInstance, code: string): Promise<Pre
   return rows[0] ? toPresentation(rows[0]) : null;
 }
 
-/** The teacher's own presentation, or null. Outsiders get null too, so ids cannot be probed. */
+/** The running presentation of a course, or null. */
+export async function findLiveForCourse(db: SQLInstance, courseId: string): Promise<Presentation | null> {
+  const rows = await db<PresentationRow[]>`${raw(SELECT)} WHERE course_id = ${courseId} AND status = 'live' ORDER BY id DESC LIMIT 1`;
+  return rows[0] ? toPresentation(rows[0]) : null;
+}
+
+/** Ids of the running presentations of the given courses, by course id. */
+export async function liveIdsForCourses(db: SQLInstance, courseIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (courseIds.length === 0) return out;
+  const rows = await db<{ id: number; courseId: string }[]>`
+    SELECT id, course_id AS courseId FROM presentations
+    WHERE status = 'live' AND course_id IN ${sql(courseIds)} ORDER BY id
+  `;
+  for (const r of rows) out.set(r.courseId, Number(r.id));
+  return out;
+}
+
+/**
+ * The teacher's own running presentation, or null. Ended course presentations are gone for the teacher
+ * routes, like a deleted ad-hoc one. Outsiders get null too, so ids cannot be probed.
+ */
 export async function findForTeacher(db: SQLInstance, teacherId: number, id: number): Promise<Presentation | null> {
-  const rows = await db<PresentationRow[]>`${raw(SELECT)} WHERE id = ${id} AND teacher_id = ${teacherId}`;
+  const rows = await db<PresentationRow[]>`${raw(SELECT)} WHERE id = ${id} AND teacher_id = ${teacherId} AND status = 'live'`;
   return rows[0] ? toPresentation(rows[0]) : null;
 }
 
@@ -167,32 +189,45 @@ export async function touch(db: SQLInstance, id: number, now = new Date()): Prom
 
 /**
  * Ends the presentation. Ad-hoc: the row goes and participants, runs and answers cascade with it.
- * Course: the row stays as 'ended' with all its data and gives its code back.
+ * Course: the row stays as 'ended' with all its data, gives its code back and raises the deck's
+ * unlocked_to to max_reached, all in one transaction.
  * Returns false when it was already gone or ended.
  */
 export async function endPresentation(db: SQLInstance, id: number): Promise<boolean> {
   const now = new Date();
-  const kept = await db`
-    UPDATE presentations
-    SET status = 'ended', ended_at = ${now}, live_code = NULL, rev = rev + 1
-    WHERE id = ${id} AND course_id IS NOT NULL AND status = 'live'
-  `;
-  if (kept.affectedRows === 1) return true;
+  const kept = await db.begin(async (tx) => {
+    const rows = await tx<{ courseId: string; deckSlug: string; maxReached: number }[]>`
+      SELECT course_id AS courseId, deck_slug AS deckSlug, max_reached AS maxReached FROM presentations
+      WHERE id = ${id} AND course_id IS NOT NULL AND status = 'live' FOR UPDATE
+    `;
+    const p = rows[0];
+    if (!p) return false;
+    await tx`UPDATE presentations SET status = 'ended', ended_at = ${now}, live_code = NULL, rev = rev + 1 WHERE id = ${id}`;
+    await raiseUnlockedTo(tx, p.courseId, p.deckSlug, Number(p.maxReached));
+    return true;
+  });
+  if (kept) return true;
   const res = await db`DELETE FROM presentations WHERE id = ${id} AND course_id IS NULL`;
   return res.affectedRows === 1;
 }
 
 /**
  * Ends presentations idle for longer than maxIdleMs: ad-hoc ones are deleted, course ones are
- * kept as ended. Returns how many were handled.
+ * kept as ended (raising unlocked_to like endPresentation). Returns how many were handled.
  */
 export async function expireStale(db: SQLInstance, now = new Date(), maxIdleMs = IDLE_EXPIRY_MS): Promise<number> {
   const cutoff = new Date(now.getTime() - maxIdleMs);
-  const ended = await db`
-    UPDATE presentations
-    SET status = 'ended', ended_at = ${now}, live_code = NULL, rev = rev + 1
-    WHERE course_id IS NOT NULL AND status = 'live' AND last_activity_at < ${cutoff}
-  `;
+  const ended = await db.begin(async (tx) => {
+    const stale = await tx<{ id: number; courseId: string; deckSlug: string; maxReached: number }[]>`
+      SELECT id, course_id AS courseId, deck_slug AS deckSlug, max_reached AS maxReached FROM presentations
+      WHERE course_id IS NOT NULL AND status = 'live' AND last_activity_at < ${cutoff} FOR UPDATE
+    `;
+    for (const p of stale) {
+      await tx`UPDATE presentations SET status = 'ended', ended_at = ${now}, live_code = NULL, rev = rev + 1 WHERE id = ${p.id}`;
+      await raiseUnlockedTo(tx, p.courseId, p.deckSlug, Number(p.maxReached));
+    }
+    return stale.length;
+  });
   const deleted = await db`DELETE FROM presentations WHERE course_id IS NULL AND last_activity_at < ${cutoff}`;
-  return ended.affectedRows + deleted.affectedRows;
+  return ended + deleted.affectedRows;
 }

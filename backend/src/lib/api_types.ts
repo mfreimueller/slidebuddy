@@ -28,6 +28,8 @@ export interface PresentationListItem {
   title: string;
   liveCode: string;
   startedAt: string;
+  /** Course the presentation belongs to; null = ad-hoc. */
+  course: { id: string; name: string } | null;
 }
 
 /** GET /api/teacher/presentations/:id/deck. Includes solutions: the teacher may see them. */
@@ -64,6 +66,8 @@ export interface TeacherPresentationState {
   deckSlug: string;
   title: string;
   liveCode: string;
+  /** Course the presentation belongs to; null = ad-hoc. The projector shows how its students join. */
+  course: { id: string; name: string } | null;
   /** ISO timestamp the presentation started. */
   startedAt: string;
   currentSlide: number;
@@ -105,6 +109,37 @@ export type LookupResponse =
   | { kind: 'live'; title: string }
   | { kind: 'review'; title: string; maxSlide: number }
   | { kind: 'course'; title: string };
+
+/** POST /api/student/courses/:id/live/join: like JoinResponse plus the code for the /p/:code/* live API. */
+export interface CourseJoinResponse extends JoinResponse {
+  code: string;
+}
+
+export interface StudentMeCourse {
+  id: string;
+  name: string;
+  schoolYearId: string;
+  archived: boolean;
+  live: boolean;
+  /** Decks with unlockedTo >= 1. */
+  deckCount: number;
+}
+
+export interface StudentMeResponse {
+  email: string;
+  name: string;
+  courses: StudentMeCourse[];
+}
+
+export interface StudentCourseResponse {
+  id: string;
+  name: string;
+  subject: string;
+  schoolYearId: string;
+  archived: boolean;
+  live: { slug: string; title: string } | null;
+  decks: { slug: string; title: string; unlockedTo: number; slideCount: number }[];
+}
 
 export interface StudentLoginResponse {
   requestId: string;
@@ -186,6 +221,8 @@ export interface CourseListItem {
   className: string;
   schoolYearId: string;
   studentCount: number;
+  /** Id of the running course presentation, if any. */
+  livePresentationId: number | null;
   deckCount: number;
 }
 
@@ -216,6 +253,8 @@ export interface CourseDetailResponse {
   code: string;
   teachers: string[];
   students: CourseStudentState[];
+  /** Id of the running course presentation, if any. */
+  livePresentationId: number | null;
 }
 
 export interface CourseCodeResponse {

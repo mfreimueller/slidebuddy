@@ -26,6 +26,7 @@ import { getDeckRepo } from '../lib/decks/repo.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
 import { aggregate, type Distribution } from '../lib/grading.js';
 import { parseId, parseJson } from '../lib/http.js';
+import { getRoster } from '../lib/roster/index.js';
 import { kickParticipant, listParticipants } from '../lib/participants.js';
 import {
   createPresentation,
@@ -104,6 +105,11 @@ async function runState(db: SQLInstance, deck: RenderedDeck, run: ExerciseRun): 
   };
 }
 
+/** Course reference for the projector; the name falls back to the id if the roster lost the course. */
+function courseRef(p: Presentation): { id: string; name: string } | null {
+  return p.courseId ? { id: p.courseId, name: getRoster()?.course(p.courseId)?.name ?? p.courseId } : null;
+}
+
 async function presentationState(db: SQLInstance, p: Presentation, deck: RenderedDeck): Promise<TeacherPresentationState> {
   const runs = await runsForPresentation(db, p.id);
   const kinds = deck.slides.map((s) => s.kind);
@@ -112,6 +118,7 @@ async function presentationState(db: SQLInstance, p: Presentation, deck: Rendere
     deckSlug: p.deckSlug,
     title: deck.title,
     liveCode: requireLiveCode(p),
+    course: courseRef(p),
     startedAt: p.startedAt,
     currentSlide: p.currentSlide,
     maxReached: p.maxReached,
@@ -145,6 +152,7 @@ teacherPresentationRoutes.get('/', async (c) => {
       title: (await getDeckRepo().getDeck(p.deckSlug))?.title ?? p.deckSlug,
       liveCode: requireLiveCode(p),
       startedAt: p.startedAt,
+      course: courseRef(p),
     }))
   );
   return c.json({ presentations });

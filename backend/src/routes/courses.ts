@@ -5,6 +5,7 @@ import { sql } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import type {
   CopyCourseDecksResponse,
+  CreatePresentationResponse,
   CourseCodeResponse,
   CourseDeckItem,
   CourseDecksResponse,
@@ -24,6 +25,7 @@ import {
 import { isArchived, requireTeacherCourse } from '../lib/courses.js';
 import { getDeckRepo } from '../lib/decks/repo.js';
 import { parseJson } from '../lib/http.js';
+import { createPresentation, findLiveForCourse, liveIdsForCourses } from '../lib/presentations.js';
 import { getRoster, normalizeEmail, type RosterListing, type SchoolYear } from '../lib/roster/index.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
@@ -39,6 +41,7 @@ async function listFor(email: string, listing: RosterListing): Promise<CourseLis
   const mine = roster.coursesOfTeacher(email);
   const yearIds = new Set(mine.map((c) => c.schoolYearId));
   const deckCounts = new Map<string, number>();
+  const live = await liveIdsForCourses(getDb(), mine.map((c) => c.id));
   if (mine.length > 0) {
     const rows = await getDb()<{ courseId: string; n: number }[]>`
       SELECT course_id AS courseId, COUNT(*) AS n FROM course_decks
@@ -57,6 +60,7 @@ async function listFor(email: string, listing: RosterListing): Promise<CourseLis
       schoolYearId: c.schoolYearId,
       studentCount: c.students.length,
       deckCount: deckCounts.get(c.id) ?? 0,
+      livePresentationId: live.get(c.id) ?? null,
     })),
     errors: listing.errors,
     loadedAt: listing.loadedAt,
@@ -115,6 +119,7 @@ courseRoutes.get('/:id', async (c) => {
     code,
     teachers: course.teachers,
     students,
+    livePresentationId: (await findLiveForCourse(db, course.id))?.id ?? null,
   };
   return c.json(body);
 });
@@ -220,4 +225,23 @@ courseRoutes.delete('/:id/decks/:slug', async (c) => {
   const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   await removeCourseDeck(getDb(), course.id, c.req.param('slug'));
   return c.body(null, 204);
+});
+
+// Presentations of a course
+
+courseRoutes.post('/:id/presentations', async (c) => {
+  const teacher = c.get('teacher');
+  const course = requireWritableCourse(teacher.email, c.req.param('id'));
+  const { slug } = await parseJson(c, z.object({ slug: slugSchema }));
+  const db = getDb();
+  if (!(await listCourseDecks(db, course.id)).some((d) => d.deckSlug === slug)) {
+    throw new AppError(404, 'NOT_ASSIGNED', 'This deck is not assigned to the course.');
+  }
+  if (!(await getDeckRepo().getDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+  const running = await findLiveForCourse(db, course.id);
+  if (running) {
+    throw new AppError(409, 'ALREADY_LIVE', 'This course already has a running presentation.', { presentationId: running.id });
+  }
+  const p = await createPresentation(db, teacher.id, slug, course.id);
+  return c.json({ id: p.id, liveCode: p.liveCode! } satisfies CreatePresentationResponse, 201);
 });

@@ -65,6 +65,34 @@ export async function joinPresentation(
   return { token, id: res.lastInsertRowid, name: cleaned };
 }
 
+/**
+ * Joins (or rejoins) a course presentation as a signed-in student. One row per (presentation, email):
+ * a rejoin from another device or after a reload keeps the row, so answers stay with the student, and
+ * rotates the token, so the old device stops working. `kicked` is left as it is. The caller passes the
+ * roster name and a lowercase email.
+ */
+export async function joinAsStudent(
+  db: SQLInstance,
+  presentationId: number,
+  email: string,
+  name: string
+): Promise<{ token: string; id: number; name: string }> {
+  const token = generateToken();
+  const cleaned = cleanName(name);
+  const now = new Date();
+  const hash = hashToken(token);
+  // The unique key (presentation_id, student_email) makes two parallel joins converge on one row.
+  await db`
+    INSERT INTO participants (presentation_id, name, token_hash, kicked, last_seen_at, student_email, joined_at)
+    VALUES (${presentationId}, ${cleaned}, ${hash}, 0, ${now}, ${email}, ${now})
+    ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash), last_seen_at = VALUES(last_seen_at)
+  `;
+  const rows = await db<{ id: number; name: string }[]>`
+    SELECT id, name FROM participants WHERE presentation_id = ${presentationId} AND student_email = ${email}
+  `;
+  return { token, id: Number(rows[0]!.id), name: rows[0]!.name };
+}
+
 export async function findParticipantByToken(db: SQLInstance, token: string): Promise<ParticipantRow | null> {
   const rows = await db<ParticipantRow[]>`${raw(SELECT)} WHERE token_hash = ${hashToken(token)}`;
   return rows[0] ?? null;

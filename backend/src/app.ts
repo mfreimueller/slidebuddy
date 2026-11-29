@@ -7,6 +7,7 @@ import { deckAssetRoutes, teacherDeckRoutes } from './routes/decks.js';
 import { teacherPresentationRoutes } from './routes/presentations.js';
 import { reviewRoutes, teacherReviewCodeRoutes } from './routes/review.js';
 import { studentRoutes } from './routes/student.js';
+import { studentCourseRoutes } from './routes/student_courses.js';
 import { teacherAuthRoutes } from './routes/teacher_auth.js';
 
 export const app = new Hono();
@@ -20,6 +21,7 @@ app.route('/api/teacher/presentations', teacherPresentationRoutes);
 app.route('/api/teacher/review-codes', teacherReviewCodeRoutes);
 app.route('/api/courses', courseRoutes);
 app.route('/api/student', studentRoutes);
+app.route('/api/student', studentCourseRoutes);
 app.route('/api/review', reviewRoutes);
 app.route('/api/decks', deckAssetRoutes);
 
