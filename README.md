@@ -1,11 +1,18 @@
 # SlideBuddy
 
-Kahoot-like live checks during classroom presentations: students join with a
-QR code / short code, the teacher unlocks small exercises (Parsons puzzles,
-multiple choice, short text) step by step and watches answers arrive live.
+A gated presentation tool for the classroom: students join a lesson with a QR code / short
+code and follow the teacher's Marp slides on their own devices — but only up to the slide before the
+one on the projector (the title slide is shared). Exercise slides (Parsons puzzles, multiple choice,
+short text) are part of the deck; the teacher starts them and students are pulled in. Results are
+anonymous on the projector and deleted when the presentation ends. Afterwards a revocable review code
+(e.g. for Moodle) unlocks a range of the deck, without exercise slides, with PDF export.
 
-- Plan: `.scratch/plans/slidebuddy-plan.md` (local)
-- Task lists: `.scratch/tasks/` (local)
+- Spec: `.scratch/plans/presentation-spec.md`, tasks: `.scratch/tasks/phase-presentations.md`
+- Design: Figma "SlideBuddy UI", page "Screens – Presentations"; tokens in `.scratch/plans/design-tokens.md`
+- Decks: a git repo with `themes/*.css` and `decks/<slug>/deck.md` (+ images), cloned on the server at
+  `DECKS_DIR`; "Sync now" in the teacher app runs `git pull --ff-only`. Locally `DECKS_DIR=fixtures/decks`
+  (pilot deck `06-tdd-first`).
+- Original plan (exercise sets era): `.scratch/plans/slidebuddy-plan.md`
 - `.claude/skills/create-deck-exercises/` – skill (format, rules, validator) for agents that write `exercise` blocks into Marp decks
 - Sibling project / pattern source: [ParsonXam](../parsonxam)
 
@@ -14,8 +21,8 @@ multiple choice, short text) step by step and watches answers arrive live.
 | Folder | What | Hosted on |
 |---|---|---|
 | `backend/` | Hono API + MySQL | Uberspace or similar (`<your domain>/api`) |
-| `teacher/` | Teacher SPA (sets, sessions, live dashboard) | Uberspace or similar (`<your domain>`) |
-| `student/` | Student SPA (join, lobby, exercises) | GitHub Pages (`<owner>.github.io/slidebuddy`) |
+| `teacher/` | Teacher SPA (decks, control panel, presenter view, review codes) | Uberspace or similar (`<your domain>`) |
+| `student/` | Student SPA (join, gated slide viewer, exercises, review + PDF) | GitHub Pages (`<owner>.github.io/slidebuddy`) |
 
 ## Local development
 
