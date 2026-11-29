@@ -1,6 +1,6 @@
 ---
 name: create-deck-exercises
-description: Writes SlideBuddy exercise blocks (multiple choice, text answer, Parsons line puzzles) as ```exercise fences inside Marp slide decks. Use when asked to write, generate or convert exercises or exercise slides for SlideBuddy decks.
+description: Writes SlideBuddy exercise blocks (multiple choice, text answer, Parsons line puzzles, open ungraded tasks) as ```exercise fences inside Marp slide decks. Use when asked to write, generate or convert exercises or exercise slides for SlideBuddy decks.
 ---
 
 # Write SlideBuddy exercises inside a Marp deck
@@ -54,7 +54,7 @@ type.
 
 ## Exercise JSON
 
-Common: `type` is `"mc"`, `"text"` or `"parsons"`. `title` is required, max 120
+Common: `type` is `"mc"`, `"text"`, `"parsons"` or `"open"`. `title` is required, max 120
 characters: a short label for the teacher's overview, not the task text.
 Strings are trimmed before the limits are checked.
 
@@ -103,6 +103,25 @@ Same philosophy as ParsonXam line puzzles:
 3. Red herrings are plausible mistakes (off-by-one range, wrong operator),
    never a line that is also valid in the solution. 0 to 3 typical.
 4. Match the language of the deck (ask if unclear).
+
+### `open`: open task without a right answer (never graded)
+
+Use it for "research, discuss with your buddy, opinions": there is no right
+answer, nothing is scored, and no correct/wrong is ever shown. The teacher sees
+every answer with the student's name; the projector shows an anonymous answer
+wall (or "N of M done"). Do not use it when you want to check knowledge: use
+`mc`, `text` or `parsons` for that.
+
+| Field | Rules |
+|---|---|
+| `prompt` | The task text. Required, 1 to 2000 characters. Line breaks are kept. |
+| `input` | `"text"` (default): students write a free-form answer, 1 to 2000 characters. `"none"`: discussion only, students tap **Done**. |
+| `placeholder` | Optional hint inside the text area, max 120 characters. Only with `input: "text"`; rejected with `"none"`. |
+
+An `open` exercise can share an exercise slide with graded exercises. Students
+see only their own answer afterwards, never the other students' answers. There
+is nothing to reveal: on a slide with only `open` exercises the control panel
+offers no "Reveal answers" action. Keep one clear task per exercise.
 
 JSON escaping: a `"` inside a string is `\"`, a backslash is `\\`.
 

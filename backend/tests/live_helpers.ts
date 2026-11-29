@@ -76,6 +76,8 @@ export function correctPayload(ex: Exercise, pub: PublicExercise): AnswerPayload
       });
       return { type: 'parsons', order };
     }
+    case 'open':
+      return ex.input === 'text' ? { type: 'open', text: 'my answer' } : { type: 'open', done: true };
   }
 }
 
@@ -88,6 +90,8 @@ export function wrongPayload(ex: Exercise): AnswerPayload {
       return { type: 'text', answer: 'definitely not it' };
     case 'parsons':
       return { type: 'parsons', order: ['0'] };
+    case 'open':
+      return ex.input === 'text' ? { type: 'open', text: 'my answer' } : { type: 'open', done: true };
   }
 }
 

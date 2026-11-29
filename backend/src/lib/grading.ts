@@ -14,7 +14,19 @@ const mcAnswer = z.object({ type: z.literal('mc'), choice: z.number().int().min(
 const textAnswer = z.object({ type: z.literal('text'), answer: z.string().trim().min(1).max(300) });
 const parsonsAnswer = z.object({ type: z.literal('parsons'), order: z.array(z.string().max(8)).min(1).max(40) });
 
-export const answerSchema = z.discriminatedUnion('type', [mcAnswer, textAnswer, parsonsAnswer]);
+// Exactly one of text/done, matching the exercise's input: checked in grade (needs the exercise).
+// CRLF becomes LF so a Windows browser and a phone store the same text.
+const openAnswer = z.object({
+  type: z.literal('open'),
+  text: z
+    .string()
+    .transform((s) => s.replace(/\r\n?/g, '\n').trim())
+    .pipe(z.string().min(1).max(2000))
+    .optional(),
+  done: z.literal(true).optional(),
+});
+
+export const answerSchema = z.discriminatedUnion('type', [mcAnswer, textAnswer, parsonsAnswer, openAnswer]);
 export type AnswerPayload = z.infer<typeof answerSchema>;
 
 export interface PublicLine {
@@ -26,7 +38,8 @@ export interface PublicLine {
 export type PublicExercise =
   | { id: string; type: 'mc'; title: string; question: string; options: string[] }
   | { id: string; type: 'text'; title: string; prompt: string }
-  | { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] };
+  | { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] }
+  | { id: string; type: 'open'; title: string; prompt: string; input: 'text' | 'none'; placeholder?: string };
 
 /** Stable per presentation + exercise, so every poll (and every student) sees the same line order. */
 export function exerciseSeed(presentationId: number, exerciseId: string): number {
@@ -54,6 +67,11 @@ export function publicView(exercise: Exercise, seed: number): PublicExercise {
         description: exercise.description,
         lines: parsonsLines(exercise, seed),
       };
+    case 'open': {
+      const view: PublicExercise = { id: exercise.id, type: 'open', title: exercise.title, prompt: exercise.prompt, input: exercise.input };
+      if (exercise.placeholder !== undefined) view.placeholder = exercise.placeholder;
+      return view;
+    }
   }
 }
 
@@ -98,6 +116,14 @@ export function grade(exercise: Exercise, payload: AnswerPayload, seed: number):
       }
       return right / exercise.solution.length;
     }
+    case 'open': {
+      if (payload.type !== 'open') break;
+      const matches = exercise.input === 'text' ? payload.text !== undefined && payload.done === undefined : payload.done === true && payload.text === undefined;
+      if (!matches) {
+        throw new AppError(400, 'VALIDATION', `payload: this exercise expects ${exercise.input === 'text' ? 'a text' : 'done: true'}.`);
+      }
+      return 1; // never graded, but counts as answered
+    }
   }
   throw new AppError(400, 'VALIDATION', 'The answer does not match the exercise type.');
 }
@@ -105,7 +131,9 @@ export function grade(exercise: Exercise, payload: AnswerPayload, seed: number):
 export type Distribution =
   | { kind: 'mc'; options: { text: string; count: number; correct: boolean }[] }
   | { kind: 'text'; correctCount: number; wrongCount: number; groups: { answer: string; count: number; correct: boolean }[] }
-  | { kind: 'parsons'; correctCount: number; averageScore: number };
+  | { kind: 'parsons'; correctCount: number; averageScore: number }
+  /** Texts only, in submission order: never names or participant ids (the projector shows this). */
+  | { kind: 'open'; input: 'text' | 'none'; count: number; texts: string[] };
 
 export interface GradedAnswer {
   payload: AnswerPayload;
@@ -166,6 +194,11 @@ export function aggregate(exercise: Exercise, answers: GradedAnswer[]): Distribu
         ? Math.round((answers.reduce((sum, a) => sum + a.score, 0) / answers.length) * 100) / 100
         : 0;
       return { kind: 'parsons', correctCount, averageScore };
+    }
+    case 'open': {
+      const open = answers.filter((a) => a.payload.type === 'open');
+      const texts = exercise.input === 'text' ? open.flatMap((a) => (a.payload.type === 'open' && a.payload.text ? [a.payload.text] : [])) : [];
+      return { kind: 'open', input: exercise.input, count: open.length, texts };
     }
   }
 }

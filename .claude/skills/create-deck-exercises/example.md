@@ -6,7 +6,7 @@ title: Python Basics (excerpt)
 
 # Python Basics
 
-Excerpt with one exercise slide per type.
+Excerpt with one exercise slide per type (plus open tasks and a mixed slide).
 
 ---
 
@@ -78,5 +78,54 @@ Students answer all exercises of a slide together and submit once.
   "prompt": "Which keyword starts a function definition in Python?",
   "accepted": ["def"],
   "caseSensitive": true
+}
+```
+
+---
+
+## Research: Records vs. Lombok
+
+```exercise
+{
+  "type": "open",
+  "title": "Research: records vs. Lombok",
+  "prompt": "Find out with your buddy when you would still use Lombok instead of a record.",
+  "input": "text",
+  "placeholder": "Write down what you found"
+}
+```
+
+---
+
+## Discuss with your buddy
+
+```exercise
+{
+  "type": "open",
+  "title": "Discussion: unit vs. integration test",
+  "prompt": "Explain the difference between a unit test and an integration test to your buddy. Tap Done when you are finished.",
+  "input": "none"
+}
+```
+
+---
+
+## Quick Check and Opinion
+
+```exercise
+{
+  "type": "mc",
+  "title": "Immutable type",
+  "question": "Which of these types is immutable?",
+  "options": ["list", "dict", "tuple", "set"],
+  "correctIndex": 2
+}
+```
+
+```exercise
+{
+  "type": "open",
+  "title": "Your opinion",
+  "prompt": "Which of the four types do you use most often, and why?"
 }
 ```

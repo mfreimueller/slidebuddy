@@ -47,9 +47,24 @@ const parsonsExercise = z.object({
   redHerrings: z.array(parsonsLine).max(10).default([]),
 });
 
+// Never graded: students write a free-form answer (input 'text') or just tap Done ('none').
+const openExercise = z.object({
+  type: z.literal('open'),
+  title,
+  prompt: z.string().trim().min(1).max(2000),
+  input: z.enum(['text', 'none']).default('text'),
+  placeholder: z.string().trim().min(1).max(120).optional(),
+});
+
 export const exerciseSchema = z
-  .discriminatedUnion('type', [mcExercise, textExercise, parsonsExercise])
+  .discriminatedUnion('type', [mcExercise, textExercise, parsonsExercise, openExercise])
   .superRefine((v, ctx) => {
+    if (v.type === 'open') {
+      if (v.input === 'none' && v.placeholder !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['placeholder'], message: 'only allowed with input "text"' });
+      }
+      return;
+    }
     if (v.type !== 'mc') return;
     if (v.correctIndex >= v.options.length) {
       ctx.addIssue({ code: 'custom', path: ['correctIndex'], message: 'must point at one of the options' });
@@ -71,6 +86,7 @@ export type Exercise = ExerciseInput & { id: string };
 export type McExercise = Extract<Exercise, { type: 'mc' }>;
 export type TextExercise = Extract<Exercise, { type: 'text' }>;
 export type ParsonsExercise = Extract<Exercise, { type: 'parsons' }>;
+export type OpenExercise = Extract<Exercise, { type: 'open' }>;
 
 // 12 URL-safe characters, random: carries no information about order or correctness.
 export function newExerciseId(): string {

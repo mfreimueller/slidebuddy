@@ -22,15 +22,18 @@ import type {
   TeacherPresentationState,
   TeacherRunState,
 } from '../lib/api_types.js';
+import { openAnswers, openAnswersCsv } from '../lib/open_answers.js';
 import { getDeckRepo } from '../lib/decks/repo.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
 import { aggregate, type Distribution } from '../lib/grading.js';
 import { parseId, parseJson } from '../lib/http.js';
-import { getRoster } from '../lib/roster/index.js';
+import { getRoster, normalizeEmail } from '../lib/roster/index.js';
 import { kickParticipant, listParticipants } from '../lib/participants.js';
 import {
   createPresentation,
   endPresentation,
+  findForTeacher,
+  findPresentationById,
   goto,
   listForTeacher,
   requireLiveCode,
@@ -80,6 +83,7 @@ function toTeacherDistribution(d: Distribution, revealed: boolean): TeacherDistr
         groups: d.groups.map(({ answer, count }) => ({ answer, count })),
       };
     case 'parsons':
+    case 'open':
       return d;
   }
 }
@@ -215,6 +219,9 @@ for (const action of ['start', 'close', 'reveal'] as const) {
     if (deck.slides[slide - 1]?.kind !== 'exercise') {
       throw new AppError(400, 'NOT_AN_EXERCISE', 'This slide has no exercises.');
     }
+    if (action === 'reveal' && deck.slides[slide - 1]!.exercises.every((ex) => ex.type === 'open')) {
+      throw new AppError(409, 'NOTHING_TO_REVEAL', 'Open exercises have no solution to reveal.');
+    }
     if (action === 'start') {
       if (p.currentSlide !== slide) throw new AppError(409, 'NOT_ON_SLIDE', 'Go to the exercise slide before starting it.');
       await startRun(db, p.id, slide);
@@ -226,6 +233,44 @@ for (const action of ['start', 'close', 'reveal'] as const) {
     return c.json(await freshState(teacherId, p.id));
   });
 }
+
+/**
+ * The presenter of a running presentation, or any teacher of its course (also after the lesson:
+ * ended course presentations stay). Everybody else gets the same 404, so ids cannot be probed.
+ */
+async function requireOpenAnswersAccess(db: SQLInstance, teacher: { id: number; email: string }, id: number): Promise<Presentation> {
+  const own = await findForTeacher(db, teacher.id, id);
+  if (own) return own;
+  const p = await findPresentationById(db, id);
+  const course = p?.courseId ? getRoster()?.course(p.courseId) : undefined;
+  if (!p || !course || !course.teachers.includes(normalizeEmail(teacher.email))) {
+    throw new AppError(404, 'NOT_FOUND', 'Presentation not found.');
+  }
+  return p;
+}
+
+teacherPresentationRoutes.get('/:id/open-answers', async (c) => {
+  const db = getDb();
+  const p = await requireOpenAnswersAccess(db, c.get('teacher'), parseId(c.req.param('id')));
+  const raw = c.req.query('slide');
+  let slide: number | undefined;
+  if (raw !== undefined) {
+    slide = Number(raw);
+    if (!Number.isInteger(slide) || slide < 1) throw new AppError(400, 'VALIDATION', 'slide: must be a positive integer.');
+  }
+  return c.json(await openAnswers(db, p.id, await deckOf(p.deckSlug), slide));
+});
+
+teacherPresentationRoutes.get('/:id/open-answers.csv', async (c) => {
+  const db = getDb();
+  const p = await requireOpenAnswersAccess(db, c.get('teacher'), parseId(c.req.param('id')));
+  const csv = openAnswersCsv(await openAnswers(db, p.id, await deckOf(p.deckSlug)));
+  const filename = `${p.deckSlug.replace(/[^A-Za-z0-9 ._-]+/g, '_').trim() || 'deck'} open answers.csv`;
+  return c.body(csv, 200, {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+  });
+});
 
 teacherPresentationRoutes.post('/:id/participants/:pid/kick', async (c) => {
   const db = getDb();

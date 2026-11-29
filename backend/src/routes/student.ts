@@ -213,8 +213,10 @@ studentRoutes.get('/p/:code/deck-css', async (c) => {
 });
 
 /** Public ids of the solution lines, in solution order, for the parsons board. */
-function solutionOf(ex: Exercise, seed: number): ExerciseSolution {
+function solutionOf(ex: Exercise, seed: number): ExerciseSolution | null {
   switch (ex.type) {
+    case 'open':
+      return null;
     case 'mc':
       return { type: 'mc', correctIndex: ex.correctIndex };
     case 'text':
@@ -255,13 +257,19 @@ studentRoutes.get('/p/:code/slides/:i', async (c) => {
     if (run) {
       // The verdict stays hidden until the teacher reveals it.
       const own = await ownAnswers(db, run.id, participant.id);
+      const openIds = new Set(slide.exercises.filter((ex) => ex.type === 'open').map((ex) => ex.id));
       body.mine = {};
       for (const [exerciseId, a] of own) {
-        body.mine[exerciseId] = revealed ? { payload: a.payload, score: a.score, correct: a.correct } : { payload: a.payload };
+        // Open answers are never graded: no score or correct flag, not even once revealed.
+        body.mine[exerciseId] =
+          revealed && !openIds.has(exerciseId) ? { payload: a.payload, score: a.score, correct: a.correct } : { payload: a.payload };
       }
       if (revealed) {
         body.solutions = Object.fromEntries(
-          slide.exercises.map((ex) => [ex.id, solutionOf(ex, exerciseSeed(p.id, ex.id))])
+          slide.exercises.flatMap((ex) => {
+            const solution = solutionOf(ex, exerciseSeed(p.id, ex.id));
+            return solution ? [[ex.id, solution]] : [];
+          })
         );
       }
     }

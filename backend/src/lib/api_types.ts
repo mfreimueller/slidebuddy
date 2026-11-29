@@ -45,7 +45,9 @@ export interface TeacherDeckResponse {
 export type TeacherDistribution =
   | { kind: 'mc'; options: { text: string; count: number; correct?: boolean }[] }
   | { kind: 'text'; correctCount: number; wrongCount: number; groups: { answer: string; count: number; correct?: boolean }[] }
-  | { kind: 'parsons'; correctCount: number; averageScore: number };
+  | { kind: 'parsons'; correctCount: number; averageScore: number }
+  /** Texts only, in submission order; never names. `texts` is empty for input 'none'. */
+  | { kind: 'open'; input: 'text' | 'none'; count: number; texts: string[] };
 
 export interface TeacherRunState {
   slide: number;
@@ -79,6 +81,23 @@ export interface TeacherPresentationState {
   studentVisible: number[];
   participants: ParticipantView[];
   runs: TeacherRunState[];
+}
+
+/**
+ * GET /api/teacher/presentations/:id/open-answers[?slide=n]: the answers to `open` exercises with
+ * names (teacher only; never shown on the projector). Answers are newest first; exercises in deck order.
+ */
+export interface OpenAnswersResponse {
+  exercises: {
+    slide: number;
+    exerciseId: string;
+    title: string;
+    prompt: string;
+    input: 'text' | 'none';
+    answers: { name: string; text?: string; done?: true; submittedAt: string }[];
+    /** Names of the (not kicked) participants without an answer. */
+    missing: string[];
+  }[];
 }
 
 /** GET /api/teacher/decks/:slug/print: every printable slide (no exercise or dashboard slides). */
@@ -196,9 +215,9 @@ export interface StudentSlideResponse {
   exercises?: PublicExercise[];
   /** Exercise slides only: null when the slide was never started. */
   run?: { phase: RunPhase } | null;
-  /** The student's own answers by exercise id; score/correct only when revealed. */
+  /** The student's own answers by exercise id; score/correct only when revealed, never for `open` exercises. */
   mine?: Record<string, { payload: AnswerPayload; score?: number; correct?: boolean }>;
-  /** Only when the run is revealed. */
+  /** Only when the run is revealed; `open` exercises have none. */
   solutions?: Record<string, ExerciseSolution>;
 }
 

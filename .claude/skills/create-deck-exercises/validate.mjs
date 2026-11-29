@@ -163,7 +163,19 @@ function checkParsons(path, ex) {
   }
 }
 
-const checkers = { mc: checkMc, text: checkText, parsons: checkParsons };
+function checkOpen(path, ex) {
+  checkTitle(path, ex);
+  checkString(sub(path, 'prompt'), ex.prompt, { max: 2000 });
+  if (ex.input !== undefined && ex.input !== 'text' && ex.input !== 'none') {
+    bad(sub(path, 'input'), 'must be "text" or "none"');
+  }
+  if (ex.placeholder !== undefined) {
+    checkString(sub(path, 'placeholder'), ex.placeholder, { max: 120 });
+    if (ex.input === 'none') bad(sub(path, 'placeholder'), 'only allowed with input "text"');
+  }
+}
+
+const checkers = { mc: checkMc, text: checkText, parsons: checkParsons, open: checkOpen };
 const slides = extractSlides(markdown);
 let total = 0;
 slides.forEach((slide, s) => {
@@ -179,7 +191,7 @@ slides.forEach((slide, s) => {
     if (!ex || typeof ex !== 'object' || Array.isArray(ex)) return bad('', 'must be a JSON object');
     if (ex.id !== undefined) warn('', 'remove "id" — ids are generated from the deck');
     const check = checkers[ex.type];
-    if (!check) return bad('type', 'must be "mc", "text" or "parsons"');
+    if (!check) return bad('type', 'must be "mc", "text", "parsons" or "open"');
     check('', ex);
   });
 });
