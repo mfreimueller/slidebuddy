@@ -11,6 +11,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import SlideStage from '#lib/components/SlideStage.svelte';
 	import SlideView from '#lib/components/SlideView.svelte';
 	import TopBar from '#lib/components/TopBar.svelte';
 	import { slideTitle } from '#lib/live.svelte.js';
@@ -122,23 +123,19 @@
 					<Badge tone="info">Review</Badge>
 				</div>
 
-				{#if current}
-					<SlideView html={current.html} />
-				{:else}
-					<p class="t-body-m muted">There are no slides to show in this review.</p>
-				{/if}
-
-				<nav class="nav" aria-label="Slides">
-					<Button variant="secondary" size="l" disabled={pos <= 0} onclick={() => step(-1)}>
-						{#snippet icon()}<Icon name="arrow-left" />{/snippet}
-						<span class="lbl">Previous</span>
-					</Button>
-					<span class="posn t-label-m">Slide {total ? pos + 1 : 0} of {total}</span>
-					<Button variant="secondary" size="l" disabled={pos >= total - 1} onclick={() => step(1)}>
-						<span class="lbl">Next</span>
-						{#snippet icon()}<Icon name="arrow-right" />{/snippet}
-					</Button>
-				</nav>
+				<SlideStage
+					hasPrev={pos > 0}
+					hasNext={pos < total - 1}
+					onprev={() => step(-1)}
+					onnext={() => step(1)}
+					position="Slide {total ? pos + 1 : 0} of {total}"
+				>
+					{#if current}
+						<SlideView html={current.html} />
+					{:else}
+						<p class="t-body-m muted">There are no slides to show in this review.</p>
+					{/if}
+				</SlideStage>
 
 				<Button variant="secondary" size="l" block href={printHref}>Save as PDF</Button>
 
@@ -230,19 +227,6 @@
 	.titlebar :global(.badge) {
 		display: none;
 	}
-	.nav {
-		display: grid;
-		grid-template-columns: auto 1fr auto;
-		align-items: center;
-		gap: var(--space-3);
-	}
-	.posn {
-		text-align: center;
-		color: var(--color-text-secondary);
-	}
-	.lbl {
-		display: none;
-	}
 	.list-title {
 		margin: var(--space-3) 0 var(--space-2);
 		color: var(--color-text-muted);
@@ -312,13 +296,6 @@
 		}
 		.titlebar :global(.badge) {
 			display: inline-flex;
-		}
-		.nav {
-			grid-template-columns: auto auto auto;
-			justify-content: center;
-		}
-		.lbl {
-			display: inline;
 		}
 	}
 </style>

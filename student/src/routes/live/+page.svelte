@@ -9,6 +9,7 @@
 	import Button from '#lib/components/Button.svelte';
 	import ExerciseSlide from '#lib/components/ExerciseSlide.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import SlideStage from '#lib/components/SlideStage.svelte';
 	import SlideView from '#lib/components/SlideView.svelte';
 	import TopBar from '#lib/components/TopBar.svelte';
 	import { LiveViewer, slideTitle } from '#lib/live.svelte.js';
@@ -129,34 +130,30 @@
 					<Badge tone="live" dot>Live</Badge>
 				</div>
 
-				{#if answerNow}
-					<p class="banner answer" role="status">
-						<strong>Answer now</strong><span>Your teacher started this exercise.</span>
-					</p>
-				{/if}
-
-				{#if isExercise && slide && slide.kind === 'exercise'}
-					{#key `${st.deckVersion}:${current}`}
-						<ExerciseSlide {slide} onsubmit={submit} />
-					{/key}
-				{:else}
-					<SlideView html={slide?.html ?? null} />
-					{#if viewer?.slideError}<p class="err" role="alert">{viewer.slideError}</p>{/if}
-				{/if}
-
-				<nav class="nav" aria-label="Slides">
-					<Button variant="secondary" size="l" disabled={!hasPrev} onclick={() => viewer?.step(-1)}>
-						{#snippet icon()}<Icon name="arrow-left" />{/snippet}
-						<span class="lbl">Previous</span>
-					</Button>
-					<span class="pos t-label-m">
-						Slide {current}{onNewest ? ' · newest' : ` of ${newest}`}
-					</span>
-					<Button variant="secondary" size="l" disabled={!hasNext} onclick={() => viewer?.step(1)}>
-						<span class="lbl">Next</span>
-						{#snippet icon()}<Icon name="arrow-right" />{/snippet}
-					</Button>
-				</nav>
+				<SlideStage
+					fit={isExercise && slide?.kind === 'exercise' ? 'scroll' : 'slide'}
+					{hasPrev}
+					{hasNext}
+					onprev={() => viewer?.step(-1)}
+					onnext={() => viewer?.step(1)}
+					position="Slide {current}{onNewest ? ' · newest' : ` of ${newest}`}"
+				>
+					{#snippet banner()}
+						{#if answerNow}
+							<p class="banner answer" role="status">
+								<strong>Answer now</strong><span>Your teacher started this exercise.</span>
+							</p>
+						{/if}
+					{/snippet}
+					{#if isExercise && slide && slide.kind === 'exercise'}
+						{#key `${st.deckVersion}:${current}`}
+							<ExerciseSlide {slide} onsubmit={submit} />
+						{/key}
+					{:else}
+						<SlideView html={slide?.html ?? null} />
+						{#if viewer?.slideError}<p class="err" role="alert">{viewer.slideError}</p>{/if}
+					{/if}
+				</SlideStage>
 
 				{#if onNewest && lockedNumber}
 					<div class="note">
@@ -270,19 +267,6 @@
 		justify-content: space-between;
 		gap: var(--space-3);
 	}
-	.nav {
-		display: grid;
-		grid-template-columns: auto 1fr auto;
-		align-items: center;
-		gap: var(--space-3);
-	}
-	.pos {
-		text-align: center;
-		color: var(--color-text-secondary);
-	}
-	.lbl {
-		display: none;
-	}
 	.note {
 		display: flex;
 		gap: var(--space-3);
@@ -361,15 +345,6 @@
 		.titlebar,
 		.mobile-list {
 			display: none;
-		}
-		.nav {
-			grid-template-columns: 1fr;
-			grid-auto-flow: column;
-			grid-template-columns: auto auto auto;
-			justify-content: center;
-		}
-		.lbl {
-			display: inline;
 		}
 	}
 </style>
