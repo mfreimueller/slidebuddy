@@ -199,7 +199,7 @@ Do not add extra functionality yet!
 {
   "type": "text",
   "title": "Database in a unit test",
-  "prompt": "Which FIRST letter is violated when a test needs a running database?",
+  "prompt": "A unit test starts a database and takes 8 seconds. Which FIRST principle does it violate most directly? (one word)",
   "accepted": ["Fast", "F"]
 }
 ```
