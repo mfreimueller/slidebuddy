@@ -23,6 +23,7 @@ import { addTeacher } from '../src/lib/teachers.js';
 export interface TestTeacher {
   id: number;
   email: string;
+  token: string;
   call: (method: string, path: string, body?: unknown) => Promise<Response>;
 }
 
@@ -33,6 +34,7 @@ export async function signedInTeacher(db: SQLInstance, email: string, name: stri
   return {
     id: teacher.id,
     email: teacher.email,
+    token,
     call: async (method, path, body) =>
       app.request(path, {
         method,

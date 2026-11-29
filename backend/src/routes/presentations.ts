@@ -1,0 +1,203 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { getDb } from '../db/connection.js';
+import type { SQLInstance } from '../db/sql.js';
+import { AppError } from '../errors.js';
+import {
+  answeredByCount,
+  answersForExercise,
+  answerCounts,
+  closeRun,
+  revealRun,
+  runsForPresentation,
+  startRun,
+  type ExerciseRun,
+} from '../lib/answers.js';
+import type {
+  CreatePresentationResponse,
+  TeacherDeckResponse,
+  TeacherDistribution,
+  TeacherPresentationState,
+  TeacherRunState,
+} from '../lib/api_types.js';
+import { getDeckRepo } from '../lib/decks/repo.js';
+import type { RenderedDeck } from '../lib/decks/parse.js';
+import { aggregate, type Distribution } from '../lib/grading.js';
+import { parseId, parseJson } from '../lib/http.js';
+import { kickParticipant, listParticipants } from '../lib/participants.js';
+import {
+  createPresentation,
+  goto,
+  requireForTeacher,
+  touch,
+  type Presentation,
+} from '../lib/presentations.js';
+import { visibleSlides } from '../lib/visibility.js';
+import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
+
+export const teacherPresentationRoutes = new Hono<{ Variables: TeacherVariables }>();
+teacherPresentationRoutes.use('*', teacherAuth);
+
+const createSchema = z.object({ deck: z.string().min(1).max(100) });
+const slideSchema = z.object({ slide: z.number().int() });
+
+/** The deck of a presentation; it may have vanished from the repo since the presentation started. */
+async function deckOf(slug: string): Promise<RenderedDeck> {
+  const deck = await getDeckRepo().getDeck(slug);
+  if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'The deck of this presentation is no longer available.');
+  return deck;
+}
+
+/** The slide an exercise run keeps visible to students: the open one, or one the teacher is still on. */
+export function runningSlideOf(p: Presentation, runs: ExerciseRun[]): number | null {
+  const open = runs.find((r) => r.phase === 'open');
+  if (open) return open.slide;
+  return runs.some((r) => r.slide === p.currentSlide) ? p.currentSlide : null;
+}
+
+// Correct flags are only for the revealed phase; closed shows the shape of the answers only.
+function toTeacherDistribution(d: Distribution, revealed: boolean): TeacherDistribution {
+  if (revealed) return d;
+  switch (d.kind) {
+    case 'mc':
+      return { kind: 'mc', options: d.options.map(({ text, count }) => ({ text, count })) };
+    case 'text':
+      return {
+        kind: 'text',
+        correctCount: d.correctCount,
+        wrongCount: d.wrongCount,
+        groups: d.groups.map(({ answer, count }) => ({ answer, count })),
+      };
+    case 'parsons':
+      return d;
+  }
+}
+
+async function runState(db: SQLInstance, deck: RenderedDeck, run: ExerciseRun): Promise<TeacherRunState> {
+  const exercises = deck.slides[run.slide - 1]?.exercises ?? [];
+  const counts = await answerCounts(db, run.id);
+  const showDistribution = run.phase !== 'open';
+  return {
+    slide: run.slide,
+    phase: run.phase,
+    answeredBy: await answeredByCount(db, run.id),
+    exercises: await Promise.all(
+      exercises.map(async (ex) => {
+        const entry: TeacherRunState['exercises'][number] = { id: ex.id, answered: counts.get(ex.id) ?? 0 };
+        if (showDistribution) {
+          const answers = await answersForExercise(db, run.id, ex.id);
+          entry.distribution = toTeacherDistribution(aggregate(ex, answers), run.phase === 'revealed');
+        }
+        return entry;
+      })
+    ),
+  };
+}
+
+async function presentationState(db: SQLInstance, p: Presentation, deck: RenderedDeck): Promise<TeacherPresentationState> {
+  const runs = await runsForPresentation(db, p.id);
+  const kinds = deck.slides.map((s) => s.kind);
+  return {
+    id: p.id,
+    deckSlug: p.deckSlug,
+    title: deck.title,
+    liveCode: p.liveCode,
+    currentSlide: p.currentSlide,
+    maxReached: p.maxReached,
+    rev: p.rev,
+    deckVersion: deck.version,
+    slideCount: deck.slides.length,
+    studentVisible: visibleSlides(kinds, {
+      mode: 'live',
+      maxReached: p.maxReached,
+      runningSlide: runningSlideOf(p, runs),
+    }),
+    participants: await listParticipants(db, p.id),
+    runs: await Promise.all(runs.map((r) => runState(db, deck, r))),
+  };
+}
+
+/** Reloads after a mutation so the response carries the new rev. */
+async function freshState(teacherId: number, id: number): Promise<TeacherPresentationState> {
+  const db = getDb();
+  const p = await requireForTeacher(db, teacherId, id);
+  return presentationState(db, p, await deckOf(p.deckSlug));
+}
+
+teacherPresentationRoutes.post('/', async (c) => {
+  const { deck: slug } = await parseJson(c, createSchema);
+  if (!(await getDeckRepo().getDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+  const p = await createPresentation(getDb(), c.get('teacher').id, slug);
+  return c.json({ id: p.id, liveCode: p.liveCode } satisfies CreatePresentationResponse, 201);
+});
+
+teacherPresentationRoutes.get('/:id/deck', async (c) => {
+  const p = await requireForTeacher(getDb(), c.get('teacher').id, parseId(c.req.param('id')));
+  const deck = await deckOf(p.deckSlug);
+  const etag = `"${deck.version}"`;
+  if (c.req.header('If-None-Match') === etag) return c.body(null, 304, { ETag: etag });
+  const body: TeacherDeckResponse = {
+    slug: deck.slug,
+    title: deck.title,
+    version: deck.version,
+    css: deck.css,
+    slides: deck.slides.map(({ index, kind, html, exercises }) => ({ index, kind, html, exercises })),
+  };
+  // Not `public`: the response carries solutions.
+  c.header('ETag', etag);
+  c.header('Cache-Control', 'private, no-cache');
+  return c.json(body);
+});
+
+teacherPresentationRoutes.get('/:id', async (c) => {
+  const db = getDb();
+  const p = await requireForTeacher(db, c.get('teacher').id, parseId(c.req.param('id')));
+  // The teacher's 2 s poll is what keeps a presentation from expiring.
+  await touch(db, p.id);
+  return c.json(await presentationState(db, p, await deckOf(p.deckSlug)));
+});
+
+teacherPresentationRoutes.post('/:id/goto', async (c) => {
+  const db = getDb();
+  const teacherId = c.get('teacher').id;
+  const p = await requireForTeacher(db, teacherId, parseId(c.req.param('id')));
+  const { slide } = await parseJson(c, slideSchema);
+  const deck = await deckOf(p.deckSlug);
+  if (slide < 1 || slide > deck.slides.length) {
+    throw new AppError(400, 'VALIDATION', `slide: must be between 1 and ${deck.slides.length}.`);
+  }
+  if (!(await goto(db, p.id, slide))) throw new AppError(404, 'NOT_FOUND', 'Presentation not found.');
+  return c.json(await freshState(teacherId, p.id));
+});
+
+// start | close | reveal share validation: the slide has to be an exercise slide of this deck.
+for (const action of ['start', 'close', 'reveal'] as const) {
+  teacherPresentationRoutes.post(`/:id/exercise/${action}`, async (c) => {
+    const db = getDb();
+    const teacherId = c.get('teacher').id;
+    const p = await requireForTeacher(db, teacherId, parseId(c.req.param('id')));
+    const { slide } = await parseJson(c, slideSchema);
+    const deck = await deckOf(p.deckSlug);
+    if (deck.slides[slide - 1]?.kind !== 'exercise') {
+      throw new AppError(400, 'NOT_AN_EXERCISE', 'This slide has no exercises.');
+    }
+    if (action === 'start') {
+      if (p.currentSlide !== slide) throw new AppError(409, 'NOT_ON_SLIDE', 'Go to the exercise slide before starting it.');
+      await startRun(db, p.id, slide);
+    } else if (action === 'close') {
+      await closeRun(db, p.id, slide);
+    } else {
+      await revealRun(db, p.id, slide);
+    }
+    return c.json(await freshState(teacherId, p.id));
+  });
+}
+
+teacherPresentationRoutes.post('/:id/participants/:pid/kick', async (c) => {
+  const db = getDb();
+  const p = await requireForTeacher(db, c.get('teacher').id, parseId(c.req.param('id')));
+  if (!(await kickParticipant(db, p.id, parseId(c.req.param('pid'))))) {
+    throw new AppError(404, 'NOT_FOUND', 'Participant not found.');
+  }
+  return c.json({ ok: true });
+});

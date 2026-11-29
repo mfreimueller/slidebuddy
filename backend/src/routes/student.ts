@@ -1,0 +1,212 @@
+import { Hono, type Context } from 'hono';
+import { z } from 'zod';
+import { getDb } from '../db/connection.js';
+import { AppError } from '../errors.js';
+import { normaliseCode } from '../lib/access_code.js';
+import { findOpenRun, ownAnswerCount, ownAnswers, runsForPresentation, upsertAnswers } from '../lib/answers.js';
+import type {
+  ExerciseSolution,
+  JoinResponse,
+  LookupResponse,
+  StudentSlideResponse,
+  StudentState,
+  SubmitAnswersResponse,
+} from '../lib/api_types.js';
+import { assertNotGuessing, codeNotFound } from '../lib/code_guess.js';
+import type { RenderedDeck } from '../lib/decks/parse.js';
+import { getDeckRepo } from '../lib/decks/repo.js';
+import type { Exercise } from '../lib/exercises.js';
+import { answerSchema, exerciseSeed, grade, parsonsLines, publicView } from '../lib/grading.js';
+import { parseJson } from '../lib/http.js';
+import { cleanName, heartbeat, initials, joinPresentation } from '../lib/participants.js';
+import { findByLiveCode, type Presentation } from '../lib/presentations.js';
+import { findActiveReviewCode } from '../lib/review_codes.js';
+import { isSlideVisible, visibleSlides } from '../lib/visibility.js';
+import { studentAuth, type StudentVariables } from '../middleware/student_auth.js';
+import { runningSlideOf } from './presentations.js';
+
+export const studentRoutes = new Hono<{ Variables: StudentVariables }>();
+
+const lookupSchema = z.object({ code: z.string().max(40) });
+const joinSchema = z.object({ code: z.string().max(40), name: z.string().max(100) });
+const answersSchema = z.object({
+  slide: z.number().int().min(1),
+  answers: z
+    .array(z.object({ exerciseId: z.string().min(1).max(40), payload: answerSchema }))
+    .min(1)
+    .max(50),
+});
+
+async function deckOf(slug: string): Promise<RenderedDeck> {
+  const deck = await getDeckRepo().getDeck(slug);
+  if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'This deck is no longer available.');
+  return deck;
+}
+
+const deckTitle = async (slug: string): Promise<string> => (await getDeckRepo().getDeck(slug))?.title ?? slug;
+
+studentRoutes.post('/lookup', async (c) => {
+  const { code } = await parseJson(c, lookupSchema);
+  assertNotGuessing(c);
+  const normalised = normaliseCode(code);
+  const db = getDb();
+  if (normalised) {
+    const live = await findByLiveCode(db, normalised);
+    if (live) return c.json({ kind: 'live', title: await deckTitle(live.deckSlug) } satisfies LookupResponse);
+    const review = await findActiveReviewCode(db, normalised);
+    if (review) {
+      return c.json({ kind: 'review', title: await deckTitle(review.deckSlug), maxSlide: review.maxSlide } satisfies LookupResponse);
+    }
+  }
+  return codeNotFound(c);
+});
+
+studentRoutes.post('/join', async (c) => {
+  const body = await parseJson(c, joinSchema);
+  assertNotGuessing(c);
+  const normalised = normaliseCode(body.code);
+  const db = getDb();
+  const live = normalised ? await findByLiveCode(db, normalised) : null;
+  if (!live) {
+    if (normalised && (await findActiveReviewCode(db, normalised))) {
+      throw new AppError(400, 'USE_REVIEW', 'This is a review code. Open the review instead of joining.');
+    }
+    return codeNotFound(c);
+  }
+  const name = cleanName(body.name);
+  if (name.length < 1 || name.length > 60) {
+    throw new AppError(400, 'VALIDATION', 'name: please enter your name (max 60 characters).');
+  }
+  const joined = await joinPresentation(db, live.id, name);
+  return c.json({ token: joined.token, name: joined.name, initials: initials(joined.name) } satisfies JoinResponse, 201);
+});
+
+// Everything under /p/:code needs a participant of exactly that presentation.
+studentRoutes.use('/p/:code/*', studentAuth);
+
+async function presentationFor(c: Context<{ Variables: StudentVariables }>): Promise<Presentation> {
+  const code = normaliseCode(c.req.param('code') ?? '');
+  const p = code ? await findByLiveCode(getDb(), code) : null;
+  if (!p) throw new AppError(410, 'PRESENTATION_ENDED', 'This presentation has ended.');
+  if (c.get('participant').presentationId !== p.id) {
+    throw new AppError(403, 'FORBIDDEN', 'You are not part of this presentation.');
+  }
+  return p;
+}
+
+studentRoutes.get('/p/:code/state', async (c) => {
+  const db = getDb();
+  const participant = c.get('participant');
+  const p = await presentationFor(c);
+  await heartbeat(db, participant.id);
+  const deck = await deckOf(p.deckSlug);
+
+  // Answers do not bump rev, so the student's own answer count rides along in the ETag.
+  // The deck version too: a sync during the lesson does not bump rev either.
+  const etag = `"${p.rev}-${await ownAnswerCount(db, p.id, participant.id)}-${deck.version.slice(0, 12)}"`;
+  if (c.req.header('If-None-Match') === etag) return c.body(null, 304, { ETag: etag });
+
+  const runs = await runsForPresentation(db, p.id);
+  const kinds = deck.slides.map((s) => s.kind);
+  const open = runs.find((r) => r.phase === 'open');
+  const body: StudentState = {
+    rev: p.rev,
+    deckVersion: deck.version,
+    title: deck.title,
+    slideCount: deck.slides.length,
+    kinds,
+    visible: visibleSlides(kinds, { mode: 'live', maxReached: p.maxReached, runningSlide: runningSlideOf(p, runs) }),
+    running: open ? { slide: open.slide, phase: 'open' } : null,
+    status: 'live',
+  };
+  c.header('ETag', etag);
+  c.header('Cache-Control', 'no-cache');
+  return c.json(body);
+});
+
+studentRoutes.get('/p/:code/deck-css', async (c) => {
+  const p = await presentationFor(c);
+  const deck = await deckOf(p.deckSlug);
+  // The client passes ?v=<deckVersion>, so a given URL never changes content.
+  return c.body(deck.css, 200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
+});
+
+/** Public ids of the solution lines, in solution order, for the parsons board. */
+function solutionOf(ex: Exercise, seed: number): ExerciseSolution {
+  switch (ex.type) {
+    case 'mc':
+      return { type: 'mc', correctIndex: ex.correctIndex };
+    case 'text':
+      return { type: 'text', accepted: ex.accepted };
+    case 'parsons': {
+      const lines = parsonsLines(ex, seed);
+      const used = new Set<string>();
+      const order = ex.solution.map((want) => {
+        const hit = lines.find((l) => !used.has(l.id) && l.code === want.code && l.indent === want.indent)!;
+        used.add(hit.id);
+        return hit.id;
+      });
+      return { type: 'parsons', order };
+    }
+  }
+}
+
+studentRoutes.get('/p/:code/slides/:i', async (c) => {
+  const db = getDb();
+  const participant = c.get('participant');
+  const p = await presentationFor(c);
+  const deck = await deckOf(p.deckSlug);
+  const i = Number(c.req.param('i'));
+  const slide = Number.isInteger(i) ? deck.slides[i - 1] : undefined;
+  if (!slide) throw new AppError(404, 'NOT_FOUND', 'No such slide.');
+
+  const runs = await runsForPresentation(db, p.id);
+  const kinds = deck.slides.map((s) => s.kind);
+  const ctx = { mode: 'live', maxReached: p.maxReached, runningSlide: runningSlideOf(p, runs) } as const;
+  if (!isSlideVisible(kinds, ctx, i)) throw new AppError(403, 'SLIDE_LOCKED', 'This slide is not unlocked yet.');
+
+  const body: StudentSlideResponse = { index: slide.index, kind: slide.kind, html: slide.html };
+  if (slide.kind === 'exercise') {
+    const run = runs.find((r) => r.slide === i) ?? null;
+    const revealed = run?.phase === 'revealed';
+    body.exercises = slide.exercises.map((ex) => publicView(ex, exerciseSeed(p.id, ex.id)));
+    body.run = run ? { phase: run.phase } : null;
+    if (run) {
+      // The verdict stays hidden until the teacher reveals it.
+      const own = await ownAnswers(db, run.id, participant.id);
+      body.mine = {};
+      for (const [exerciseId, a] of own) {
+        body.mine[exerciseId] = revealed ? { payload: a.payload, score: a.score, correct: a.correct } : { payload: a.payload };
+      }
+      if (revealed) {
+        body.solutions = Object.fromEntries(
+          slide.exercises.map((ex) => [ex.id, solutionOf(ex, exerciseSeed(p.id, ex.id))])
+        );
+      }
+    }
+  }
+  return c.json(body);
+});
+
+studentRoutes.post('/p/:code/answers', async (c) => {
+  const db = getDb();
+  const participant = c.get('participant');
+  const p = await presentationFor(c);
+  const body = await parseJson(c, answersSchema);
+  const open = await findOpenRun(db, p.id);
+  if (!open || open.slide !== body.slide) throw new AppError(409, 'NOT_OPEN', 'This exercise is not open for answers.');
+
+  const deck = await deckOf(p.deckSlug);
+  const exercises = new Map((deck.slides[body.slide - 1]?.exercises ?? []).map((ex) => [ex.id, ex]));
+  const seen = new Set<string>();
+  const graded = body.answers.map((a) => {
+    const ex = exercises.get(a.exerciseId);
+    if (!ex) throw new AppError(400, 'VALIDATION', 'exerciseId: does not belong to this slide.');
+    if (seen.has(a.exerciseId)) throw new AppError(400, 'VALIDATION', 'exerciseId: answered twice.');
+    seen.add(a.exerciseId);
+    if (ex.type !== a.payload.type) throw new AppError(400, 'VALIDATION', 'payload: does not match the exercise type.');
+    return { exerciseId: a.exerciseId, payload: a.payload, score: grade(ex, a.payload, exerciseSeed(p.id, ex.id)) };
+  });
+  const submittedAt = await upsertAnswers(db, open.id, participant.id, graded);
+  return c.json({ submittedAt: submittedAt.toISOString() } satisfies SubmitAnswersResponse);
+});
