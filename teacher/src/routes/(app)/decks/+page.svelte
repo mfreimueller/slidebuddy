@@ -9,6 +9,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { groupDecks, topFolder, topFolders } from '#lib/decks.js';
+	import { downloadAllDecks, downloadDeck } from '#lib/deckDownload.js';
 	import { presentDeck } from '#lib/presentDeck.js';
 	import type { DeckListing, DeckSummary, PresentationListItem } from '#lib/types.js';
 
@@ -75,6 +76,15 @@
 		}
 	}
 
+	async function save(job: Promise<void>) {
+		actionError = null;
+		try {
+			await job;
+		} catch (e) {
+			actionError = errorText(e, t.decks.downloadFailed);
+		}
+	}
+
 	async function remove() {
 		if (!deleteDeck) return;
 		deleting = true;
@@ -95,6 +105,7 @@
 
 <PageHeader title={t.decks.title} subtitle={t.decks.subtitle}>
 	{#snippet actions()}
+		<Button variant="secondary" onclick={() => save(downloadAllDecks())}>{t.decks.downloadAll}</Button>
 		<Button onclick={() => openForm('new')}>
 			{#snippet icon()}<Icon name="plus" size={18} />{/snippet}
 			{t.decks.newDeck}
@@ -140,6 +151,7 @@
 							onduplicate={() => duplicate(deck)}
 							onrename={() => openForm('rename', deck)}
 							onfolder={() => openForm('folder', deck)}
+							ondownload={(kind) => save(downloadDeck(deck.slug, kind))}
 							ondelete={() => {
 								deleteDeck = deck;
 								deleteError = null;

@@ -615,6 +615,30 @@ export class DeckStore {
     return res.affectedRows > 0;
   }
 
+  /** Slugs of every deck that is not deleted. */
+  async listSlugs(): Promise<string[]> {
+    const rows = await this.db()<{ slug: string }[]>`SELECT slug FROM decks WHERE deleted_at IS NULL ORDER BY slug`;
+    return rows.map((r) => r.slug);
+  }
+
+  /** A deck's source files (markdown and all assets) for download; null for an unknown or deleted deck. */
+  async exportDeck(slug: string): Promise<DeckExport | null> {
+    if (!SLUG_PATTERN.test(slug)) return null;
+    const db = this.db();
+    const rows = await db<{ id: number; folder: string; markdown: string }[]>`SELECT id, folder, markdown FROM decks WHERE slug = ${slug} AND deleted_at IS NULL`;
+    const row = rows[0];
+    if (!row) return null;
+    const assets = await db<{ path: string; bytes: Buffer }[]>`
+      SELECT a.path, b.bytes FROM deck_assets a JOIN deck_blobs b ON b.sha256 = a.sha256 WHERE a.deck_id = ${row.id} ORDER BY a.path
+    `;
+    return { slug, folder: row.folder, markdown: row.markdown, assets: assets.map((a) => ({ path: a.path, bytes: Buffer.from(a.bytes) })) };
+  }
+
+  /** The global Marp themes (name and CSS). */
+  async exportThemes(): Promise<{ name: string; css: string }[]> {
+    return this.db()<{ name: string; css: string }[]>`SELECT name, css FROM deck_themes ORDER BY name`;
+  }
+
   /** Renders the whole markdown (front matter and directives apply) and returns authoring slide `slide` (1-based); null when there is no such slide. No writes. */
   async previewSlide(slug: string, markdown: string, slide: number): Promise<SlidePreview | null> {
     const themes = await this.loadThemes(this.db());
@@ -764,6 +788,13 @@ async function replaceAssets(
 // ---- editing helpers (pure) ----
 
 const COPY_PREFIX = 'Kopie von ';
+
+export interface DeckExport {
+  slug: string;
+  folder: string;
+  markdown: string;
+  assets: { path: string; bytes: Buffer }[];
+}
 
 export interface DeckAssetInfo {
   path: string;

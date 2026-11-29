@@ -12,6 +12,7 @@
 	import PreviewPanel from '#lib/components/editor/PreviewPanel.svelte';
 	import SlideRail from '#lib/components/editor/SlideRail.svelte';
 	import { EditorSession } from '#lib/editor/session.svelte.js';
+	import { downloadDeck } from '#lib/deckDownload.js';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import { presentDeck } from '#lib/presentDeck.js';
 
@@ -73,6 +74,16 @@
 		addOpen = true;
 	}
 
+	async function saveDownload(kind: 'md' | 'zip') {
+		presentError = null;
+		await session.flush();
+		try {
+			await downloadDeck(session.slug, kind);
+		} catch (e) {
+			presentError = errorText(e, t.decks.downloadFailed);
+		}
+	}
+
 	async function present() {
 		presenting = true;
 		presentError = null;
@@ -96,7 +107,7 @@
 
 {#if session.loaded}
 	<div class="editor">
-		<EditorTopBar {session} {presenting} onpresent={present} />
+		<EditorTopBar {session} {presenting} onpresent={present} ondownload={saveDownload} />
 		{#if presentError}<p class="banner t-body-s" role="alert">{presentError}</p>{/if}
 		<div class="body" class:wide={session.mode === 'markdown'}>
 			<SlideRail {session} onadd={openAdd} onenter={focusPanel} />

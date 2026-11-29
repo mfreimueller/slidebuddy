@@ -15,9 +15,10 @@
 		onduplicate: () => void;
 		onrename: () => void;
 		onfolder: () => void;
+		ondownload: (kind: 'md' | 'zip') => void;
 		ondelete: () => void;
 	}
-	let { deck, live, starting, onpresent, onduplicate, onrename, onfolder, ondelete }: Props = $props();
+	let { deck, live, starting, onpresent, onduplicate, onrename, onfolder, ondownload, ondelete }: Props = $props();
 
 	let menuOpen = $state(false);
 	let menuPos = $state({ x: 0, y: 0 });
@@ -25,6 +26,8 @@
 		{ label: t.decks.duplicate, onselect: onduplicate },
 		{ label: t.decks.rename, onselect: onrename },
 		{ label: t.decks.changeFolder, onselect: onfolder },
+		{ label: t.decks.downloadMd, onselect: () => ondownload('md') },
+		{ label: t.decks.downloadZip, onselect: () => ondownload('zip') },
 		{ label: t.decks.delete, danger: true, onselect: ondelete }
 	]);
 

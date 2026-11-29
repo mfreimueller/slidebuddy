@@ -226,6 +226,8 @@ come later), editing themes in the app, PowerPoint import, exporting back to git
 
 ## 8. Tasks
 
+Status (2026-11-29): T1–T7 done.
+
 | # | Task | Depends |
 |---|---|---|
 | T1 | Migration + `DeckStore` (DB, blobs, snapshots, themes, render cache), switch all call sites from `DeckRepo`, presentations pin a snapshot at start, archived pins via snapshot; DB fixture loader for tests | – |

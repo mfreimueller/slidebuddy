@@ -12,6 +12,13 @@ students are pulled in.
   Teachers assign decks per course, set how far each deck is unlocked, and can revoke single students.
 - **Participation**: per course presentation the teacher sees who joined and how many exercises each student
   answered (CSV export). Data is kept until the school year is deleted.
+- **Deck editor**: teachers create and edit decks in the app. A form per slide type (title, bullets, code, image,
+  two columns, background, exercises with builders for multiple choice, text answer, Parsons puzzle and open
+  question) with a live preview, plus a Markdown mode for a slide or the whole deck. Edits save automatically; a
+  running presentation keeps the version it started with. Decks are plain Marp Markdown underneath.
+- **Import and download**: the import tool bulk-loads a checkout of a deck repo into the database. Every deck can be
+  downloaded as `.md` or `.zip` (Markdown plus images), and **Download all (.zip)** on the deck list exports every
+  deck and theme in the layout the import tool reads: a safety net and a way back into git.
 - **Ad-hoc presentations** still work: a QR code / short live code, anonymous, results deleted at the end;
   afterwards a revocable review code can be created.
 - Classes, courses and students come from JSON files ([`docs/roster.md`](docs/roster.md)) until PensumSuite

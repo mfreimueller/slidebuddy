@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AppError } from '../errors.js';
 import type { DeckPrintResponse, RenderSlideResponse } from '../lib/api_types.js';
 import { isArchived } from '../lib/courses.js';
+import { allDecksZip, deckZip, safeFileName } from '../lib/decks/download.js';
 import { getDeckStore, MAX_ASSET_BYTES } from '../lib/decks/store.js';
 import { parseJson } from '../lib/http.js';
 import { getRoster } from '../lib/roster/index.js';
@@ -124,6 +125,29 @@ teacherDeckRoutes.delete('/:slug/assets/*', async (c) => {
   const rel = assetPath(c, `/${slug}/assets/`);
   if (rel === null || !(await getDeckStore().removeAsset(slug, rel))) throw new AppError(404, 'NOT_FOUND', 'No such deck or asset.');
   return c.body(null, 204);
+});
+
+// ---- Downloads (safety net, docs/spec-deck-editor.md §7) ----
+
+const attachment = (type: string, name: string): Record<string, string> => ({
+  'Content-Type': type,
+  'Content-Disposition': `attachment; filename="${safeFileName(name)}"`,
+  'Cache-Control': 'no-store',
+});
+
+teacherDeckRoutes.get('/download-all.zip', (c) => {
+  const day = new Date().toISOString().slice(0, 10);
+  return new Response(allDecksZip(getDeckStore()), { headers: attachment('application/zip', `slidebuddy-decks-${day}.zip`) });
+});
+
+teacherDeckRoutes.get('/:slug/download.md', async (c) => {
+  const deck = deckOr404(await getDeckStore().exportDeck(c.req.param('slug')));
+  return new Response(deck.markdown, { headers: attachment('text/markdown; charset=utf-8', `${deck.slug}.md`) });
+});
+
+teacherDeckRoutes.get('/:slug/download.zip', async (c) => {
+  const deck = deckOr404(await getDeckStore().exportDeck(c.req.param('slug')));
+  return new Response(deckZip(deck), { headers: attachment('application/zip', `${deck.slug}.zip`) });
 });
 
 // PDF export without starting a presentation: only plain slides, never exercises or dashboards.

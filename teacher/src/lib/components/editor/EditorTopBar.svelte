@@ -3,14 +3,28 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Button from '../Button.svelte';
 	import Icon from '../Icon.svelte';
+	import Menu, { type MenuItem } from '../Menu.svelte';
 	import SaveBadge from './SaveBadge.svelte';
 
 	interface Props {
 		session: EditorSession;
 		presenting: boolean;
 		onpresent: () => void;
+		ondownload: (kind: 'md' | 'zip') => void;
 	}
-	let { session, presenting, onpresent }: Props = $props();
+	let { session, presenting, onpresent, ondownload }: Props = $props();
+
+	let menuOpen = $state(false);
+	let menuPos = $state({ x: 0, y: 0 });
+	const items = $derived<MenuItem[]>([
+		{ label: t.decks.downloadMd, onselect: () => ondownload('md') },
+		{ label: t.decks.downloadZip, onselect: () => ondownload('zip') }
+	]);
+	function toggleMenu(e: MouseEvent) {
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		menuPos = { x: r.right - 200, y: r.bottom + 4 };
+		menuOpen = !menuOpen;
+	}
 
 	const summary = $derived(
 		t.editor.summary(
@@ -33,10 +47,10 @@
 	<div class="grow"></div>
 
 	<div class="history" role="group" aria-label="{t.editor.undo} / {t.editor.redo}">
-		<button type="button" disabled={!session.canUndo} aria-label={t.editor.undo} title="{t.editor.undo} (Strg/⌘+Z)" onclick={() => session.undo()}>
+		<button type="button" disabled={!session.canUndo} aria-label={t.editor.undo} title={t.editor.undoTitle} onclick={() => session.undo()}>
 			<Icon name="undo" size={18} />
 		</button>
-		<button type="button" disabled={!session.canRedo} aria-label={t.editor.redo} title="{t.editor.redo} (Strg/⌘+Umschalt+Z)" onclick={() => session.redo()}>
+		<button type="button" disabled={!session.canRedo} aria-label={t.editor.redo} title={t.editor.redoTitle} onclick={() => session.redo()}>
 			<Icon name="redo" size={18} />
 		</button>
 	</div>
@@ -52,6 +66,11 @@
 		{t.common.present}
 		{#snippet icon()}<Icon name="play" size={14} />{/snippet}
 	</Button>
+
+	<button type="button" class="more" aria-label={t.editor.moreActions} aria-haspopup="menu" aria-expanded={menuOpen} onclick={toggleMenu}>
+		<Icon name="more" size={18} />
+	</button>
+	<Menu open={menuOpen} {items} label={t.editor.moreActions} pos={menuPos} onclose={() => (menuOpen = false)} />
 </header>
 
 <style>
@@ -110,6 +129,21 @@
 	.history button:disabled {
 		opacity: 0.35;
 		cursor: default;
+	}
+	.more {
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+	.more:hover {
+		background: var(--color-bg-subtle);
 	}
 	.mode {
 		display: inline-flex;

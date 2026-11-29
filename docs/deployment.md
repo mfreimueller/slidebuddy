@@ -282,6 +282,15 @@ change old courses. An archived year can be deleted in the teacher app (Courses 
 all course data of the year (codes, assignments, participation, answers, sign-ins no longer needed). The roster
 files are not touched: remove the folder yourself afterwards.
 
+**Backing up the decks:** the database (`mysqldump`, step 0) is the real backup. As a second, human-readable safety
+net, **Alle herunterladen (.zip)** (Download all) on the teacher app's deck list (Foliensätze) downloads every
+non-deleted deck as `<folder>/<slug>/deck.md` with its images, plus the themes as `themes/<name>.css`
+(`GET /api/teacher/decks/download-all.zip`, teacher login required). That is the layout the import tool reads: unpack
+the zip into a git checkout, commit it, and `decks:import` brings it back (a `slug:` line is added to the front matter
+of a deck where the folder path would otherwise give another slug, so course assignments survive). A single deck is
+available as `.md` or `.zip` from its row menu and the editor's top bar. Download all regularly (for example before
+upgrades) and keep the zip with your other backups; deleted decks and old snapshots are not included.
+
 Route `/api` to the backend:
 
 ```bash

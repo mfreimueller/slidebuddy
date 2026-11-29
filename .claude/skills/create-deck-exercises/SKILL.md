@@ -6,6 +6,14 @@ description: Writes SlideBuddy exercise blocks (multiple choice, text answer, Pa
 # Write SlideBuddy exercises inside a Marp deck
 
 SlideBuddy presents standard Marp decks (markdown, slides separated by `---`).
+Decks live in SlideBuddy's database, not in git. Teachers can write exercises
+directly in the **deck editor** (Übung slides have forms for multiple choice,
+text answer, Parsons puzzle and open question). This skill is for writing
+the same exercises as Markdown: paste the result into the editor's **Markdown
+mode** (one slide or the whole deck), or put it in a `deck.md` that the
+**import tool** loads (`npm run decks:import`, see `docs/deployment.md`). The
+validator below still applies in both cases and uses the server's rules.
+
 The one extension is a fenced code block with the info string `exercise` that
 holds one exercise as JSON. These are short formative checks
 ("Wissensfestigung") used live during a presentation: one concept each,
@@ -25,8 +33,9 @@ solvable in under two minutes on a phone.
   top of the file is not a separator. Do not put `---` inside an exercise.
 - Each fence holds exactly one JSON object (not an array, no comments, no
   trailing commas). Do not add an `id`; ids are derived from the deck.
-- Invalid JSON or a schema violation rejects the **whole deck** on sync, and
-  the error names the slide, e.g. `Slide 7, exercise 2: ...`.
+- Invalid JSON or a schema violation makes the deck unpresentable (the editor
+  stores it but keeps serving the last version that rendered, and the import
+  reports an error); the error names the slide, e.g. `Slide 7, exercise 2: ...`.
 - Exercise slides are not visible to students in review mode or in PDF exports.
 
 ````md
@@ -131,8 +140,10 @@ JSON escaping: a `"` inside a string is `\"`, a backslash is `\\`.
    exercise slides go, how many exercises of which types, difficulty, whether
    red herrings are wanted. When converting existing questions, keep the
    teacher's wording where it is already good.
-2. Insert the exercise slides into the `.md` deck (or write a new deck), using
-   the format above.
+2. Insert the exercise slides into the deck's Markdown (or write a new
+   `deck.md`), using the format above. For a deck that already is in
+   SlideBuddy, the teacher can copy its Markdown from the editor's Markdown
+   mode or download it (`Herunterladen (.md)`) to hand it to you.
 3. Validate it: `node .claude/skills/create-deck-exercises/validate.mjs <deck.md>`.
    It lists the exercise slides it found (slides counted like Marp) and checks
    every block with the same rules as the server (`backend/src/lib/exercises.ts`).
@@ -140,5 +151,6 @@ JSON escaping: a `"` inside a string is `\"`, a backslash is `\\`.
 4. Mentally run each solution once; check that each mc has exactly one
    defensibly correct option and each text prompt has an unambiguous short
    answer.
-5. Tell the teacher which slides were added or changed. The deck reaches
-   SlideBuddy through the teacher's deck repository sync.
+5. Tell the teacher which slides were added or changed and how to get them in:
+   paste them in the deck editor's Markdown mode (slide or deck), or, for a
+   whole new deck, import the `deck.md` with the import tool.
