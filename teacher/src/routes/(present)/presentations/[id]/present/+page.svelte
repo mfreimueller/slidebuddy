@@ -20,7 +20,7 @@
 	const shownAvatars = $derived(onlinePeople.slice(0, MAX_AVATARS));
 	const extra = $derived(Math.max(0, onlinePeople.length - MAX_AVATARS));
 
-	const slide = $derived(ps?.currentSlide ?? 1);
+	const slide = $derived(live.slide);
 	const kind = $derived(deck?.slides[slide - 1]?.kind);
 	const sourceSlide = $derived(kind === 'dashboard' ? slide - 1 : slide);
 	const run = $derived(live.run(sourceSlide));

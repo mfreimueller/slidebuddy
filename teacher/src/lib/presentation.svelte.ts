@@ -82,12 +82,43 @@ export class LivePresentation {
 		}
 	}
 
+	/** Slide the presenter wants to be on, while a navigation is not yet confirmed by the server. */
+	target = $state<number | null>(null);
+	private flushing: Promise<void> | null = null;
+
+	/** The slide to show: the optimistic target while navigating, else the server's. */
+	get slide(): number {
+		return this.target ?? this.state?.currentSlide ?? 1;
+	}
+
+	/**
+	 * Navigate without dropping presses: the target updates at once, at most one request
+	 * is in flight, and when it returns the latest target is sent if it changed.
+	 */
 	goto(slide: number): Promise<void> {
 		if (!this.state || slide < 1 || slide > this.state.slideCount) return Promise.resolve();
-		return this.act('/goto', { slide });
+		this.target = slide;
+		this.flushing ??= this.flush().finally(() => (this.flushing = null));
+		return this.flushing;
 	}
-	next = () => this.goto((this.state?.currentSlide ?? 0) + 1);
-	previous = () => this.goto((this.state?.currentSlide ?? 2) - 1);
+
+	private async flush(): Promise<void> {
+		while (this.target !== null) {
+			const sending = this.target;
+			try {
+				this.apply(await api<TeacherPresentationState>(`/teacher/presentations/${this.id}/goto`, { method: 'POST', body: { slide: sending } }));
+				this.error = null;
+			} catch (e) {
+				this.error = e instanceof ApiError ? e.message : 'The action failed.';
+				this.target = null;
+				return;
+			}
+			if (this.target === sending) this.target = null;
+		}
+	}
+
+	next = () => this.goto(this.slide + 1);
+	previous = () => this.goto(this.slide - 1);
 	startExercise = (slide: number) => this.act('/exercise/start', { slide });
 	closeExercise = (slide: number) => this.act('/exercise/close', { slide });
 	revealExercise = (slide: number) => this.act('/exercise/reveal', { slide });
