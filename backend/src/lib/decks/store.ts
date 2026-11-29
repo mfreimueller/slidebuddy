@@ -81,6 +81,8 @@ interface DeckRow {
   slideCount: number;
   exerciseSlideCount: number;
   parseError: string | null;
+  goodMarkdown: string | null;
+  goodRevision: number | null;
   updatedAt: Date;
   updatedBy: string | null;
   source: DeckSource;
@@ -95,11 +97,12 @@ const sha256 = (...parts: (string | Buffer)[]) => {
 const SUMMARY_SQL = `
   SELECT d.id, d.slug, d.folder, d.title, d.markdown, d.revision, d.slide_count AS slideCount,
          d.exercise_slide_count AS exerciseSlideCount, d.parse_error AS parseError,
+         d.good_markdown AS goodMarkdown, d.good_revision AS goodRevision,
          d.updated_at AS updatedAt, t.display_name AS updatedBy, d.source
   FROM decks d LEFT JOIN teachers t ON t.id = d.updated_by
 `;
 // The summary never needs the markdown; list() selects this one.
-const LIST_SQL = SUMMARY_SQL.replace('d.markdown, ', "'' AS markdown, ");
+const LIST_SQL = SUMMARY_SQL.replace('d.markdown, ', "'' AS markdown, ").replace('d.good_markdown AS goodMarkdown', 'NULL AS goodMarkdown');
 
 function toSummary(r: DeckRow): DeckSummary {
   return {
@@ -183,8 +186,8 @@ export class DeckStore {
 
   /**
    * The deck at its current revision, rendered. If that revision does not render, the last version
-   * that did (in memory, else the newest snapshot that still renders); null for an unknown slug or
-   * a deck that never rendered.
+   * that did (persisted as `good_markdown`; else in memory, else the newest snapshot that still
+   * renders); null for an unknown slug or a deck that never rendered.
    */
   async getDeck(slug: string): Promise<RenderedDeck | null> {
     if (!SLUG_PATTERN.test(slug)) return null;
@@ -202,6 +205,19 @@ export class DeckStore {
       this.good.set(slug, deck);
       return deck;
     } catch {
+      // The current revision does not render: serve the persisted last good version.
+      if (row.goodMarkdown !== null && row.goodRevision !== null) {
+        const goodKey = `${slug}@good${row.goodRevision}@${themes.stamp}`;
+        const goodHit = this.current.get(goodKey);
+        if (goodHit) return goodHit;
+        try {
+          const deck = this.render(slug, row.goodMarkdown, `/api/decks/${slug}/assets`, sha256(slug, 'good', String(row.goodRevision), themes.stamp).slice(0, 16), themes);
+          this.current.set(goodKey, deck);
+          return deck;
+        } catch {
+          // The good version no longer renders either (themes changed): fall through.
+        }
+      }
       return this.good.get(slug) ?? (await this.latestRenderableSnapshot(db, row.id, slug));
     }
   }
@@ -263,22 +279,28 @@ export class DeckStore {
   /**
    * The snapshot of the deck's current content, created on first use and reused while markdown,
    * assets and themes stay the same (deduplicated by hash). A deck whose current revision does not
-   * render is snapshotted at its newest earlier snapshot instead. Throws 404 DECK_NOT_FOUND for an
+   * render is snapshotted at its last good version (`good_markdown`) instead. Throws 404 DECK_NOT_FOUND for an
    * unknown deck and 409 DECK_INVALID when nothing renderable exists.
    */
   async snapshot(slug: string): Promise<number> {
     const db = this.db();
     const rows = SLUG_PATTERN.test(slug)
-      ? await db<{ id: number; markdown: string; revision: number; parseError: string | null }[]>`
-          SELECT id, markdown, revision, parse_error AS parseError FROM decks WHERE slug = ${slug} AND deleted_at IS NULL
+      ? await db<{ id: number; markdown: string; revision: number; parseError: string | null; goodMarkdown: string | null; goodRevision: number | null }[]>`
+          SELECT id, markdown, revision, parse_error AS parseError, good_markdown AS goodMarkdown, good_revision AS goodRevision
+          FROM decks WHERE slug = ${slug} AND deleted_at IS NULL
         `
       : [];
     const deck = rows[0];
     if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
     if (deck.parseError) {
-      const last = await db<{ id: number }[]>`SELECT id FROM deck_snapshots WHERE deck_id = ${deck.id} ORDER BY id DESC LIMIT 1`;
-      if (last[0]) return Number(last[0].id);
-      throw new AppError(409, 'DECK_INVALID', `This deck does not render: ${deck.parseError}`);
+      // Snapshot the last version that rendered, if there is one.
+      if (deck.goodMarkdown === null || deck.goodRevision === null) {
+        const last = await db<{ id: number }[]>`SELECT id FROM deck_snapshots WHERE deck_id = ${deck.id} ORDER BY id DESC LIMIT 1`;
+        if (last[0]) return Number(last[0].id);
+        throw new AppError(409, 'DECK_INVALID', `This deck does not render: ${deck.parseError}`);
+      }
+      deck.markdown = deck.goodMarkdown;
+      deck.revision = Number(deck.goodRevision);
     }
     const themes = await this.loadThemes(db);
     const assetRows = await db<{ path: string; sha256: string }[]>`SELECT path, sha256 FROM deck_assets WHERE deck_id = ${deck.id}`;
@@ -352,9 +374,9 @@ export class DeckStore {
       if (!prev) {
         const res = await tx`
           INSERT INTO decks (slug, folder, title, markdown, revision, slide_count, exercise_slide_count, parse_error,
-                             created_at, created_by, updated_at, updated_by, source, imported_hash)
+                             good_markdown, good_revision, created_at, created_by, updated_at, updated_by, source, imported_hash)
           VALUES (${slug}, ${folder}, ${title.slice(0, 200)}, ${markdown}, 1, ${slideCount}, ${exerciseSlideCount}, ${error},
-                  ${now}, ${by}, ${now}, ${by}, ${source}, ${importedHash})
+                  ${rendered ? markdown : null}, ${rendered ? 1 : null}, ${now}, ${by}, ${now}, ${by}, ${source}, ${importedHash})
         `;
         const id = res.lastInsertRowid;
         await replaceAssets(tx, id, files, assetMap, now);
@@ -371,6 +393,7 @@ export class DeckStore {
       await tx`
         UPDATE decks SET folder = ${folder}, title = ${title.slice(0, 200)}, markdown = ${markdown}, revision = ${revision},
                slide_count = ${slideCount}, exercise_slide_count = ${exerciseSlideCount}, parse_error = ${error},
+               good_markdown = IF(${rendered !== null}, ${markdown}, good_markdown), good_revision = IF(${rendered !== null}, ${revision}, good_revision),
                updated_at = ${now}, updated_by = ${by}, deleted_at = NULL, imported_hash = COALESCE(${importedHash}, imported_hash)
         WHERE id = ${prev.id}
       `;
@@ -499,12 +522,17 @@ export class DeckStore {
       const result = (rev: number): SaveSourceResult => ({ revision: rev, title, slideCount, exerciseSlideCount, ...(error ? { error } : {}) });
       if (prev.markdown === markdown) {
         // Nothing to store, but keep parse_error in step (a theme may have changed since).
-        await tx`UPDATE decks SET parse_error = ${error?.message ?? null} WHERE id = ${prev.id}`;
+        await tx`
+          UPDATE decks SET parse_error = ${error?.message ?? null},
+                 good_markdown = IF(${rendered !== null}, ${markdown}, good_markdown), good_revision = IF(${rendered !== null}, ${revision}, good_revision)
+          WHERE id = ${prev.id}
+        `;
         return result(revision);
       }
       await tx`
         UPDATE decks SET markdown = ${markdown}, revision = ${revision + 1}, title = ${title.slice(0, 200)},
                slide_count = ${slideCount}, exercise_slide_count = ${exerciseSlideCount}, parse_error = ${error?.message ?? null},
+               good_markdown = IF(${rendered !== null}, ${markdown}, good_markdown), good_revision = IF(${rendered !== null}, ${revision + 1}, good_revision),
                updated_at = ${now}, updated_by = ${teacherId}
         WHERE id = ${prev.id}
       `;
@@ -548,6 +576,7 @@ export class DeckStore {
         await tx`
           UPDATE decks SET folder = ${folder}, title = ${(rendered ? rendered.title : patch.title).slice(0, 200)}, markdown = ${markdown},
                  revision = ${Number(prev.revision) + 1}, parse_error = ${error?.message ?? null},
+                 good_markdown = IF(${rendered !== null}, ${markdown}, good_markdown), good_revision = IF(${rendered !== null}, ${Number(prev.revision) + 1}, good_revision),
                  slide_count = IF(${rendered !== null}, ${rendered ? rendered.slides.filter((s) => s.kind !== 'dashboard').length : 0}, slide_count),
                  exercise_slide_count = IF(${rendered !== null}, ${rendered ? rendered.slides.filter((s) => s.kind === 'exercise').length : 0}, exercise_slide_count),
                  updated_at = ${now}, updated_by = ${teacherId}
@@ -661,9 +690,9 @@ export class DeckStore {
         await db.begin(async (tx) => {
           const res = await tx`
             INSERT INTO decks (slug, folder, title, markdown, revision, slide_count, exercise_slide_count, parse_error,
-                               created_at, created_by, updated_at, updated_by, source)
+                               good_markdown, good_revision, created_at, created_by, updated_at, updated_by, source)
             VALUES (${slug}, ${folder}, ${(rendered ? rendered.title : title).slice(0, 200)}, ${markdown}, 1, ${slideCount}, ${exerciseSlideCount},
-                    ${error?.message ?? null}, ${now}, ${teacherId}, ${now}, ${teacherId}, 'app')
+                    ${error?.message ?? null}, ${rendered ? markdown : null}, ${rendered ? 1 : null}, ${now}, ${teacherId}, ${now}, ${teacherId}, 'app')
           `;
           if (copyAssetsFrom !== null) {
             await tx`INSERT INTO deck_assets (deck_id, path, sha256) SELECT ${res.lastInsertRowid}, path, sha256 FROM deck_assets WHERE deck_id = ${copyAssetsFrom}`;

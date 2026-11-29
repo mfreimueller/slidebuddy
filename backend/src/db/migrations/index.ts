@@ -6,6 +6,7 @@ import { MIGRATION_0005_PRESENTATIONS } from './0005_presentations.js';
 import { MIGRATION_0006_COURSES } from './0006_courses.js';
 import { MIGRATION_0007_NAME_SIGNIN } from './0007_name_signin.js';
 import { MIGRATION_0008_DECKS } from './0008_decks.js';
+import { MIGRATION_0009_DECK_GOOD_VERSION } from './0009_deck_good_version.js';
 
 export interface Migration {
   version: number;
@@ -22,4 +23,5 @@ export const MIGRATIONS: Migration[] = [
   MIGRATION_0006_COURSES,
   MIGRATION_0007_NAME_SIGNIN,
   MIGRATION_0008_DECKS,
+  MIGRATION_0009_DECK_GOOD_VERSION,
 ];

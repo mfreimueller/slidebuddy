@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import { AppError } from '../src/errors.js';
 import type { StudentSlideResponse, StudentState, TeacherPresentationState } from '../src/lib/api_types.js';
-import { MAX_ASSET_BYTES, deckContentHash, getDeckStore } from '../src/lib/decks/store.js';
+import { DeckStore, MAX_ASSET_BYTES, deckContentHash, getDeckStore } from '../src/lib/decks/store.js';
 import { FIXTURE_DECKS, loadDeckFolder, seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
 import { joinAs, newTeacher } from './live_helpers.js';
@@ -125,6 +125,81 @@ describe('upsertDeckFromFiles', () => {
     expect(await store().getSummary('revive')).toBeNull();
     expect(await seedDeck('revive', GOOD, [png('1')])).toMatchObject({ changed: true, revision: 2 });
     expect(await store().getSummary('revive')).not.toBeNull();
+  });
+});
+
+describe('last good version survives a restart', () => {
+  const goodRow = () => t.current().db<{ goodMarkdown: string | null; goodRevision: number | null }[]>`
+    SELECT good_markdown AS goodMarkdown, good_revision AS goodRevision FROM decks WHERE slug = 'restart'`;
+  let teacher: TestTeacher;
+  beforeAll(async () => {
+    teacher = await newTeacher(t.current().db, 'restart@example.org');
+  });
+
+  it('persists good_markdown on every write path and keeps it when a save breaks', async () => {
+    await seedDeck('restart', GOOD, [png('x')]);
+    expect((await goodRow())[0]).toEqual({ goodMarkdown: GOOD, goodRevision: 1 });
+    await seedDeck('restart', BAD);
+    expect((await goodRow())[0]).toEqual({ goodMarkdown: GOOD, goodRevision: 1 });
+    const edited = GOOD.replace('Good deck', 'Edited');
+    const saved = await store().saveSource('restart', edited, 2, teacher.id);
+    expect(saved.revision).toBe(3);
+    expect((await goodRow())[0]).toEqual({ goodMarkdown: edited, goodRevision: 3 });
+    expect((await store().saveSource('restart', BAD, 3, teacher.id)).error).toBeDefined();
+    expect((await goodRow())[0]).toEqual({ goodMarkdown: edited, goodRevision: 3 });
+    // Created and duplicated decks start with a good version.
+    const created = await store().createDeck({ title: 'Fresh', folder: 'F', teacherId: teacher.id });
+    const [c] = await t.current().db<{ g: string | null }[]>`SELECT good_markdown AS g FROM decks WHERE slug = ${created.slug}`;
+    expect(c?.g).toContain('# Fresh');
+    const dup = await store().duplicateDeck(created.slug, teacher.id);
+    const [d] = await t.current().db<{ g: string | null; r: number | null }[]>`SELECT good_markdown AS g, good_revision AS r FROM decks WHERE slug = ${dup!.slug}`;
+    expect(d).toMatchObject({ r: 1 });
+    expect(d?.g).toContain('Kopie von Fresh');
+    // A title rewrite that renders moves the good version along.
+    await store().updateDeckMeta(created.slug, { title: 'Renamed' }, teacher.id);
+    const [m] = await t.current().db<{ g: string | null; r: number | null }[]>`SELECT good_markdown AS g, good_revision AS r FROM decks WHERE slug = ${created.slug}`;
+    expect(m).toMatchObject({ r: 2 });
+    expect(m?.g).toContain('Renamed');
+  });
+
+  it('serves and snapshots the good version after a restart when the latest save is broken and nothing was presented', async () => {
+    await seedDeck('restart-2', GOOD, [png('x')]);
+    await seedDeck('restart-2', BAD);
+    const fresh = new DeckStore(() => t.current().db); // a restarted server: empty caches
+    const deck = await fresh.getDeck('restart-2');
+    expect(deck?.title).toBe('Good deck');
+    expect(deck?.slides.length).toBeGreaterThan(0);
+    expect(await fresh.getDeck('restart-2')).toBe(deck); // cached
+    expect((await fresh.getSummary('restart-2'))).toMatchObject({ title: 'Good deck', slideCount: 2, revision: 2 });
+    const snapId = await fresh.snapshot('restart-2');
+    expect((await fresh.getSnapshot(snapId))?.title).toBe('Good deck');
+    expect(await fresh.snapshot('restart-2')).toBe(snapId); // deduped
+    const [snap] = await t.current().db<{ markdown: string; revision: number }[]>`SELECT markdown, revision FROM deck_snapshots WHERE id = ${snapId}`;
+    expect(snap).toEqual({ markdown: GOOD, revision: 1 });
+  });
+
+  it('starts a presentation and serves its review from the good version after a restart', async () => {
+    await seedDeck('restart-3', GOOD, [png('x')]);
+    await seedDeck('restart-3', BAD);
+    (store() as unknown as { clearCaches(): void }).clearCaches();
+    const res = await teacher.call('POST', '/api/teacher/presentations', { deck: 'restart-3' });
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: number };
+    (store() as unknown as { clearCaches(): void }).clearCaches();
+    const end = await teacher.call('POST', `/api/teacher/presentations/${id}/end`, { review: 'all' });
+    expect(end.status).toBe(200);
+    const { reviewCode } = (await end.json()) as { reviewCode: { code: string } | null };
+    expect(reviewCode).not.toBeNull();
+    const review = await app.request(`/api/review/${reviewCode!.code}`, { headers: { 'X-Forwarded-For': '10.9.0.1' } });
+    expect(review.status).toBe(200);
+    expect(((await review.json()) as { title: string }).title).toBe('Good deck');
+  });
+
+  it('a deck that never rendered has no good version: getDeck null, snapshot 409', async () => {
+    await seedDeck('restart-never', BAD);
+    const fresh = new DeckStore(() => t.current().db);
+    expect(await fresh.getDeck('restart-never')).toBeNull();
+    await expect(fresh.snapshot('restart-never')).rejects.toMatchObject({ status: 409, code: 'DECK_INVALID' });
   });
 });
 

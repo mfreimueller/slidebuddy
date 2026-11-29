@@ -111,7 +111,39 @@ describe('runMigrations', () => {
       expect(Number(counts[0]!.a)).toBe(0);
       expect(Number(counts[0]!.t)).toBe(1);
       const versions = await db<{ version: number }[]>`SELECT version FROM schema_migrations ORDER BY version`;
-      expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    } finally {
+      await dropTestDb({ db, dbName });
+    }
+  });
+
+  it('0009 backfills good_markdown/good_revision for decks that render and leaves broken ones NULL', async () => {
+    const adminUrl = config().testAdminUrl;
+    const dbName = `slidebuddy_test_${randomUUID().replace(/-/g, '')}`;
+    const admin = SQL(adminUrl);
+    await admin.unsafe(`CREATE DATABASE \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    await admin.close();
+    const url = new URL(adminUrl);
+    url.pathname = `/${dbName}`;
+    const db = SQL(url.toString());
+    try {
+      await db.unsafe(`CREATE TABLE schema_migrations (version INT PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+      for (const m of MIGRATIONS.filter((m) => m.version <= 8)) {
+        for (const stmt of m.statements) await db.unsafe(stmt);
+        await db`INSERT INTO schema_migrations (version) VALUES (${m.version})`;
+      }
+      const now = new Date();
+      for (const [slug, err] of [['ok', null], ['broken', 'Slide 1: bad']] as const) {
+        await db`INSERT INTO decks (slug, folder, title, markdown, revision, parse_error, created_at, updated_at, source)
+                 VALUES (${slug}, '', ${slug}, ${`md-${slug}`}, 4, ${err}, ${now}, ${now}, 'app')`;
+      }
+      await runMigrations(db);
+      const rows = await db<{ slug: string; g: string | null; r: number | null }[]>`
+        SELECT slug, good_markdown AS g, good_revision AS r FROM decks ORDER BY slug`;
+      expect(rows).toEqual([
+        { slug: 'broken', g: null, r: null },
+        { slug: 'ok', g: 'md-ok', r: 4 },
+      ]);
     } finally {
       await dropTestDb({ db, dbName });
     }
