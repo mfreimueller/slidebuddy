@@ -64,6 +64,8 @@ export interface TeacherPresentationState {
   deckSlug: string;
   title: string;
   liveCode: string;
+  /** ISO timestamp the presentation started. */
+  startedAt: string;
   currentSlide: number;
   maxReached: number;
   rev: number;

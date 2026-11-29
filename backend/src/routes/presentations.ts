@@ -111,6 +111,7 @@ async function presentationState(db: SQLInstance, p: Presentation, deck: Rendere
     deckSlug: p.deckSlug,
     title: deck.title,
     liveCode: p.liveCode,
+    startedAt: p.startedAt,
     currentSlide: p.currentSlide,
     maxReached: p.maxReached,
     rev: p.rev,
