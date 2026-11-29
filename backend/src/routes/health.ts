@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { getDb } from '../db/connection.js';
+import { API_VERSION } from '../lib/api_version.js';
 
 export const health = new Hono();
 
@@ -11,7 +12,12 @@ health.get('/', async (c) => {
     dbOk = false;
   }
   return c.json(
-    { status: dbOk ? 'ok' : 'degraded', db: dbOk ? 'ok' : 'down', timestamp: new Date().toISOString() },
+    {
+      status: dbOk ? 'ok' : 'degraded',
+      db: dbOk ? 'ok' : 'down',
+      apiVersion: API_VERSION,
+      timestamp: new Date().toISOString()
+    },
     dbOk ? 200 : 503
   );
 });
