@@ -15,6 +15,7 @@ import {
 } from '../lib/answers.js';
 import type {
   CreatePresentationResponse,
+  EndPresentationResponse,
   TeacherDeckResponse,
   TeacherDistribution,
   TeacherPresentationState,
@@ -27,11 +28,13 @@ import { parseId, parseJson } from '../lib/http.js';
 import { kickParticipant, listParticipants } from '../lib/participants.js';
 import {
   createPresentation,
+  endPresentation,
   goto,
   requireForTeacher,
   touch,
   type Presentation,
 } from '../lib/presentations.js';
+import { createReviewCode } from '../lib/review_codes.js';
 import { visibleSlides } from '../lib/visibility.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
@@ -39,6 +42,10 @@ export const teacherPresentationRoutes = new Hono<{ Variables: TeacherVariables 
 teacherPresentationRoutes.use('*', teacherAuth);
 
 const createSchema = z.object({ deck: z.string().min(1).max(100) });
+const endSchema = z.object({
+  review: z.enum(['none', 'current', 'all']),
+  label: z.string().trim().max(100).optional(),
+});
 const slideSchema = z.object({ slide: z.number().int() });
 
 /** The deck of a presentation; it may have vanished from the repo since the presentation started. */
@@ -200,4 +207,22 @@ teacherPresentationRoutes.post('/:id/participants/:pid/kick', async (c) => {
     throw new AppError(404, 'NOT_FOUND', 'Participant not found.');
   }
   return c.json({ ok: true });
+});
+
+// The review code is created first: if that fails the presentation (and its results) survives
+// and the teacher can try again. Ending is final; temporary data cascades away with the row.
+teacherPresentationRoutes.post('/:id/end', async (c) => {
+  const db = getDb();
+  const teacher = c.get('teacher');
+  const p = await requireForTeacher(db, teacher.id, parseId(c.req.param('id')));
+  const { review, label } = await parseJson(c, endSchema);
+  let reviewCode: EndPresentationResponse['reviewCode'] = null;
+  if (review !== 'none') {
+    // 'current': the class saw the slide the teacher is on, via the projector.
+    const maxSlide = review === 'all' ? (await deckOf(p.deckSlug)).slides.length : p.currentSlide;
+    const created = await createReviewCode(db, teacher.id, p.deckSlug, maxSlide, label ?? null);
+    reviewCode = { code: created.code, maxSlide: created.maxSlide };
+  }
+  await endPresentation(db, p.id);
+  return c.json({ reviewCode } satisfies EndPresentationResponse);
 });

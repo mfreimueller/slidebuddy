@@ -4,6 +4,7 @@ import { corsMiddleware } from './middleware/cors.js';
 import { health } from './routes/health.js';
 import { deckAssetRoutes, teacherDeckRoutes } from './routes/decks.js';
 import { teacherPresentationRoutes } from './routes/presentations.js';
+import { reviewRoutes, teacherReviewCodeRoutes } from './routes/review.js';
 import { studentRoutes } from './routes/student.js';
 import { teacherAuthRoutes } from './routes/teacher_auth.js';
 
@@ -15,7 +16,9 @@ app.route('/api/health', health);
 app.route('/api/teacher', teacherAuthRoutes);
 app.route('/api/teacher/decks', teacherDeckRoutes);
 app.route('/api/teacher/presentations', teacherPresentationRoutes);
+app.route('/api/teacher/review-codes', teacherReviewCodeRoutes);
 app.route('/api/student', studentRoutes);
+app.route('/api/review', reviewRoutes);
 app.route('/api/decks', deckAssetRoutes);
 
 app.notFound((c) => c.json({ error: 'NOT_FOUND', message: 'No such route.' }, 404));
