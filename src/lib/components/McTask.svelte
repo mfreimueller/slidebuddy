@@ -74,16 +74,16 @@
 		align-items: center;
 		gap: 12px;
 		padding: 12px 14px;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		background: var(--surface);
+		border: var(--border-width-default) solid var(--color-border-strong);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-surface);
 		text-align: left;
 		font-size: 15px;
 		cursor: pointer;
 	}
 	.option.selected {
-		border-color: var(--primary);
-		background: var(--primary-soft);
+		border-color: var(--color-bg-primary);
+		background: var(--color-bg-selected);
 	}
 	.marker {
 		display: grid;
@@ -91,22 +91,22 @@
 		width: 26px;
 		height: 26px;
 		border-radius: 50%;
-		background: var(--surface-alt);
-		color: var(--text-muted);
+		background: var(--color-bg-subtle);
+		color: var(--color-text-muted);
 		font-size: 12px;
 		font-weight: 700;
 		flex-shrink: 0;
 	}
 	.option.selected .marker {
-		background: var(--primary);
-		color: var(--text-inverse);
+		background: var(--color-bg-primary);
+		color: var(--color-text-inverse);
 	}
 	.error {
-		color: var(--danger);
+		color: var(--color-text-danger);
 		font-size: 13px;
 	}
 	.received {
-		color: var(--success);
+		color: var(--color-text-correct);
 		font-size: 13px;
 	}
 </style>

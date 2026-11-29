@@ -41,7 +41,7 @@
 	<p class="hint">Drag the lines into the right order. Not every line belongs in the solution.</p>
 	<div
 		class="lines"
-		use:dndzone={{ items, flipDurationMs: 150, dropTargetStyle: { outline: '2px dashed var(--primary)' } }}
+		use:dndzone={{ items, flipDurationMs: 150, dropTargetStyle: { outline: '2px dashed var(--color-bg-primary)' } }}
 		onconsider={handleSort}
 		onfinalize={handleSort}
 	>
@@ -70,7 +70,7 @@
 		font-weight: 600;
 	}
 	.hint {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 13px;
 	}
 	.lines {
@@ -83,14 +83,14 @@
 		align-items: center;
 		gap: 10px;
 		padding: 10px 12px;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		background: var(--surface);
+		border: var(--border-width-default) solid var(--color-border-strong);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-surface);
 		cursor: grab;
 		touch-action: none;
 	}
 	.grip {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 12px;
 		flex-shrink: 0;
 	}
@@ -101,11 +101,11 @@
 		word-break: break-all;
 	}
 	.error {
-		color: var(--danger);
+		color: var(--color-text-danger);
 		font-size: 13px;
 	}
 	.received {
-		color: var(--success);
+		color: var(--color-text-correct);
 		font-size: 13px;
 	}
 </style>
