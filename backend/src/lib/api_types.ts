@@ -101,7 +101,21 @@ export interface ReviewCodeListItem {
 
 // ---- Student ----
 
-export type LookupResponse = { kind: 'live'; title: string } | { kind: 'review'; title: string; maxSlide: number };
+export type LookupResponse =
+  | { kind: 'live'; title: string }
+  | { kind: 'review'; title: string; maxSlide: number }
+  | { kind: 'course'; title: string };
+
+export interface StudentLoginResponse {
+  requestId: string;
+}
+
+export interface StudentSessionResponse {
+  sessionToken: string;
+  email: string;
+  name: string;
+  courseId: string;
+}
 
 export interface JoinResponse {
   token: string;
@@ -154,4 +168,56 @@ export interface ReviewResponse {
   maxSlide: number;
   css: string;
   slides: { index: number; html: string }[];
+}
+
+// Courses (teacher)
+
+export interface CourseYearInfo {
+  id: string;
+  startsOn: string;
+  endsOn: string;
+  archived: boolean;
+}
+
+export interface CourseListItem {
+  id: string;
+  name: string;
+  subject: string;
+  className: string;
+  schoolYearId: string;
+  studentCount: number;
+  deckCount: number;
+}
+
+export interface CourseListResponse {
+  /** false = no roster configured (ROSTER_DIR unset). */
+  enabled: boolean;
+  years: CourseYearInfo[];
+  courses: CourseListItem[];
+  errors: { file: string; message: string }[];
+  loadedAt: string | null;
+}
+
+export interface CourseStudentState {
+  email: string;
+  name: string;
+  blocked: boolean;
+  /** Has a non-expired student session. */
+  signedIn: boolean;
+  lastSeenAt: string | null;
+}
+
+export interface CourseDetailResponse {
+  id: string;
+  name: string;
+  subject: string;
+  className: string;
+  schoolYear: CourseYearInfo;
+  code: string;
+  teachers: string[];
+  students: CourseStudentState[];
+}
+
+export interface CourseCodeResponse {
+  code: string;
 }

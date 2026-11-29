@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { AppError } from './errors.js';
 import { corsMiddleware } from './middleware/cors.js';
+import { courseRoutes } from './routes/courses.js';
 import { health } from './routes/health.js';
 import { deckAssetRoutes, teacherDeckRoutes } from './routes/decks.js';
 import { teacherPresentationRoutes } from './routes/presentations.js';
@@ -17,6 +18,7 @@ app.route('/api/teacher', teacherAuthRoutes);
 app.route('/api/teacher/decks', teacherDeckRoutes);
 app.route('/api/teacher/presentations', teacherPresentationRoutes);
 app.route('/api/teacher/review-codes', teacherReviewCodeRoutes);
+app.route('/api/courses', courseRoutes);
 app.route('/api/student', studentRoutes);
 app.route('/api/review', reviewRoutes);
 app.route('/api/decks', deckAssetRoutes);
