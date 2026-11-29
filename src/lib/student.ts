@@ -37,6 +37,38 @@ export interface StudentSessionResponse extends StudentSession {
 	courseId: string;
 }
 
+/** One roster name of the sign-in-by-name list. The id is opaque (never the email). */
+export interface NameSigninStudent {
+	id: string;
+	name: string;
+}
+export interface NameSigninList {
+	courseName: string;
+	until: string;
+	students: NameSigninStudent[];
+}
+
+/** Names matching the search text (case, accents and spaces ignored). */
+export function filterNames(students: NameSigninStudent[], query: string): NameSigninStudent[] {
+	const fold = (v: string) =>
+		v
+			.normalize('NFD')
+			.replace(/\p{M}/gu, '')
+			.toLowerCase()
+			.replace(/\s+/g, ' ')
+			.trim();
+	const q = fold(query);
+	return q === '' ? students : students.filter((s) => fold(s.name).includes(q));
+}
+
+export function fetchNameSigninList(code: string): Promise<NameSigninList> {
+	return api<NameSigninList>('/student/name-signin/list', { method: 'POST', body: { code } });
+}
+
+export function signInByName(code: string, studentId: string): Promise<StudentSessionResponse> {
+	return api<StudentSessionResponse>('/student/name-signin', { method: 'POST', body: { code, studentId } });
+}
+
 /** The course a course code leads to among the student's courses: by id, else by name (archived last). */
 export function courseForCode(courses: StudentMeCourse[], name: string, courseId?: string): StudentMeCourse | undefined {
 	if (courseId) return courses.find((c) => c.id === courseId);

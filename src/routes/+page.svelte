@@ -16,11 +16,15 @@
 		clearSession,
 		cleanPin,
 		courseForCode,
+		fetchNameSigninList,
+		filterNames,
 		formatCode,
 		loadSession,
 		parseSigninHash,
 		sapi,
 		saveSession,
+		signInByName,
+		type NameSigninStudent,
 		type StudentMe,
 		type StudentSessionResponse
 	} from '#lib/student.js';
@@ -30,7 +34,7 @@
 	let code = $state((page.url.searchParams.get('code') ?? '').toUpperCase());
 	let name = $state(rememberedName());
 	let remember = $state(true);
-	let step = $state<'code' | 'name' | 'email' | 'pin' | 'link' | 'notmine'>('code');
+	let step = $state<'code' | 'name' | 'email' | 'pin' | 'link' | 'notmine' | 'names'>('code');
 	let email = $state(loadSession()?.email ?? '');
 	let pin = $state('');
 	let requestId = $state('');
@@ -38,6 +42,14 @@
 	let title = $state('');
 	let error = $state<string | null>(null);
 	let busy = $state(false);
+
+	// Sign-in by name: the fallback while the teacher keeps the window open.
+	let nameSignin = $state(false);
+	let names = $state<NameSigninStudent[]>([]);
+	let nameQuery = $state('');
+	let picked = $state<NameSigninStudent | null>(null);
+	let namesBack = $state<'email' | 'pin'>('email');
+	const shownNames = $derived(filterNames(names, nameQuery));
 
 	function friendly(err: unknown): string {
 		if (!(err instanceof ApiError)) return 'Something went wrong.';
@@ -50,6 +62,10 @@
 				return 'This is a review code. Look it up again to open the review.';
 			case 'VALIDATION':
 				return step === 'email' ? 'Please enter your school email address.' : 'Please enter your name (max 60 characters).';
+			case 'NAME_SIGNIN_CLOSED':
+				return 'Sign-in by name is closed. Use the mail or ask your teacher.';
+			case 'ALREADY_TAKEN':
+				return 'This name was just taken. If that wasn’t you, tell your teacher.';
 			case 'LINK_INVALID':
 				return step === 'pin' ? 'That code doesn’t match, or it has expired. Check the mail, or send a new link.' : err.message;
 			default:
@@ -70,6 +86,7 @@
 			const res = await api<LookupResponse>('/student/lookup', { method: 'POST', body: { code: cleaned } });
 			title = res.title;
 			if (res.kind === 'course') {
+				nameSignin = res.nameSignin === true;
 				if (loadSession()) await openOwnCourse(res.title, res.courseId);
 				else step = 'email';
 				return;
@@ -108,6 +125,60 @@
 		}
 	}
 
+	/** Asks the list endpoint, the authority on whether the window is still open. */
+	async function recheckNameSignin() {
+		try {
+			names = (await fetchNameSigninList(code)).students;
+			nameSignin = true;
+		} catch (err) {
+			if (err instanceof ApiError && err.code === 'NAME_SIGNIN_CLOSED') nameSignin = false;
+		}
+	}
+
+	async function openNames(from: 'email' | 'pin') {
+		error = info = null;
+		busy = true;
+		try {
+			names = (await fetchNameSigninList(code)).students;
+			nameQuery = '';
+			picked = null;
+			namesBack = from;
+			step = 'names';
+		} catch (err) {
+			if (err instanceof ApiError && err.code === 'NAME_SIGNIN_CLOSED') nameSignin = false;
+			error = friendly(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function confirmName() {
+		if (!picked) return;
+		error = null;
+		busy = true;
+		try {
+			await finishSignin(await signInByName(code, picked.id));
+		} catch (err) {
+			picked = null;
+			if (err instanceof ApiError && err.code === 'NAME_SIGNIN_CLOSED') {
+				nameSignin = false;
+				step = namesBack;
+			} else if (err instanceof ApiError && err.code === 'ALREADY_TAKEN') {
+				try {
+					names = (await fetchNameSigninList(code)).students;
+				} catch (e) {
+					if (e instanceof ApiError && e.code === 'NAME_SIGNIN_CLOSED') {
+						nameSignin = false;
+						step = namesBack;
+					}
+				}
+			}
+			error = friendly(err);
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function requestLink() {
 		const res = await api<{ requestId: string }>('/student/login', { method: 'POST', body: { code, email: email.trim() } });
 		requestId = res.requestId;
@@ -125,6 +196,7 @@
 		try {
 			await requestLink();
 			step = 'pin';
+			if (nameSignin) void recheckNameSignin();
 		} catch (err) {
 			error = friendly(err);
 		} finally {
@@ -270,6 +342,9 @@
 					required
 				/>
 				<Button type="submit" size="l" block loading={busy}>Send sign-in link</Button>
+				{#if nameSignin}
+					<Button variant="ghost" block loading={busy} onclick={() => openNames('email')}>No mail? Pick your name</Button>
+				{/if}
 				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>Use a different code</Button>
 			</form>
 		{:else if step === 'pin'}
@@ -289,9 +364,45 @@
 					Nothing after a few minutes? Check your spam folder, then ask your teacher whether your address is on the course
 					list.
 				</p>
+				{#if nameSignin}
+					<Button variant="ghost" block loading={busy} onclick={() => openNames('pin')}>No mail? Pick your name</Button>
+				{/if}
 				<Button variant="ghost" block onclick={resend}>Send a new link</Button>
 				<Button variant="ghost" block onclick={otherEmail}>Use a different email</Button>
 			</form>
+		{:else if step === 'names'}
+			{#if picked}
+				<div class="head">
+					<span class="chip"><Badge tone="neutral">{title} · {formatCode(code)}</Badge></span>
+					<h1 class="t-h1">Sign in as {picked.name}?</h1>
+					<p class="t-body-l">Only pick your own name. Your teacher can see how you signed in.</p>
+				</div>
+				<div class="form">
+					{#if error}<p class="t-body-m err" role="alert">{error}</p>{/if}
+					<Button size="l" block loading={busy} onclick={confirmName}>Yes, sign in</Button>
+					<Button variant="ghost" block onclick={() => ((picked = null), (error = null))}>No, go back</Button>
+				</div>
+			{:else}
+				<div class="head">
+					<span class="chip"><Badge tone="neutral">{title} · {formatCode(code)}</Badge></span>
+					<h1 class="t-h1">Pick your name</h1>
+				</div>
+				<div class="form">
+					<TextField label="Search for your name" bind:value={nameQuery} autocomplete="off" />
+					{#if error}<p class="t-body-m err" role="alert">{error}</p>{/if}
+					{#if shownNames.length > 0}
+						<ul class="names" aria-label="Names in {title}">
+							{#each shownNames as s (s.id)}
+								<li><button type="button" class="name" onclick={() => ((picked = s), (error = null))}>{s.name}</button></li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="t-body-m hint" role="status">{names.length === 0 ? 'No names left in the list.' : 'No name matches your search.'}</p>
+					{/if}
+					<p class="t-body-s hint">Not in the list? Ask your teacher.</p>
+					<Button variant="ghost" block onclick={() => ((step = namesBack), (error = null))}>Back</Button>
+				</div>
+			{/if}
 		{:else if step === 'notmine'}
 			<div class="head">
 				<h1 class="t-h1">This code is for a course you’re not on</h1>
@@ -356,7 +467,40 @@
 		margin: 0;
 		color: var(--color-text-muted);
 	}
-	form {
+	.names {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.name {
+		width: 100%;
+		min-height: 56px;
+		padding: var(--space-3) var(--space-4);
+		text-align: left;
+		font: inherit;
+		font-size: 1.125rem;
+		color: var(--color-text-primary);
+		background: var(--color-bg-surface);
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius-md);
+		cursor: pointer;
+	}
+	.name:hover {
+		background: var(--color-bg-selected);
+	}
+	.name:focus-visible {
+		outline: 2px solid var(--color-text-action);
+		outline-offset: 2px;
+	}
+	.err {
+		margin: 0;
+		color: var(--color-text-danger);
+	}
+	form,
+	.form {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
