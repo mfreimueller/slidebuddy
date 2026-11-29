@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { isYearDeleted } from './excluded.js';
 import { parseCourseFile, type ParsedCourseFile } from './schema.js';
 import { normalizeEmail, type Course, type RosterError, type RosterListing, type RosterSource, type SchoolYear } from './types.js';
 
@@ -8,7 +9,7 @@ import { normalizeEmail, type Course, type RosterError, type RosterListing, type
 // so a typo during a lesson doesn't make a course vanish.
 
 export interface JsonRosterOptions {
-  /** Courses of an excluded year (e.g. a deleted one) are hidden everywhere. Evaluated on every read. */
+  /** Courses of an excluded year are hidden everywhere. Evaluated on every read. Defaults to the deleted school years. */
   isYearExcluded?: (yearId: string) => boolean;
 }
 
@@ -69,6 +70,14 @@ export class JsonRosterSource implements RosterSource {
     return this.visible().courses.filter((c) => c.students.some((s) => s.email === e));
   }
 
+  /** Files (relative, '/'-separated, sorted) whose last good version belongs to the school year. */
+  filesOfYear(yearId: string): string[] {
+    return [...this.files]
+      .filter(([, e]) => e.good?.year.id === yearId)
+      .map(([file]) => file)
+      .sort();
+  }
+
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const run = this.queue.then(fn, fn);
     this.queue = run.catch(() => undefined);
@@ -77,8 +86,7 @@ export class JsonRosterSource implements RosterSource {
 
   /** Resolved data minus excluded years. Errors stay, so the teacher still sees broken files. */
   private visible() {
-    const excluded = this.options.isYearExcluded;
-    if (!excluded) return this.resolved;
+    const excluded = this.options.isYearExcluded ?? isYearDeleted;
     const courses = this.resolved.courses.filter((c) => !excluded(c.schoolYearId));
     const years = this.resolved.years.filter((y) => !excluded(y.id));
     return { courses, years, errors: this.resolved.errors };

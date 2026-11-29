@@ -127,6 +127,8 @@ studentCourseRoutes.post('/courses/:id/live/join', async (c) => {
 interface Reviewable {
   row: CourseDeckRow;
   deck: RenderedDeck;
+  /** Commit the deck is served at (archived course with a pin), else null = current version. */
+  pinnedAt: string | null;
 }
 
 async function reviewable(c: Context<{ Variables: StudentSessionVariables }>): Promise<Reviewable> {
@@ -135,10 +137,11 @@ async function reviewable(c: Context<{ Variables: StudentSessionVariables }>): P
   const row = (await listCourseDecks(getDb(), course.id)).find((d) => d.deckSlug === slug);
   // Not assigned and not unlocked look the same.
   if (!row || row.unlockedTo < 1) throw new AppError(404, 'NOT_FOUND', 'Not found.');
-  // T11: when the year is archived, serve the deck at row.pinnedCommit instead of the current version.
-  const deck = await getDeckRepo().getDeck(row.deckSlug);
+  // Archived year: serve the deck as it was at the pinned commit; fall back to the current version if that is gone.
+  const pinned = row.pinnedCommit && yearArchived(course) ? await getDeckRepo().getDeckAt(row.deckSlug, row.pinnedCommit) : null;
+  const deck = pinned ?? (await getDeckRepo().getDeck(row.deckSlug));
   if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'This deck is no longer available.');
-  return { row, deck };
+  return { row, deck, pinnedAt: pinned ? row.pinnedCommit : null };
 }
 
 const reviewContext = (row: CourseDeckRow) => ({ mode: 'review', maxSlide: row.unlockedTo }) as const;
@@ -173,7 +176,7 @@ studentCourseRoutes.get('/courses/:id/decks/:slug/deck-css', async (c) => {
 
 // Images of a deck the student may review (the public /api/decks/:slug/assets route stays as it is).
 studentCourseRoutes.get('/courses/:id/decks/:slug/assets/*', async (c) => {
-  const { row } = await reviewable(c);
+  const { row, pinnedAt } = await reviewable(c);
   const marker = `/${row.deckSlug}/assets/`;
   let rel: string;
   try {
@@ -181,7 +184,9 @@ studentCourseRoutes.get('/courses/:id/decks/:slug/assets/*', async (c) => {
   } catch {
     return c.notFound();
   }
-  const asset = await readDeckAsset(getDeckRepo().dir, row.deckSlug, rel);
+  const asset = pinnedAt
+    ? await getDeckRepo().readAssetAt(row.deckSlug, pinnedAt, rel)
+    : await readDeckAsset(getDeckRepo().dir, row.deckSlug, rel);
   if (!asset) return c.notFound();
   return new Response(new Uint8Array(asset.body), {
     headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'private, max-age=3600' },

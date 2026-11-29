@@ -19,6 +19,16 @@ function inside(root: string, file: string): boolean {
   return file.startsWith(root + path.sep);
 }
 
+/** Content type of a servable asset path, or null for anything that must never be served (syntax checks only, no disk access). */
+export function assetContentType(slug: string, rel: string): string | null {
+  if (!SLUG_PATTERN.test(slug) || rel.includes('\0') || rel.includes('\\') || path.isAbsolute(rel)) return null;
+  const segments = rel.split('/');
+  // Dotfiles and dot-directories (.git, .env, ...) are never served; this also covers `.` and `..`.
+  if (segments.some((s) => s === '' || s.startsWith('.'))) return null;
+  if (rel === 'deck.md') return null;
+  return TYPES[path.extname(rel).toLowerCase()] ?? null;
+}
+
 export interface DeckAsset {
   body: Buffer;
   contentType: string;
@@ -26,12 +36,7 @@ export interface DeckAsset {
 
 /** `rel` is the already URL-decoded path below the deck folder. Returns null for anything not servable. */
 export async function readDeckAsset(decksDir: string, slug: string, rel: string): Promise<DeckAsset | null> {
-  if (!SLUG_PATTERN.test(slug) || rel.includes('\0') || rel.includes('\\') || path.isAbsolute(rel)) return null;
-  const segments = rel.split('/');
-  // Dotfiles and dot-directories (.git, .env, ...) are never served; this also covers `.` and `..`.
-  if (segments.some((s) => s === '' || s.startsWith('.'))) return null;
-  if (rel === 'deck.md') return null;
-  const contentType = TYPES[path.extname(rel).toLowerCase()];
+  const contentType = assetContentType(slug, rel);
   if (!contentType) return null;
 
   try {

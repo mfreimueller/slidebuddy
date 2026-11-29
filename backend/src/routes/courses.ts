@@ -27,6 +27,7 @@ import { getDeckRepo } from '../lib/decks/repo.js';
 import { parseJson } from '../lib/http.js';
 import { attendanceOf, blockStudent, courseParticipation, participationCsv, unblockStudent } from '../lib/participation.js';
 import { createPresentation, findLiveForCourse, liveIdsForCourses } from '../lib/presentations.js';
+import { deleteSchoolYear, ensureArchived } from '../lib/school_years.js';
 import { getRoster, normalizeEmail, type RosterListing, type SchoolYear } from '../lib/roster/index.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
@@ -68,16 +69,36 @@ async function listFor(email: string, listing: RosterListing): Promise<CourseLis
   };
 }
 
+/** Archiving must never break a request: a failure is logged and retried on the next reload. */
+async function archiveQuietly(): Promise<void> {
+  try {
+    await ensureArchived(getDb());
+  } catch (err) {
+    console.error('archiving school years failed', err);
+  }
+}
+
 courseRoutes.get('/', async (c) => {
   const roster = getRoster();
   if (!roster) return c.json(DISABLED);
-  return c.json(await listFor(c.get('teacher').email, await roster.reloadIfChanged()));
+  const listing = await roster.reloadIfChanged();
+  await archiveQuietly();
+  return c.json(await listFor(c.get('teacher').email, listing));
 });
 
 courseRoutes.post('/reload', async (c) => {
   const roster = getRoster();
   if (!roster) return c.json(DISABLED);
-  return c.json(await listFor(c.get('teacher').email, await roster.reload()));
+  const listing = await roster.reload();
+  await archiveQuietly();
+  return c.json(await listFor(c.get('teacher').email, listing));
+});
+
+// Registered before the '/:id' routes. Archived years only (spec §8).
+courseRoutes.post('/years/delete', async (c) => {
+  const { yearId, confirm } = await parseJson(c, z.object({ yearId: z.string().min(1), confirm: z.string() }));
+  if (confirm !== yearId) throw new AppError(400, 'VALIDATION', 'confirm must repeat the school year id.');
+  return c.json(await deleteSchoolYear(getDb(), c.get('teacher').email, yearId));
 });
 
 courseRoutes.get('/:id', async (c) => {
@@ -113,7 +134,10 @@ courseRoutes.get('/:id', async (c) => {
       attended: attended.get(s.email) ?? 0,
     };
   });
+  const archived = isArchived(year);
+  const pinWarning = archived && (await listCourseDecks(db, course.id)).some((d) => !d.pinnedCommit);
   const body: CourseDetailResponse = {
+    pinWarning,
     lessonCount,
     id: course.id,
     name: course.name,

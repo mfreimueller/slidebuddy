@@ -86,7 +86,7 @@ describe('lookup and join with a course code', () => {
   it('lookup answers kind course with the course name', async () => {
     const res = await post('/api/student/lookup', { code: 'k7q-2mf' });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ kind: 'course', title: 'POS 3EHIF' });
+    expect(await res.json()).toEqual({ kind: 'course', title: 'POS 3EHIF', courseId: expect.any(String) });
   });
 
   it('join with a course code answers USE_COURSE', async () => {

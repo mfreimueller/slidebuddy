@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getDeckRepo } from '../lib/decks/repo.js';
+import { COMMIT_PATTERN, getDeckRepo } from '../lib/decks/repo.js';
 import { readDeckAsset } from '../lib/decks/assets.js';
 import { AppError } from '../errors.js';
 import type { DeckPrintResponse } from '../lib/api_types.js';
@@ -40,5 +40,26 @@ deckAssetRoutes.get('/:slug/assets/*', async (c) => {
   if (!asset) return c.notFound();
   return new Response(new Uint8Array(asset.body), {
     headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'public, max-age=3600' },
+  });
+});
+
+// Assets of a deck at a pinned commit (archived courses, spec §8): read with `git show`, never from the working tree.
+deckAssetRoutes.get('/:slug/at/:commit/assets/*', async (c) => {
+  const slug = c.req.param('slug');
+  const commit = c.req.param('commit');
+  if (!COMMIT_PATTERN.test(commit)) throw new AppError(400, 'VALIDATION', 'commit must be a 40-character lowercase hex id.');
+  const marker = `/${slug}/at/${commit}/assets/`;
+  const raw = c.req.path.slice(c.req.path.indexOf(marker) + marker.length);
+  let rel: string;
+  try {
+    rel = decodeURIComponent(raw);
+  } catch {
+    return c.notFound();
+  }
+  const asset = await getDeckRepo().readAssetAt(slug, commit, rel);
+  if (!asset) return c.notFound();
+  return new Response(new Uint8Array(asset.body), {
+    // A commit never changes, so the answer can be cached for good.
+    headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'public, max-age=86400, immutable' },
   });
 });

@@ -108,7 +108,7 @@ export interface ReviewCodeListItem {
 export type LookupResponse =
   | { kind: 'live'; title: string }
   | { kind: 'review'; title: string; maxSlide: number }
-  | { kind: 'course'; title: string };
+  | { kind: 'course'; title: string; courseId: string };
 
 /** POST /api/student/courses/:id/live/join: like JoinResponse plus the code for the /p/:code/* live API. */
 export interface CourseJoinResponse extends JoinResponse {
@@ -284,6 +284,8 @@ export interface CourseDetailResponse {
   students: CourseStudentState[];
   /** Id of the running course presentation, if any. */
   livePresentationId: number | null;
+  /** Archived year whose decks could not be pinned to a commit: they may change under the course. */
+  pinWarning: boolean;
 }
 
 export interface CourseCodeResponse {

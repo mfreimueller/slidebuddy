@@ -4,7 +4,7 @@ import { readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../../config.js';
 import { AppError } from '../../errors.js';
-import { SLUG_PATTERN } from './assets.js';
+import { SLUG_PATTERN, assetContentType, type DeckAsset } from './assets.js';
 import { DeckError, parseDeck, type RenderedDeck } from './parse.js';
 
 // The deck repository: a git checkout on disk, scanned into rendered decks.
@@ -53,6 +53,18 @@ function git(args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<{ st
   });
 }
 
+/** Like git(), but binary-safe: stdout as a Buffer (for `git show` of images). */
+function gitBuffer(args: string[], cwd: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    execFile('git', args, { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, encoding: 'buffer' }, (err, stdout) => {
+      if (err) reject(err);
+      else resolve(stdout);
+    });
+  });
+}
+
+export const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
+
 const sha256 = (...parts: string[]) => {
   const h = createHash('sha256');
   for (const p of parts) h.update(p).update('\0');
@@ -66,6 +78,8 @@ export interface DeckRepoOptions {
 
 export class DeckRepo {
   private entries = new Map<string, Entry>();
+  /** Decks rendered at a commit. A commit is immutable, so entries never expire. */
+  private pinned = new Map<string, RenderedDeck>();
   private scannedAt: Date | null = null;
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -109,6 +123,54 @@ export class DeckRepo {
   async getDeck(slug: string): Promise<RenderedDeck | null> {
     if (!this.scannedAt) await this.serial(() => this.rescan());
     return this.entries.get(slug)?.good ?? null;
+  }
+
+  /** Commit of the last change to the deck (`git log -1 -- decks/<slug>`); null outside a checkout or for an uncommitted deck. */
+  async currentCommit(slug: string): Promise<string | null> {
+    if (!SLUG_PATTERN.test(slug) || !(await this.isCheckout())) return null;
+    return this.commitFor(slug);
+  }
+
+  /** Whether the deck folder is its own git checkout, i.e. whether decks can be pinned to a commit. */
+  pinningAvailable(): Promise<boolean> {
+    return this.isCheckout();
+  }
+
+  /**
+   * The deck as it was at `commit`, rendered from `git show` (deck file and themes), with assets
+   * pointing at the pinned asset route. Null for an unknown commit, a deck that did not exist
+   * there, a deck that does not parse, or a folder that is not a checkout.
+   */
+  async getDeckAt(slug: string, commit: string): Promise<RenderedDeck | null> {
+    if (!SLUG_PATTERN.test(slug) || !COMMIT_PATTERN.test(commit)) return null;
+    const key = `${slug}@${commit}`;
+    const hit = this.pinned.get(key);
+    if (hit) return hit;
+    if (!(await this.isCheckout())) return null;
+    try {
+      const markdown = (await gitBuffer(['show', `${commit}:decks/${slug}/deck.md`], this.dir)).toString('utf8');
+      const listed = (await git(['ls-tree', '--name-only', commit, 'themes/'], this.dir)).stdout
+        .split('\n')
+        .filter((n) => n.endsWith('.css'))
+        .sort();
+      const themes = await Promise.all(listed.map(async (n) => (await gitBuffer(['show', `${commit}:${n}`], this.dir)).toString('utf8')));
+      const deck = parseDeck({ slug, markdown, themes, assetBase: `/api/decks/${slug}/at/${commit}/assets`, version: sha256(commit, slug).slice(0, 16) });
+      this.pinned.set(key, deck);
+      return deck;
+    } catch {
+      return null;
+    }
+  }
+
+  /** An asset of the deck at `commit` via `git show`; same path rules as the live asset route. */
+  async readAssetAt(slug: string, commit: string, rel: string): Promise<DeckAsset | null> {
+    const contentType = assetContentType(slug, rel);
+    if (!contentType || !COMMIT_PATTERN.test(commit) || !(await this.isCheckout())) return null;
+    try {
+      return { body: await gitBuffer(['show', `${commit}:decks/${slug}/${rel}`], this.dir), contentType };
+    } catch {
+      return null;
+    }
   }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {

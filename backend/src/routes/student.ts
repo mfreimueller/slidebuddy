@@ -71,7 +71,7 @@ studentRoutes.post('/lookup', async (c) => {
   }
   const courseId = normalised ? await courseIdByCode(db, normalised) : null;
   const course = courseId ? getRoster()?.course(courseId) : null;
-  if (course) return c.json({ kind: 'course', title: course.name } satisfies LookupResponse);
+  if (course) return c.json({ kind: 'course', title: course.name, courseId: course.id } satisfies LookupResponse);
   return codeNotFound(c);
 });
 
