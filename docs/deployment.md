@@ -23,6 +23,10 @@ The guide targets **Uberspace 7** (`uberspace web backend`, supervisord services
 > first start of the new backend and **drops the old exercise sets, sessions, participants and answers**.
 > Teachers are kept. If you want to keep old exercise sets, export them first (see step 0).
 
+> **Upgrading to courses?** Migration `0006` runs automatically on the first start of the new backend. It is
+> additive (new tables and columns, no data is dropped); existing review codes keep working. Courses stay
+> disabled until you set `ROSTER_DIR` (step 3).
+
 ---
 
 ## 0. Backup (only when upgrading an existing installation)
@@ -111,6 +115,9 @@ DATABASE_URL=mysql://<user>:<db-password>@localhost:3306/<user>_slidebuddy
 ALLOWED_ORIGINS=https://<owner>.github.io,https://<domain>
 # Where sign-in links point
 PUBLIC_TEACHER_URL=https://<domain>
+PUBLIC_STUDENT_URL=https://<owner>.github.io/slidebuddy
+# Course files (see "Roster folder" below); empty = courses disabled, only ad-hoc presentations
+ROSTER_DIR=/home/<user>/slidebuddy-roster
 # Sign-in mails (Uberspace mail account from step 1)
 SMTP_HOST=<server>
 SMTP_PORT=587
@@ -125,6 +132,38 @@ DECKS_GIT_SSH_COMMAND="ssh -i /home/<user>/.ssh/slidebuddy_decks -o IdentitiesOn
 ```bash
 chmod 600 ~/slidebuddy/backend/.env
 ```
+
+### Roster folder (courses, classes, students)
+
+Courses, classes and students are read from JSON files (format: [`roster.md`](roster.md)). The files contain
+personal data, so keep them **outside** the web root (`~/html`), **outside** the deck repo and the SlideBuddy
+checkout, and never in git:
+
+```bash
+mkdir -p ~/slidebuddy-roster
+chmod 700 ~/slidebuddy-roster            # only your user can read it
+```
+
+Upload or update files from your machine (one folder per school year by convention):
+
+```bash
+rsync -av --chmod=D700,F600 roster/ <user>@<server>:slidebuddy-roster/
+# or: scp roster/2026-27/pos-3ehif.json <user>@<server>:slidebuddy-roster/2026-27/
+# check afterwards: ls -lR ~/slidebuddy-roster   (files must be -rw-------)
+```
+
+Changes are picked up when you click **Reload roster** on the Courses page, or automatically on the next load
+of the courses page (the backend compares file modification times). No restart needed. A broken file shows an
+error with its file name and keeps its last good version.
+
+Teacher emails in the files must match the teacher login: every teacher listed in a file also needs an account
+(`npm run teacher:add`, or `node --env-file=.env dist/scripts/add_teacher.js …` as below), otherwise they cannot
+sign in to see the course.
+
+**Mail check (do this before the first lesson):** students receive their sign-in link and PIN at their school
+address, and school mail systems may filter the Uberspace sender as spam. Create a test course whose only student
+is your own address, enter its course code in the student app and check that the mail arrives (and not in the
+spam folder). If it does not, ask the school IT to allow the sender.
 
 Run it as a supervisord service — `~/etc/services.d/slidebuddy.ini`:
 
@@ -145,6 +184,13 @@ supervisorctl tail slidebuddy            # "slidebuddy-backend listening on :300
 ```
 
 Database migrations run automatically at every start.
+
+**Archiving and deletion:** once a school year's end date has passed, its courses become read-only and the
+decks assigned to them are pinned to the commit they had at that moment, so later edits in the deck repo do not
+change old courses. Pinning needs `DECKS_DIR` to be a git checkout (see step 2); otherwise nothing is pinned and
+a warning is logged. An archived year can be deleted in the teacher app (Courses → "Delete year…"); that removes
+all course data of the year (codes, assignments, participation, answers, sign-ins no longer needed). The roster
+files are not touched: remove the folder yourself afterwards.
 
 Route `/api` to the backend:
 
@@ -228,6 +274,9 @@ with an invalid exercise block shows its error in the deck list and keeps its la
 |---|---|
 | `uberspace web backend list` shows an error | `supervisorctl status slidebuddy`, `supervisorctl tail slidebuddy stderr` — usually a wrong `DATABASE_URL` |
 | Students: "Failed to fetch" / CORS error in the browser console | `ALLOWED_ORIGINS` must contain exactly `https://<owner>.github.io` (no path, no trailing slash); restart the service |
+| No courses / "Roster folder does not exist" | `ROSTER_DIR` must be an absolute path readable by the service user; restart after changing `.env` |
+| Teacher sees no courses | their email must be in the file's `teachers` and in the `teachers` table (`add_teacher`) |
+| Student gets no mail | email must be on the course's student list and not revoked; check spam folder and the backend log |
 | No sign-in mail | backend log; without `SMTP_HOST` the link is only printed to the log |
 | "Sync now" → `SYNC_FAILED` | run `GIT_SSH_COMMAND="ssh -i ~/.ssh/slidebuddy_decks -o IdentitiesOnly=yes" git -C ~/slidebuddy-decks pull --ff-only` by hand; deploy key added to the right repo? |
 | Deck missing in the list | folder must be `decks/<slug>/deck.md` with a lowercase slug (`a-z 0-9 -`) |

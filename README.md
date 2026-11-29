@@ -1,11 +1,22 @@
 # SlideBuddy
 
-A gated presentation tool for the classroom: students join a lesson with a QR code / short
-code and follow the teacher's Marp slides on their own devices — but only up to the slide before the
-one on the projector (the title slide is shared). Exercise slides (Parsons puzzles, multiple choice,
-short text) are part of the deck; the teacher starts them and students are pulled in. Results are
-anonymous on the projector and deleted when the presentation ends. Afterwards a revocable review code
-(e.g. for Moodle) unlocks a range of the deck, without exercise slides, with PDF export.
+A gated presentation tool for the classroom: students follow the teacher's Marp slides on their own
+devices — but only up to the slide before the one on the projector (the title slide is shared). Exercise
+slides (Parsons puzzles, multiple choice, short text) are part of the deck; the teacher starts them and
+students are pulled in.
+
+- **Courses**: each course (subject × class × school year) has **one long-lived code** (e.g. posted in Moodle).
+  Students sign in once with their school email (link or PIN by mail) and then see their courses: join a
+  running presentation without a code, or **review** the unlocked slides of each deck (no exercises, PDF export).
+  Teachers assign decks per course, set how far each deck is unlocked, and can revoke single students.
+- **Participation**: per course presentation the teacher sees who joined and how many exercises each student
+  answered (CSV export). Data is kept until the school year is deleted.
+- **Ad-hoc presentations** still work: a QR code / short live code, anonymous, results deleted at the end;
+  afterwards a revocable review code can be created.
+- Classes, courses and students come from JSON files ([`docs/roster.md`](docs/roster.md)) until PensumSuite
+  provides them.
+
+- Spec (courses): [`docs/spec-courses.md`](docs/spec-courses.md); roster files: [`docs/roster.md`](docs/roster.md)
 
 - Spec: `.scratch/plans/presentation-spec.md`, tasks: `.scratch/tasks/phase-presentations.md`
 - Design: Figma "SlideBuddy UI", page "Screens – Presentations"; tokens in `.scratch/plans/design-tokens.md`
@@ -40,7 +51,19 @@ cd teacher && npm install && npm run dev   # teacher SPA on :5174
 cd student && npm install && npm run dev   # student SPA on :5173
 ```
 
-Without SMTP configured, sign-in mails are printed to the backend console.
+`.env.example` sets `ROSTER_DIR=fixtures/roster` (three fixture students per course) and
+`PUBLIC_STUDENT_URL=http://localhost:5173`.
+
+Without SMTP configured (`SMTP_HOST` empty), mails are printed to the backend console instead of being sent
+(teacher and student sign-ins alike). To sign in as a fixture student:
+
+1. Teacher app (`localhost:5174`, sign in as `teacher@example.org`, created with `npm run teacher:add`) →
+   Courses → open `POS 3EHIF` → copy the course code.
+2. Student app (`localhost:5173`): enter the code, then `max.muster@example.org`.
+3. Look at the `npm run dev` output: the "mail to max.muster@example.org" block contains the sign-in link
+   (open it in the browser) and the 6-digit PIN (type it on the "Check your mail" page).
+
+See [`docs/roster.md`](docs/roster.md) for the fixture format.
 
 ## Workflow
 

@@ -1,6 +1,6 @@
 # Spec: Courses, classes and students
 
-Status: draft for review · 2026-11-29
+Status: implemented (feat/courses) · 2026-11-29
 
 ## 1. Goal
 
@@ -200,7 +200,7 @@ Lifetimes:
 ## 5. Student sign-in
 
 1. Student opens the student app, enters the code. `POST /api/student/lookup` now also answers
-   `{ kind: 'course', courseName }` for a course code (archived courses too).
+   `{ kind: 'course', title, courseId }` for a course code (archived courses too).
 2. App asks for the school email. `POST /api/student/login { code, email }`:
    - unknown code → 404 via the existing guess limiter (`assertNotGuessing`).
    - otherwise always `202 { requestId }`. A mail is sent only if the email is a student of that course,
@@ -256,8 +256,8 @@ New sidebar entry **Courses** (replaces **Review codes**).
   - **Code**: shows the course code (created on first view), "Copy for Moodle" (reuse `moodleLine`),
     "New code" (rotate; old code stops working immediately, sessions stay valid).
   - **Decks**: assigned decks in order (drag or up/down), per deck: unlocked-to slider/number,
-    "Present" (starts a course presentation), "Remove", "Copy to…" (pick other courses of the same year
-    where the teacher teaches; copies the assignment with `unlocked_to = 0`). "Add deck" picks from the
+    "Present" (starts a course presentation), "Remove", "Copy to…" (pick any other non-archived course
+    of the teacher (any year; the source may be archived, to carry last year's decks over); copies the assignment with `unlocked_to = 0`). "Add deck" picks from the
     deck repo. "Copy all decks to…" copies the whole list.
   - **Students**: roster with sign-in state (has a session / never signed in), last seen, participation
     count, and **Revoke** / **Restore**. Revoke keeps sessions and participant tokens; every live and
@@ -299,12 +299,11 @@ The teacher still has to exist in `teachers` (`npm run teacher:add`).
 
 - A year is **archived** once today > `endsOn` (checked on roster reload and daily). On first detection the
   backend sets `school_years.archived_at` and pins every `course_decks` row of the year to the deck's
-  current commit (`git log -1 --format=%H -- decks/<slug>`). Not a git checkout → no pin, warning in the
-  teacher UI (decks may change under archived courses).
+  current commit (`git log -1 --format=%H -- decks/<slug>`). Not a git checkout → no pin, a warning is logged by the backend (decks may change under archived courses).
 - Archived courses: no new presentations, no deck changes; review, participation and revoke still work.
 - Serving a pinned deck: `DeckRepo.getDeckAt(slug, commit)` renders from `git show <commit>:decks/<slug>/…`
   (deck file, theme, assets), cached per (slug, commit).
-- **Delete year** (teacher action, archived years only, any teacher of a course of that year — to be
+- **Delete year** (`POST /api/courses/years/delete`, teacher action, archived years only, any teacher of a course of that year — to be
   revisited when there are several teachers): in one transaction delete `course_codes`, `course_decks`,
   `course_blocks`, course presentations (participants/runs/answers cascade) and login requests of the
   year's courses; set `school_years.deleted_at`. Then delete student sessions whose email is no longer in
