@@ -22,7 +22,8 @@ export type AnswerPayload =
 export type LookupResponse =
 	| { kind: 'live'; title: string }
 	| { kind: 'review'; title: string; maxSlide: number }
-	| { kind: 'course'; title: string };
+	/** `courseId` is optional for older backends; the app then matches by name. */
+	| { kind: 'course'; title: string; courseId?: string };
 
 export interface JoinResponse {
 	token: string;

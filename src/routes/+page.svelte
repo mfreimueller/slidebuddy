@@ -15,6 +15,7 @@
 	import {
 		clearSession,
 		cleanPin,
+		courseForCode,
 		loadSession,
 		parseSigninHash,
 		sapi,
@@ -68,7 +69,7 @@
 			const res = await api<LookupResponse>('/student/lookup', { method: 'POST', body: { code: cleaned } });
 			title = res.title;
 			if (res.kind === 'course') {
-				if (loadSession()) await openOwnCourse(res.title);
+				if (loadSession()) await openOwnCourse(res.title, res.courseId);
 				else step = 'email';
 				return;
 			}
@@ -94,11 +95,11 @@
 	}
 
 	/** Already signed in: the course code leads straight to the course, if the student is on it. */
-	async function openOwnCourse(courseName: string) {
+	async function openOwnCourse(courseName: string, courseId?: string) {
 		try {
 			const me = await sapi<StudentMe>('/student/me');
-			const mine = me.courses.filter((c) => c.name === courseName).sort((a, b) => Number(a.archived) - Number(b.archived));
-			if (mine[0]) await toCourse(mine[0].id);
+			const mine = courseForCode(me.courses, courseName, courseId);
+			if (mine) await toCourse(mine.id);
 			else step = 'notmine';
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 401) step = 'email';

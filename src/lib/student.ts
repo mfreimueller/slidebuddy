@@ -37,6 +37,12 @@ export interface StudentSessionResponse extends StudentSession {
 	courseId: string;
 }
 
+/** The course a course code leads to among the student's courses: by id, else by name (archived last). */
+export function courseForCode(courses: StudentMeCourse[], name: string, courseId?: string): StudentMeCourse | undefined {
+	if (courseId) return courses.find((c) => c.id === courseId);
+	return courses.filter((c) => c.name === name).sort((a, b) => Number(a.archived) - Number(b.archived))[0];
+}
+
 export function loadSession(): StudentSession | null {
 	try {
 		const raw = localStorage.getItem(SESSION_KEY);

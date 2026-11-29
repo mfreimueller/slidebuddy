@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	clearSession,
 	cleanPin,
+	courseForCode,
 	courseSubtitle,
 	loadSession,
 	parseSigninHash,
@@ -93,5 +94,18 @@ describe('session storage', () => {
 		expect(loadSession()).toBeNull();
 		expect(() => saveSession({ sessionToken: 't', email: 'e', name: '' })).not.toThrow();
 		expect(() => clearSession()).not.toThrow();
+	});
+});
+
+describe('courseForCode', () => {
+	const c = (id: string, name: string, archived: boolean) => ({ id, name, schoolYearId: 'y', archived, live: false, deckCount: 1 });
+	const courses = [c('old', 'POS 3EHIF', true), c('new', 'POS 3EHIF', false), c('other', 'NWT', false)];
+	it('uses the course id when the lookup has one', () => {
+		expect(courseForCode(courses, 'POS 3EHIF', 'old')?.id).toBe('old');
+		expect(courseForCode(courses, 'POS 3EHIF', 'missing')).toBeUndefined();
+	});
+	it('falls back to the name, current year first', () => {
+		expect(courseForCode(courses, 'POS 3EHIF')?.id).toBe('new');
+		expect(courseForCode(courses, 'unknown')).toBeUndefined();
 	});
 });
