@@ -9,6 +9,8 @@
 	import Button from '#lib/components/Button.svelte';
 	import ExerciseSlide from '#lib/components/ExerciseSlide.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import SlideRail from '#lib/components/SlideRail.svelte';
+	import { rail } from '#lib/rail.svelte.js';
 	import SlideStage from '#lib/components/SlideStage.svelte';
 	import SlideView from '#lib/components/SlideView.svelte';
 	import TopBar from '#lib/components/TopBar.svelte';
@@ -115,14 +117,14 @@
 	<div class="viewer">
 		<TopBar name={joined?.name} />
 		{#if viewer?.offline}<p class="banner offline" role="status">{t.live.reconnecting}</p>{/if}
-		<div class="layout">
-			<aside class="rail">
-				<div class="rail-head">
+		<div class="layout" class:rail-collapsed={rail.collapsed}>
+			<SlideRail {current}>
+				{#snippet head()}
 					<h2 class="t-label-l mono">{st.title}</h2>
 					<p class="t-body-s muted">{t.live.unlocked(visible.length, st.slideCount)}</p>
-				</div>
+				{/snippet}
 				{@render list()}
-			</aside>
+			</SlideRail>
 
 			<section class="main">
 				<div class="titlebar">
@@ -252,9 +254,6 @@
 	.layout {
 		display: block;
 	}
-	.rail {
-		display: none;
-	}
 	.main {
 		display: flex;
 		flex-direction: column;
@@ -327,14 +326,16 @@
 			grid-template-columns: 264px 1fr;
 			min-height: calc(100vh - 73px);
 		}
-		.rail {
-			display: block;
-			padding: var(--space-6) var(--space-4);
-			border-right: var(--border-width-thin) solid var(--color-border-default);
-			background: var(--color-bg-surface);
+		@media (prefers-reduced-motion: no-preference) {
+			.layout {
+				transition: grid-template-columns 0.2s ease;
+			}
 		}
-		.rail-head {
-			padding: 0 var(--space-3);
+		.layout.rail-collapsed {
+			grid-template-columns: 56px 1fr;
+		}
+		.rail-collapsed .main {
+			max-width: 1280px;
 		}
 		.main {
 			width: 100%;
