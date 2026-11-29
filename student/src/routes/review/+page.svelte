@@ -3,7 +3,10 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.js';
+	import { ApiError } from '#lib/api.js';
+	import AccessRevoked from '#lib/components/AccessRevoked.svelte';
+	import { handleSignedOut, isRevoked } from '#lib/course_guard.js';
+	import { fetchReview, reviewQuery, reviewSourceFromParams } from '#lib/student.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -11,23 +14,30 @@
 	import TopBar from '#lib/components/TopBar.svelte';
 	import { slideTitle } from '#lib/live.svelte.js';
 	import type { ReviewResponse } from '#lib/types.js';
+	import { loadSession } from '#lib/student.js';
 
-	const code = (page.url.searchParams.get('code') ?? '').toUpperCase();
+	// Review code (?code=) or a course deck (?course=&deck=): only the fetch differs.
+	const source = reviewSourceFromParams(page.url.searchParams);
 
 	let review = $state<ReviewResponse | null>(null);
-	let problem = $state<'notfound' | 'error' | null>(null);
+	let problem = $state<'notfound' | 'error' | 'revoked' | null>(null);
 	let errorText = $state('');
 	// Position in review.slides (0-based). Slide numbers shown to the student are positions, 1..N.
 	let pos = $state(0);
 
 	onMount(async () => {
-		if (!code) {
+		if (!source) {
 			problem = 'notfound';
 			return;
 		}
 		try {
-			review = await api<ReviewResponse>(`/review/${encodeURIComponent(code)}`);
+			review = await fetchReview(source);
 		} catch (e) {
+			if (handleSignedOut(e)) return;
+			if (isRevoked(e)) {
+				problem = 'revoked';
+				return;
+			}
 			if (e instanceof ApiError && (e.status === 404 || e.status === 410)) problem = 'notfound';
 			else {
 				problem = 'error';
@@ -52,9 +62,10 @@
 		else if (e.key === 'ArrowRight') step(1);
 	}
 
-	const printHref = $derived(`${resolve('/review/print')}?code=${encodeURIComponent(code)}`);
+	const printHref = `${resolve('/review/print')}${source ? reviewQuery(source) : ''}`;
+	const isCourse = source?.kind === 'course';
 	function backToStart() {
-		void goto(resolve('/'));
+		void goto(isCourse && source ? `${resolve('/course')}?id=${encodeURIComponent(source.courseId)}` : resolve('/'));
 	}
 </script>
 
@@ -66,18 +77,25 @@
 	{/if}
 </svelte:head>
 
-{#if problem}
+{#if problem === 'revoked'}
+	<AccessRevoked name={loadSession()?.name} />
+{:else if problem}
 	<TopBar />
 	<main class="over">
 		<div class="seal"><Icon name="x" size={56} /></div>
 		{#if problem === 'notfound'}
-			<h1 class="t-h1">This review code doesn’t work (any more)</h1>
-			<p class="t-body-l">The code may have been typed wrong, or your teacher turned the review off. Ask them for a new one.</p>
+			{#if isCourse}
+				<h1 class="t-h1">This deck isn’t available</h1>
+				<p class="t-body-l">It may not be unlocked for your course (any more).</p>
+			{:else}
+				<h1 class="t-h1">This review code doesn’t work (any more)</h1>
+				<p class="t-body-l">The code may have been typed wrong, or your teacher turned the review off. Ask them for a new one.</p>
+			{/if}
 		{:else}
 			<h1 class="t-h1">Couldn’t load the review</h1>
 			<p class="t-body-l">{errorText}</p>
 		{/if}
-		<Button variant="secondary" size="l" block onclick={backToStart}>Back to start</Button>
+		<Button variant="secondary" size="l" block onclick={backToStart}>{isCourse ? 'Back to the course' : 'Back to start'}</Button>
 	</main>
 {:else if !review}
 	<TopBar />

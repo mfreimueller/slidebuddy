@@ -1,0 +1,138 @@
+// Student account (course sign-in): the session in localStorage, the API calls that need it and a few
+// pure helpers. Live participation keeps using the per-presentation token of session.svelte.ts.
+import { api, ApiError } from './api.js';
+import type { ReviewResponse } from './types.js';
+
+const SESSION_KEY = 'slidebuddy.student.session';
+
+export interface StudentSession {
+	sessionToken: string;
+	email: string;
+	name: string;
+}
+
+export interface StudentMeCourse {
+	id: string;
+	name: string;
+	schoolYearId: string;
+	archived: boolean;
+	live: boolean;
+	deckCount: number;
+}
+export interface StudentMe {
+	email: string;
+	name: string;
+	courses: StudentMeCourse[];
+}
+export interface StudentCourse {
+	id: string;
+	name: string;
+	subject: string;
+	schoolYearId: string;
+	archived: boolean;
+	live: { slug: string; title: string } | null;
+	decks: { slug: string; title: string; unlockedTo: number; slideCount: number }[];
+}
+export interface StudentSessionResponse extends StudentSession {
+	courseId: string;
+}
+
+export function loadSession(): StudentSession | null {
+	try {
+		const raw = localStorage.getItem(SESSION_KEY);
+		if (!raw) return null;
+		const v = JSON.parse(raw) as Partial<StudentSession>;
+		return v.sessionToken && v.email ? { sessionToken: v.sessionToken, email: v.email, name: v.name ?? '' } : null;
+	} catch {
+		return null;
+	}
+}
+
+export function saveSession(s: StudentSession): void {
+	try {
+		localStorage.setItem(SESSION_KEY, JSON.stringify({ sessionToken: s.sessionToken, email: s.email, name: s.name }));
+	} catch {
+		// Storage blocked (private mode): signed in until the page is reloaded.
+	}
+}
+
+export function clearSession(): void {
+	try {
+		localStorage.removeItem(SESSION_KEY);
+	} catch {
+		// nothing to clean up
+	}
+}
+
+/** Authenticated call. Throws ApiError; 401 SIGNED_OUT also forgets the stored session. */
+export async function sapi<T = unknown>(path: string, opts: { method?: 'GET' | 'POST'; body?: unknown } = {}): Promise<T> {
+	const session = loadSession();
+	if (!session) throw new ApiError(401, 'SIGNED_OUT', 'You are signed out.');
+	try {
+		return await api<T>(path, { ...opts, token: session.sessionToken });
+	} catch (err) {
+		if (err instanceof ApiError && err.status === 401) clearSession();
+		throw err;
+	}
+}
+
+export async function signOut(): Promise<void> {
+	try {
+		await sapi('/student/logout', { method: 'POST' });
+	} catch {
+		// The session may already be gone; either way this device forgets it.
+	}
+	clearSession();
+}
+
+/** The sign-in link is `<student url>/#/signin?t=<token>`; returns the token or null. */
+export function parseSigninHash(hash: string): string | null {
+	const m = /^#\/?signin\?(.*)$/.exec(hash);
+	if (!m) return null;
+	const t = new URLSearchParams(m[1]).get('t');
+	return t && t.trim() !== '' ? t.trim() : null;
+}
+
+/** Keeps only digits, at most 6 (PINs pasted with spaces or dashes still work). */
+export function cleanPin(input: string): string {
+	return input.replace(/\D/g, '').slice(0, 6);
+}
+
+/** "All 24 slides" or "Slides 1–16 of 28". */
+export function slideRangeText(unlockedTo: number, slideCount: number): string {
+	if (unlockedTo >= slideCount) return `All ${slideCount} slides`;
+	return `Slides 1–${unlockedTo} of ${slideCount}`;
+}
+
+/** The "2026/27 · 5 decks to review" line of the course list. */
+export function courseSubtitle(c: Pick<StudentMeCourse, 'schoolYearId' | 'archived' | 'deckCount'>): string {
+	const n = `${c.deckCount} deck${c.deckCount === 1 ? '' : 's'}`;
+	return c.archived ? `Review only · ${n}` : `${c.schoolYearId} · ${n} to review`;
+}
+
+export function firstName(name: string): string {
+	return name.trim().split(/\s+/)[0] ?? '';
+}
+
+export type ReviewSource = { kind: 'code'; code: string } | { kind: 'course'; courseId: string; slug: string };
+
+export function reviewSourceFromParams(sp: Pick<URLSearchParams, 'get'>): ReviewSource | null {
+	const courseId = sp.get('course');
+	const slug = sp.get('deck');
+	if (courseId && slug) return { kind: 'course', courseId, slug };
+	const code = (sp.get('code') ?? '').toUpperCase();
+	return code ? { kind: 'code', code } : null;
+}
+
+export function reviewQuery(src: ReviewSource): string {
+	return src.kind === 'course'
+		? `?course=${encodeURIComponent(src.courseId)}&deck=${encodeURIComponent(src.slug)}`
+		: `?code=${encodeURIComponent(src.code)}`;
+}
+
+/** Review data of either source: a review code (public) or a course deck (student session). */
+export function fetchReview(src: ReviewSource): Promise<ReviewResponse> {
+	return src.kind === 'course'
+		? sapi<ReviewResponse>(`/student/courses/${encodeURIComponent(src.courseId)}/decks/${encodeURIComponent(src.slug)}`)
+		: api<ReviewResponse>(`/review/${encodeURIComponent(src.code)}`);
+}

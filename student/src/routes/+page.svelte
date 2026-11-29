@@ -7,16 +7,32 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Checkbox from '#lib/components/Checkbox.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import TextField from '#lib/components/TextField.svelte';
+	import PinInput from '#lib/components/PinInput.svelte';
 	import { loadJoined, rememberedName, saveJoined, setRememberedName } from '#lib/session.svelte.js';
+	import {
+		clearSession,
+		cleanPin,
+		loadSession,
+		parseSigninHash,
+		sapi,
+		saveSession,
+		type StudentMe,
+		type StudentSessionResponse
+	} from '#lib/student.js';
 	import type { JoinResponse, LookupResponse } from '#lib/types.js';
 
 	// The QR code links here with ?code=ABC123; manual visitors type the code.
 	let code = $state((page.url.searchParams.get('code') ?? '').toUpperCase());
 	let name = $state(rememberedName());
 	let remember = $state(true);
-	let step = $state<'code' | 'name'>('code');
+	let step = $state<'code' | 'name' | 'email' | 'pin' | 'link' | 'notmine'>('code');
+	let email = $state(loadSession()?.email ?? '');
+	let pin = $state('');
+	let requestId = $state('');
+	let info = $state<string | null>(null);
 	let title = $state('');
 	let error = $state<string | null>(null);
 	let busy = $state(false);
@@ -31,7 +47,9 @@
 			case 'USE_REVIEW':
 				return 'This is a review code. Look it up again to open the review.';
 			case 'VALIDATION':
-				return 'Please enter your name (max 60 characters).';
+				return step === 'email' ? 'Please enter your school email address.' : 'Please enter your name (max 60 characters).';
+			case 'LINK_INVALID':
+				return step === 'pin' ? 'That code doesn’t match, or it has expired. Check the mail, or send a new link.' : err.message;
 			default:
 				return err.message;
 		}
@@ -49,6 +67,11 @@
 		try {
 			const res = await api<LookupResponse>('/student/lookup', { method: 'POST', body: { code: cleaned } });
 			title = res.title;
+			if (res.kind === 'course') {
+				if (loadSession()) await openOwnCourse(res.title);
+				else step = 'email';
+				return;
+			}
 			if (res.kind === 'review') {
 				await goto(resolve('/review') + `?code=${cleaned}`);
 				return;
@@ -64,6 +87,105 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	function toCourse(courseId: string) {
+		return goto(`${resolve('/course')}?id=${encodeURIComponent(courseId)}`, { replaceState: true });
+	}
+
+	/** Already signed in: the course code leads straight to the course, if the student is on it. */
+	async function openOwnCourse(courseName: string) {
+		try {
+			const me = await sapi<StudentMe>('/student/me');
+			const mine = me.courses.filter((c) => c.name === courseName).sort((a, b) => Number(a.archived) - Number(b.archived));
+			if (mine[0]) await toCourse(mine[0].id);
+			else step = 'notmine';
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 401) step = 'email';
+			else error = friendly(err);
+		}
+	}
+
+	async function requestLink() {
+		const res = await api<{ requestId: string }>('/student/login', { method: 'POST', body: { code, email: email.trim() } });
+		requestId = res.requestId;
+		pin = '';
+	}
+
+	async function submitEmail(e: SubmitEvent) {
+		e.preventDefault();
+		error = null;
+		if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+			error = 'Please enter your school email address.';
+			return;
+		}
+		busy = true;
+		try {
+			await requestLink();
+			step = 'pin';
+		} catch (err) {
+			error = friendly(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function resend() {
+		error = info = null;
+		busy = true;
+		try {
+			await requestLink();
+			info = 'We sent a new link. Older links and codes no longer work.';
+		} catch (err) {
+			error = friendly(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function finishSignin(res: StudentSessionResponse) {
+		saveSession({ sessionToken: res.sessionToken, email: res.email, name: res.name });
+		await toCourse(res.courseId);
+	}
+
+	async function submitPin(e: SubmitEvent) {
+		e.preventDefault();
+		error = info = null;
+		if (cleanPin(pin).length !== 6) {
+			error = 'The code has 6 digits.';
+			return;
+		}
+		busy = true;
+		try {
+			await finishSignin(
+				await api<StudentSessionResponse>('/student/login/verify', { method: 'POST', body: { requestId, pin: cleanPin(pin) } })
+			);
+		} catch (err) {
+			error = friendly(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** The mailed link is `/#/signin?t=…`: the app is path-routed, so the home page picks it up. */
+	async function verifyLink(token: string) {
+		step = 'link';
+		try {
+			await finishSignin(await api<StudentSessionResponse>('/student/login/verify', { method: 'POST', body: { token } }));
+		} catch (err) {
+			step = 'code';
+			error =
+				err instanceof ApiError && err.code === 'LINK_INVALID'
+					? 'This sign-in link has expired or was already used. Enter your course code to get a new one.'
+					: friendly(err);
+		}
+	}
+
+	function otherEmail() {
+		clearSession();
+		email = '';
+		error = null;
+		step = 'email';
 	}
 
 	function lookup(e: SubmitEvent) {
@@ -96,7 +218,15 @@
 	}
 
 	onMount(() => {
+		const token = parseSigninHash(location.hash);
+		if (token) {
+			history.replaceState(null, '', location.pathname + location.search);
+			void verifyLink(token);
+			return;
+		}
 		if (code) void lookupCode();
+		// Signed in and no code: the student's courses are the home view. "Add a course code" opens ?add=1.
+		else if (loadSession() && !page.url.searchParams.has('add')) void goto(resolve('/courses'), { replaceState: true });
 	});
 </script>
 
@@ -107,12 +237,67 @@
 		<Logo />
 		{#if step === 'code'}
 			<div class="head">
-				<h1 class="t-h1">Join the presentation</h1>
+<h1 class="t-h1">Join the presentation</h1>
 				<p class="t-body-l">Enter the code from your teacher’s slide.</p>
 			</div>
 			<form onsubmit={lookup} novalidate>
-				<TextField label="Presentation code" bind:value={code} placeholder="ABC234" mono {error} required />
+				<TextField label="Code" bind:value={code} placeholder="ABC234" mono {error} required />
 				<Button type="submit" size="l" block loading={busy}>Join</Button>
+			</form>
+		{:else if step === 'link'}
+			<div class="head" aria-busy="true">
+				<h1 class="t-h1">Signing you in…</h1>
+			</div>
+		{:else if step === 'email'}
+			<div class="head">
+				<span class="chip"><Badge tone="neutral">{title} · {code}</Badge></span>
+				<h1 class="t-h1">Sign in with your school email</h1>
+				<p class="t-body-l">
+					This code belongs to the course {title}. We mail you a sign-in link — you only need to do this once per device.
+				</p>
+			</div>
+			<form onsubmit={submitEmail} novalidate>
+				<TextField
+					label="School email"
+					type="email"
+					autocomplete="email"
+					bind:value={email}
+					placeholder="anna.berger@school.at"
+					hint="The address your school gave you."
+					{error}
+					required
+				/>
+				<Button type="submit" size="l" block loading={busy}>Send sign-in link</Button>
+				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>Use a different code</Button>
+			</form>
+		{:else if step === 'pin'}
+			<div class="head">
+				<div class="seal"><Icon name="check" size={56} /></div>
+				<h1 class="t-h1">Check your school mail</h1>
+				<p class="t-body-l">
+					If {email.trim()} is on the list for {title}, a sign-in link is on its way. Open it on this device — or type the
+					6-digit code from the mail here.
+				</p>
+			</div>
+			<form onsubmit={submitPin} novalidate>
+				<PinInput label="Code from the mail" bind:value={pin} {error} />
+				{#if info}<p class="t-body-m info" role="status">{info}</p>{/if}
+				<Button type="submit" size="l" block loading={busy}>Sign in</Button>
+				<p class="t-body-s hint">
+					Nothing after a few minutes? Check your spam folder, then ask your teacher whether your address is on the course
+					list.
+				</p>
+				<Button variant="ghost" block onclick={resend}>Send a new link</Button>
+				<Button variant="ghost" block onclick={otherEmail}>Use a different email</Button>
+			</form>
+		{:else if step === 'notmine'}
+			<div class="head">
+				<h1 class="t-h1">This code is for a course you’re not on</h1>
+				<p class="t-body-l">You are signed in as {loadSession()?.email ?? 'another student'}, who isn’t on the list for {title}.</p>
+			</div>
+			<form onsubmit={(e) => e.preventDefault()}>
+				<Button size="l" block onclick={otherEmail}>Sign in with another email</Button>
+				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>Use a different code</Button>
 			</form>
 		{:else}
 			<div class="head">
@@ -154,6 +339,20 @@
 	}
 	.head p {
 		color: var(--color-text-secondary);
+	}
+	.seal {
+		display: grid;
+		place-items: center;
+		width: 112px;
+		height: 112px;
+		border-radius: var(--radius-full);
+		background: var(--color-bg-selected);
+		color: var(--color-text-action);
+	}
+	.hint,
+	.info {
+		margin: 0;
+		color: var(--color-text-muted);
 	}
 	form {
 		display: flex;
