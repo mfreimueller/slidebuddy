@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withApiOrigin } from '#lib/assets.js';
 	import { untrack } from 'svelte';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
@@ -18,7 +19,7 @@
 	// html parts are rendered as prose, each marker becomes the matching exercise component.
 	type Part = { kind: 'html'; html: string } | { kind: 'ex'; k: number };
 	const parts = $derived.by<Part[]>(() => {
-		const doc = new DOMParser().parseFromString(slide.html, 'text/html');
+		const doc = new DOMParser().parseFromString(withApiOrigin(slide.html), 'text/html');
 		const section = doc.querySelector('section');
 		const out: Part[] = [];
 		let buf = '';

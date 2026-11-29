@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withApiOrigin } from '#lib/assets.js';
 	// Renders one Marp slide. Marp's inline-SVG output (viewBox 1280x720) scales to the width of
 	// the container by itself, so the 16:9 box needs no JS: the svg keeps the ratio at any width.
 	// The deck CSS is injected once by the viewer; it is scoped to `div.marpit`.
@@ -7,7 +8,7 @@
 
 <div class="frame">
 	{#if html}
-		<div class="marpit">{@html html}</div>
+		<div class="marpit">{@html withApiOrigin(html)}</div>
 	{:else}
 		<div class="loading" aria-busy="true">Loading…</div>
 	{/if}

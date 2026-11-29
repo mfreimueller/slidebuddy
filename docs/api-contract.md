@@ -29,6 +29,8 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 
 Errors are JSON `{ error: <CODE>, message }`; the app reads `error` and `message`.
 
+Slide HTML and deck CSS contain root-relative `/api/…` asset URLs (e.g. `/api/decks/<slug>/assets/<file>`, pinned: `/api/decks/<slug>/at/<commit>/assets/<file>`); clients served from another origin than the API must prefix them with their API base (the student app does this in `student/src/lib/assets.ts`).
+
 ## Versioning
 
 `API_VERSION` (`backend/src/lib/api_version.ts`, integer) is returned by `GET /health` as `apiVersion`. The
