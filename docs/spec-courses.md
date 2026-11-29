@@ -260,8 +260,9 @@ New sidebar entry **Courses** (replaces **Review codes**).
     where the teacher teaches; copies the assignment with `unlocked_to = 0`). "Add deck" picks from the
     deck repo. "Copy all decks to…" copies the whole list.
   - **Students**: roster with sign-in state (has a session / never signed in), last seen, participation
-    count, and **Revoke** / **Restore**. Revoke also deletes the participant rows' tokens of running
-    presentations in this course (student drops out of a running live view).
+    count, and **Revoke** / **Restore**. Revoke keeps sessions and participant tokens; every live and
+    course request checks `course_blocks`, so a revoked student drops out of a running live view within
+    one poll and Restore works without a new sign-in.
   - **Participation**: table students × course presentations (date, deck): present / absent, and per
     presentation how many exercise runs the student answered of how many were opened. CSV export.
   - Archived course: everything read-only except Participation, Revoke/Restore and the code.

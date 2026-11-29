@@ -25,6 +25,7 @@ import {
 import { isArchived, requireTeacherCourse } from '../lib/courses.js';
 import { getDeckRepo } from '../lib/decks/repo.js';
 import { parseJson } from '../lib/http.js';
+import { attendanceOf, blockStudent, courseParticipation, participationCsv, unblockStudent } from '../lib/participation.js';
 import { createPresentation, findLiveForCourse, liveIdsForCourses } from '../lib/presentations.js';
 import { getRoster, normalizeEmail, type RosterListing, type SchoolYear } from '../lib/roster/index.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
@@ -100,6 +101,7 @@ courseRoutes.get('/:id', async (c) => {
     for (const s of sessions) seen.set(s.email, s.lastSeenAt);
   }
 
+  const { lessonCount, attended } = await attendanceOf(db, course.id);
   const students: CourseStudentState[] = course.students.map((s) => {
     const last = seen.get(s.email);
     return {
@@ -108,9 +110,11 @@ courseRoutes.get('/:id', async (c) => {
       blocked: blocked.has(s.email),
       signedIn: last !== undefined,
       lastSeenAt: last ? new Date(last).toISOString() : null,
+      attended: attended.get(s.email) ?? 0,
     };
   });
   const body: CourseDetailResponse = {
+    lessonCount,
     id: course.id,
     name: course.name,
     subject: course.subject,
@@ -128,6 +132,45 @@ courseRoutes.post('/:id/code', async (c) => {
   const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
   const body: CourseCodeResponse = { code: await rotateCourseCode(getDb(), course.id) };
   return c.json(body);
+});
+
+// Students: revoke / restore. Allowed for archived courses too (spec §8).
+
+function rosterStudent(teacherEmail: string, courseId: string, rawEmail: string) {
+  const course = requireTeacherCourse(teacherEmail, courseId);
+  const email = normalizeEmail(rawEmail);
+  if (!course.students.some((s) => s.email === email)) throw new AppError(404, 'NOT_FOUND', 'Not found.');
+  return { course, email };
+}
+
+courseRoutes.post('/:id/students/:email/revoke', async (c) => {
+  const teacher = c.get('teacher');
+  const { course, email } = rosterStudent(teacher.email, c.req.param('id'), c.req.param('email'));
+  await blockStudent(getDb(), course.id, email, teacher.id);
+  return c.body(null, 204);
+});
+
+courseRoutes.post('/:id/students/:email/restore', async (c) => {
+  const { course, email } = rosterStudent(c.get('teacher').email, c.req.param('id'), c.req.param('email'));
+  await unblockStudent(getDb(), course.id, email);
+  return c.body(null, 204);
+});
+
+// Participation
+
+courseRoutes.get('/:id/participation', async (c) => {
+  const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  return c.json(await courseParticipation(getDb(), course));
+});
+
+courseRoutes.get('/:id/participation.csv', async (c) => {
+  const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  const csv = participationCsv(await courseParticipation(getDb(), course));
+  const filename = `${course.name.replace(/[^A-Za-z0-9 ._-]+/g, '_').trim() || 'course'} participation.csv`;
+  return c.body(csv, 200, {
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+  });
 });
 
 // Decks of a course

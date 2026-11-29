@@ -242,9 +242,38 @@ export interface CourseStudentState {
   /** Has a non-expired student session. */
   signedIn: boolean;
   lastSeenAt: string | null;
+  /** Number of the course's presentations the student joined. */
+  attended: number;
+}
+
+export interface ParticipationLesson {
+  presentationId: number;
+  startedAt: string;
+  endedAt: string | null;
+  deckSlug: string;
+  /** The slug itself when the deck is no longer in the repo. */
+  title: string;
+  runsOpened: number;
+}
+
+export interface ParticipationStudent {
+  email: string;
+  name: string;
+  blocked: boolean;
+  attended: number;
+  /** Aligned with `lessons`. `answered` = runs of that lesson with at least one answer. */
+  cells: { present: boolean; answered: number }[];
+}
+
+export interface ParticipationResponse {
+  /** Newest first, running and ended. */
+  lessons: ParticipationLesson[];
+  students: ParticipationStudent[];
 }
 
 export interface CourseDetailResponse {
+  /** Number of presentations held in the course (for "attended n of m"). */
+  lessonCount: number;
   id: string;
   name: string;
   subject: string;

@@ -22,6 +22,8 @@ export async function courseIdByCode(db: SQLInstance, code: string): Promise<str
   return rows[0]?.courseId ?? null;
 }
 
+export const REVOKED_MESSAGE = 'Your teacher removed your access to this course.';
+
 type Access = { ok: true; course: Course } | { ok: false; reason: 'unknown' | 'blocked' };
 
 async function checkAccess(db: SQLInstance, email: string, courseId: string): Promise<Access> {
@@ -43,7 +45,7 @@ export async function requireCourseAccess(db: SQLInstance, email: string, course
   const access = await checkAccess(db, normalizeEmail(email), courseId);
   if (access.ok) return access.course;
   if (access.reason === 'blocked') {
-    throw new AppError(403, 'REVOKED', 'Your teacher removed your access to this course.');
+    throw new AppError(403, 'REVOKED', REVOKED_MESSAGE);
   }
   throw new AppError(404, 'NOT_FOUND', 'Not found.');
 }
