@@ -69,7 +69,7 @@
 	}
 
 	async function submit(answers: { exerciseId: string; payload: AnswerPayload }[]) {
-		await viewer!.submit(current, answers);
+		return viewer!.submit(current, answers);
 	}
 
 	function joinAnother() {

@@ -1,17 +1,19 @@
 <script lang="ts">
 	import { withApiOrigin } from '#lib/assets.js';
 	import { untrack } from 'svelte';
+	import { answeredCount, exerciseStatus, hasUnsavedChanges, timeText } from '#lib/exercise.js';
+	import Badge from './Badge.svelte';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
 	import McTask from './McTask.svelte';
 	import ParsonsTask from './ParsonsTask.svelte';
 	import TextTask from './TextTask.svelte';
 	import Verdict from './Verdict.svelte';
-	import type { AnswerPayload, StudentSlideResponse } from '#lib/types.js';
+	import type { AnswerPayload, StudentSlideResponse, SubmitAnswersResponse } from '#lib/types.js';
 
 	interface Props {
 		slide: StudentSlideResponse;
-		onsubmit: (answers: { exerciseId: string; payload: AnswerPayload }[]) => Promise<void>;
+		onsubmit: (answers: { exerciseId: string; payload: AnswerPayload }[]) => Promise<SubmitAnswersResponse | void>;
 	}
 	let { slide, onsubmit }: Props = $props();
 
@@ -48,16 +50,17 @@
 	let sending = $state(false);
 	let error = $state<string | null>(null);
 
-	const answeredCount = $derived(exercises.filter((ex) => mine[ex.id]).length);
-	const dirty = $derived(
-		exercises.some((ex) => {
-			const d = drafts[ex.id];
-			if (!d) return false;
-			if (d.type === 'text' && d.answer.trim() === '') return false;
-			const m = mine[ex.id]?.payload;
-			return !m || JSON.stringify(m) !== JSON.stringify(d);
-		})
-	);
+	const ids = $derived(exercises.map((ex) => ex.id));
+	const minePayloads = $derived(Object.fromEntries(Object.entries(mine).map(([id, a]) => [id, a.payload])));
+	// Filled-in answers, submitted or not: the drafts while open, what the server has afterwards.
+	const answered = $derived(answeredCount(ids, open ? drafts : minePayloads));
+	// What the server last accepted from this student (own submits update it at once).
+	let saved = $state<Record<string, AnswerPayload>>(untrack(() => Object.fromEntries(Object.entries(slide.mine ?? {}).map(([id, a]) => [id, a.payload]))));
+	let hasSubmitted = $state(untrack(() => Object.keys(slide.mine ?? {}).length > 0));
+	let submittedAt = $state<string | null>(null);
+	const unsaved = $derived(hasUnsavedChanges(ids, drafts, saved));
+	const status = $derived(exerciseStatus({ open, submitted: hasSubmitted, unsaved }));
+	const submittedTime = $derived(timeText(submittedAt));
 
 	/** Open: what the student is editing. Otherwise: what the server has. */
 	const shown = (id: string): AnswerPayload | undefined => (open ? drafts[id] : mine[id]?.payload);
@@ -77,7 +80,10 @@
 					return !(a.payload.type === 'text' && a.payload.answer.trim() === '');
 				})
 				.map((a) => (a.payload.type === 'text' ? { ...a, payload: { ...a.payload, answer: a.payload.answer.trim() } } : a));
-			await onsubmit(answers);
+			const res = await onsubmit(answers);
+			saved = Object.fromEntries(answers.map((a) => [a.exerciseId, a.payload]));
+			hasSubmitted = true;
+			submittedAt = res?.submittedAt ?? null;
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Something went wrong.';
 		} finally {
@@ -146,23 +152,32 @@
 
 	<div class="footer">
 		{#if open}
-			<p class="status" role="status">
-				{#if answeredCount > 0}
-					<Icon name="check" size={16} />
+			<p class="count">{answered} of {exercises.length} answered.</p>
+			<div class="status" aria-live="polite">
+				{#if status === 'unsaved'}
+					<p class="unsaved">You have unsaved changes. Update your answers to send them.</p>
+				{:else if status === 'submitted'}
+					<p class="submitted">
+						<Badge tone="correct"><Icon name="check" size={14} />{submittedTime ? `Submitted at ${submittedTime}` : 'Submitted'}</Badge>
+						<span>You can still change your answers until your teacher closes the exercise.</span>
+					</p>
+				{:else}
+					<p class="hint">You can change your answers until your teacher closes the exercise.</p>
 				{/if}
-				{answeredCount} of {exercises.length} answered. You can change your answers until your teacher closes the exercise.
-			</p>
+			</div>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
-			<Button size="l" block loading={sending} disabled={!dirty} onclick={submit}>
-				{answeredCount > 0 && !dirty ? 'Answers received' : 'Submit answers'}
+			<Button size="l" block loading={sending} disabled={answered === 0} onclick={submit}>
+				{hasSubmitted ? 'Update answers' : 'Submit answers'}
 			</Button>
 		{:else if phase === 'closed'}
-			<p class="wait" role="status">
+			<p class="count">{answered} of {exercises.length} answered.</p>
+			<p class="wait" role="status" aria-live="polite">
 				<Icon name="hourglass" size={18} />
 				<span>
-					{answeredCount > 0 ? 'Answers received. ' : ''}Waiting for your teacher to reveal the answers.
+					Closed — waiting for your teacher to reveal the answers.{hasSubmitted ? ' Your answers were received.' : ''}
 				</span>
 			</p>
+			<Button size="l" block disabled>Update answers</Button>
 		{:else if phase === null}
 			<p class="wait" role="status">
 				<Icon name="lock" size={18} />
@@ -212,11 +227,23 @@
 		flex-direction: column;
 		gap: var(--space-3);
 	}
-	.status {
-		display: flex;
-		gap: var(--space-2);
+	.count,
+	.status p {
+		margin: 0;
 		color: var(--color-text-muted);
 		font: 400 14px/20px var(--font-sans);
+	}
+	.submitted {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+	}
+	.unsaved {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		color: var(--color-text-secondary);
 	}
 	.wait {
 		display: flex;

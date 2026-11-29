@@ -29,6 +29,8 @@ export class LiveViewer {
 	private cache = new Map<string, StudentSlideResponse>();
 	private etag: string | null = null;
 	private stamp = '';
+	/** Bumped after each own submit: the state ETag only counts answers, so an update would not change it. */
+	private answerGen = 0;
 	private cssVersion: string | null = null;
 	private lastRunning: number | null = null;
 	private timer: ReturnType<typeof setTimeout> | null = null;
@@ -115,7 +117,7 @@ export class LiveViewer {
 		const kind = this.state?.kinds[i - 1];
 		const v = this.state?.deckVersion ?? '';
 		// Exercise slides carry run phase and own answers, which change without the deck changing.
-		return kind === 'exercise' ? `${v}:${i}:${this.stamp}` : `${v}:${i}`;
+		return kind === 'exercise' ? `${v}:${i}:${this.stamp}:${this.answerGen}` : `${v}:${i}`;
 	}
 
 	/** The cached slide, or the stale exercise version while a refetch is pending. */
@@ -189,16 +191,18 @@ export class LiveViewer {
 		if (target !== undefined) this.goTo(target);
 	}
 
-	async submit(slide: number, answers: { exerciseId: string; payload: AnswerPayload }[]) {
-		await api<SubmitAnswersResponse>(`/student/p/${this.code}/answers`, {
+	async submit(slide: number, answers: { exerciseId: string; payload: AnswerPayload }[]): Promise<SubmitAnswersResponse> {
+		const res = await api<SubmitAnswersResponse>(`/student/p/${this.code}/answers`, {
 			method: 'POST',
 			token: this.token,
 			body: { slide, answers }
 		});
-		// Own answers change the state ETag: poll right away instead of waiting.
+		// Refetch the slide (its `mine`) whatever the state ETag does, then poll right away.
+		this.answerGen++;
 		if (this.timer) clearTimeout(this.timer);
 		this.etag = null;
 		await this.poll();
 		await this.ensureSlide(slide);
+		return res;
 	}
 }
