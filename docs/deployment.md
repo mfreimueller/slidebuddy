@@ -178,9 +178,11 @@ chmod 700 ~/slidebuddy-roster            # only your user can read it
 Upload or update files from your machine (one folder per school year by convention):
 
 ```bash
-rsync -av --chmod=D700,F600 roster/ <user>@<server>:slidebuddy-roster/
+rsync -av roster/ <user>@<server>:slidebuddy-roster/
 # or: scp roster/2026-27/pos-3ehif.json <user>@<server>:slidebuddy-roster/2026-27/
-# check afterwards: ls -lR ~/slidebuddy-roster   (files must be -rw-------)
+# then lock the permissions down (macOS' built-in openrsync has no --chmod):
+ssh <user>@<server> 'find ~/slidebuddy-roster -type d -exec chmod 700 {} + && find ~/slidebuddy-roster -type f -exec chmod 600 {} +'
+# check: ls -lR ~/slidebuddy-roster   (folders drwx------, files -rw-------)
 ```
 
 Changes are picked up when you click **Reload roster** on the Courses page, or automatically on the next load
