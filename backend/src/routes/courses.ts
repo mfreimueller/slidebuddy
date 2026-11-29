@@ -1,15 +1,30 @@
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { getDb } from '../db/connection.js';
 import { sql } from '../db/sql.js';
+import { AppError } from '../errors.js';
 import type {
+  CopyCourseDecksResponse,
   CourseCodeResponse,
+  CourseDeckItem,
+  CourseDecksResponse,
   CourseDetailResponse,
   CourseListResponse,
   CourseStudentState,
 } from '../lib/api_types.js';
 import { getOrCreateCourseCode, rotateCourseCode } from '../lib/course_codes.js';
+import {
+  addCourseDeck,
+  copyCourseDecks,
+  listCourseDecks,
+  removeCourseDeck,
+  reorderCourseDecks,
+  setUnlockedTo,
+} from '../lib/course_decks.js';
 import { isArchived, requireTeacherCourse } from '../lib/courses.js';
-import { getRoster, type RosterListing, type SchoolYear } from '../lib/roster/index.js';
+import { getDeckRepo } from '../lib/decks/repo.js';
+import { parseJson } from '../lib/http.js';
+import { getRoster, normalizeEmail, type RosterListing, type SchoolYear } from '../lib/roster/index.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
 export const courseRoutes = new Hono<{ Variables: TeacherVariables }>();
@@ -108,4 +123,101 @@ courseRoutes.post('/:id/code', async (c) => {
   const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
   const body: CourseCodeResponse = { code: await rotateCourseCode(getDb(), course.id) };
   return c.json(body);
+});
+
+// Decks of a course
+
+const slugSchema = z.string().min(1).max(100);
+
+/** Mutating deck routes: an archived year's courses are read-only (spec §8). */
+function requireWritableCourse(teacherEmail: string, courseId: string) {
+  const course = requireTeacherCourse(teacherEmail, courseId);
+  const year = getRoster()!.listing().years.find((y) => y.id === course.schoolYearId);
+  if (year && isArchived(year)) {
+    throw new AppError(409, 'ARCHIVED', 'This school year is archived; its courses are read-only.');
+  }
+  return course;
+}
+
+async function deckInfo(slug: string) {
+  return (await getDeckRepo().list()).decks.find((d) => d.slug === slug);
+}
+
+courseRoutes.get('/:id/decks', async (c) => {
+  const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  const [rows, listing] = await Promise.all([listCourseDecks(getDb(), course.id), getDeckRepo().list()]);
+  const bySlug = new Map(listing.decks.map((d) => [d.slug, d]));
+  const decks: CourseDeckItem[] = rows.map((r) => {
+    const d = bySlug.get(r.deckSlug);
+    return {
+      slug: r.deckSlug,
+      title: d?.title ?? r.deckSlug,
+      slideCount: d?.slideCount ?? 0,
+      exerciseSlideCount: d?.exerciseSlideCount ?? 0,
+      unlockedTo: r.unlockedTo,
+      position: r.position,
+      missing: !d,
+      ...(d?.error ? { error: d.error } : {}),
+    };
+  });
+  const body: CourseDecksResponse = { decks };
+  return c.json(body);
+});
+
+courseRoutes.post('/:id/decks', async (c) => {
+  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const { slug } = await parseJson(c, z.object({ slug: slugSchema }));
+  if (!(await getDeckRepo().getDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'Deck not found.');
+  await addCourseDeck(getDb(), course.id, slug);
+  return c.json({ slug }, 201);
+});
+
+// Registered before '/:id/decks/:slug' so "order" and "copy" are never read as slugs.
+courseRoutes.put('/:id/decks/order', async (c) => {
+  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const { slugs } = await parseJson(c, z.object({ slugs: z.array(slugSchema) }));
+  await reorderCourseDecks(getDb(), course.id, slugs);
+  return c.body(null, 204);
+});
+
+/**
+ * Copies decks from this course into other courses of the same teacher. The source may be archived
+ * (carrying last year's decks into this year is the main use); every target must be a course the
+ * teacher teaches in a school year that is not archived. Years need not match.
+ */
+courseRoutes.post('/:id/decks/copy', async (c) => {
+  const email = c.get('teacher').email;
+  const source = requireTeacherCourse(email, c.req.param('id'));
+  const body = await parseJson(c, z.object({ slugs: z.array(slugSchema).min(1), targets: z.array(z.string().min(1)).min(1) }));
+  const roster = getRoster()!;
+  const years = new Map(roster.listing().years.map((y) => [y.id, y]));
+  const targets = [...new Set(body.targets)];
+  for (const id of targets) {
+    const target = roster.course(id);
+    const year = target && years.get(target.schoolYearId);
+    if (!target || !target.teachers.includes(normalizeEmail(email)) || !year) {
+      throw new AppError(400, 'VALIDATION', `targets: ${id} is not one of your courses.`);
+    }
+    if (isArchived(year)) throw new AppError(400, 'VALIDATION', `targets: ${id} is in an archived school year.`);
+  }
+  const assigned = new Set((await listCourseDecks(getDb(), source.id)).map((d) => d.deckSlug));
+  const slugs = [...new Set(body.slugs)];
+  const unknown = slugs.find((s) => !assigned.has(s));
+  if (unknown) throw new AppError(400, 'VALIDATION', `slugs: ${unknown} is not assigned to this course.`);
+  const res: CopyCourseDecksResponse = { results: await copyCourseDecks(getDb(), source.id, slugs, targets) };
+  return c.json(res);
+});
+
+courseRoutes.patch('/:id/decks/:slug', async (c) => {
+  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const { unlockedTo } = await parseJson(c, z.object({ unlockedTo: z.number().int() }));
+  const slug = c.req.param('slug');
+  await setUnlockedTo(getDb(), course.id, slug, unlockedTo, (await deckInfo(slug))?.slideCount ?? 0);
+  return c.json({ slug, unlockedTo });
+});
+
+courseRoutes.delete('/:id/decks/:slug', async (c) => {
+  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  await removeCourseDeck(getDb(), course.id, c.req.param('slug'));
+  return c.body(null, 204);
 });
