@@ -29,9 +29,9 @@
 	}
 	textarea {
 		padding: 10px 12px;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		background: var(--surface);
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg-surface);
 		font: inherit;
 		resize: vertical;
 	}
@@ -40,7 +40,7 @@
 		font-size: 13px;
 	}
 	.hint {
-		color: var(--text-muted);
+		color: var(--color-text-muted);
 		font-size: 13px;
 	}
 </style>

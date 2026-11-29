@@ -42,9 +42,9 @@
 		width: calc(100% - 32px);
 		padding: 0;
 		border: 0;
-		border-radius: 16px;
-		background: var(--surface);
-		color: var(--text);
+		border-radius: var(--radius-lg);
+		background: var(--color-bg-surface);
+		color: var(--color-text-primary);
 		box-shadow: 0 24px 64px rgb(22 24 29 / 0.3);
 	}
 	dialog::backdrop {

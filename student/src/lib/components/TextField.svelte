@@ -2,7 +2,9 @@
 	interface Props {
 		label: string;
 		value: string;
-		type?: 'text' | 'email' | 'number';
+		type?: 'text' | 'email' | 'number' | 'datetime-local';
+		min?: number;
+		max?: number;
 		placeholder?: string;
 		autocomplete?: 'email' | 'off';
 		error?: string | null;
@@ -14,6 +16,8 @@
 		label,
 		value = $bindable(),
 		type = 'text',
+		min,
+		max,
 		placeholder,
 		autocomplete = 'off',
 		error = null,
@@ -31,6 +35,8 @@
 		id="{uid}-input"
 		class:mono
 		{type}
+		{min}
+		{max}
 		{placeholder}
 		{autocomplete}
 		{required}
@@ -52,16 +58,21 @@
 		gap: 6px;
 	}
 	label {
-		font-size: 13px;
-		font-weight: 500;
+		font: 700 14px/18px var(--font-sans);
+		color: var(--color-text-primary);
 	}
 	input {
-		height: 44px;
-		padding: 0 12px;
-		border: 1px solid var(--border-strong);
-		border-radius: var(--radius);
-		background: var(--surface);
+		height: 48px;
+		padding: 0 var(--space-4);
+		border: var(--border-width-default) solid var(--color-border-strong);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-surface);
 		font-size: 16px; /* >=16px keeps iOS from zooming into the field */
+	}
+	input:focus {
+		outline: none;
+		border: var(--border-width-strong) solid var(--color-border-selected);
+		padding: 0 calc(var(--space-4) - 0.5px);
 	}
 	input.mono {
 		font-family: var(--font-mono);
@@ -69,17 +80,17 @@
 		text-transform: uppercase;
 	}
 	input::placeholder {
-		color: var(--text-muted);
+		color: var(--color-text-subtle);
 	}
 	input[aria-invalid='true'] {
-		border-color: var(--danger);
+		border-color: var(--color-border-incorrect);
 	}
 	.error {
-		color: var(--danger);
-		font-size: 13px;
+		color: var(--color-text-danger);
+		font: 400 14px/20px var(--font-sans);
 	}
 	.hint {
-		color: var(--text-muted);
-		font-size: 13px;
+		color: var(--color-text-muted);
+		font: 400 14px/20px var(--font-sans);
 	}
 </style>

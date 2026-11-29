@@ -50,7 +50,7 @@
 		font-weight: 600;
 	}
 	.received {
-		color: var(--success);
+		color: var(--color-text-correct);
 		font-size: 13px;
 	}
 </style>
