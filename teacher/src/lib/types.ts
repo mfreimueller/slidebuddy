@@ -25,6 +25,12 @@ export interface DeckSummary {
 	error?: string;
 }
 
+export interface DeckPrintResponse {
+	title: string;
+	css: string;
+	slides: { index: number; html: string }[];
+}
+
 export interface DeckListing {
 	decks: DeckSummary[];
 	syncedAt: string;
