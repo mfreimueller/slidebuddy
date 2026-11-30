@@ -10,8 +10,10 @@ export interface CodeLine {
 	indent: number;
 }
 
-/** More than this does not fit the form (the slide would fall back to Markdown). */
-export const MAX_EXERCISES_PER_SLIDE = 3;
+/** An exercise slide holds exactly one exercise (the server rejects more). */
+export const MAX_EXERCISES_PER_SLIDE = 1;
+/** The form still opens slides with up to this many (old or pasted ones) so they can be split; more falls back to Markdown. */
+export const MAX_EXERCISES_IN_FORM = 3;
 export const RECOMMENDED_MAX_HERRINGS = 3;
 export const MAX_INDENT = 6;
 export const LONG_LINE = 40;
@@ -202,7 +204,7 @@ function lineIssues(l: CodeLine, n: number, herring: boolean, out: Issue[]): voi
 export function validateSlide(entries: ExerciseEntry[]): { perExercise: Issue[][]; slide: Issue[] } {
 	return {
 		perExercise: entries.map((e) => validateExercise(e.value)),
-		slide: entries.length > MAX_EXERCISES_PER_SLIDE ? [warn('tooMany')] : []
+		slide: entries.length > MAX_EXERCISES_PER_SLIDE ? [err('tooMany', entries.length)] : []
 	};
 }
 

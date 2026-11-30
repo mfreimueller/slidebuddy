@@ -15,7 +15,7 @@ import { convertForm } from './convert';
 import { analyze, fromForm, type Form, type SlideType } from './forms';
 import { History } from './history';
 import { slideAtOffset, slideOffsets } from './offsets';
-import { deleteSlide, duplicateSlide, insertSlide, moveSlide, setSlide } from './deck';
+import { deleteSlide, duplicateSlide, insertSlide, moveSlide, setSlide, splitExerciseSlide } from './deck';
 import { joinDeck, splitDeck } from './split';
 import type { TemplateKind } from './templates';
 
@@ -209,6 +209,12 @@ export class EditorSession {
 		if (this.slideCountNow <= 1) return;
 		this.commit(joinDeck(deleteSlide(this.parts, index)), null);
 		this.selectSlide(Math.min(index, this.slideCountNow - 1));
+	}
+
+	/** Splits the selected exercise slide into one slide per exercise (a single undo step). */
+	splitExerciseSlide(index = this.selected): void {
+		this.commit(joinDeck(splitExerciseSlide(this.parts, index)), null);
+		this.selectSlide(index);
 	}
 
 	move(from: number, to: number): void {

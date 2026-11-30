@@ -329,6 +329,7 @@ export const en: Messages = {
 			heading: 'Slide heading',
 			intro: 'Introduction (optional)',
 			listLabel: 'Exercises on this slide',
+			cardLabel: 'Exercise',
 			cardN: (n) => `Exercise ${n}`,
 			untitled: 'untitled',
 			expand: (n) => `Expand exercise ${n}`,
@@ -337,8 +338,8 @@ export const en: Messages = {
 			moveDown: (n) => `Move exercise ${n} down`,
 			remove: (n) => `Delete exercise ${n}`,
 			add: 'Add exercise',
-			addHint: '1–3 exercises per slide keep it clear.',
-			addFull: 'More than 3 exercises do not fit the form. Add a second exercise slide.',
+			split: 'Split into single slides',
+			splitHint: 'Each exercise gets its own slide with the same heading. You can undo this.',
 			defaultTitle: (n) => `Exercise ${n}`,
 			noExercises: 'This slide has no exercise yet.',
 			typeLabel: 'Type of exercise',
@@ -406,7 +407,7 @@ export const en: Messages = {
 				herringLeading: (n) => `Distractor ${n} starts with spaces. Use the indent instead.`,
 				longLine: (n) => `Line ${n} has more than 40 characters and wraps on phones.`,
 				openPlaceholder: () => 'A placeholder is only allowed with the input “Text”.',
-				tooMany: () => 'More than 3 exercises on one slide get crowded.'
+				tooMany: (n) => `This slide has ${n} exercises; only one per slide is allowed.`
 			}
 		},
 		markdown: {

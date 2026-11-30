@@ -1,5 +1,5 @@
 import { joinDeck, splitDeck, DEFAULT_SEPARATOR, type DeckParts, type SlideSource } from './split';
-import { fromForm, type Form } from './forms';
+import { analyze, fromForm, type Form } from './forms';
 import { template, type TemplateKind } from './templates';
 
 export type NewSlide = string | Form | TemplateKind;
@@ -86,6 +86,24 @@ export function duplicateSlide(parts: DeckParts, index: number): DeckParts {
 	const src = parts.slides[index];
 	if (!src) return parts;
 	return insertSlide(parts, index + 1, src.md);
+}
+
+/**
+ * Replaces an exercise slide holding k > 1 exercises by k slides with one each. Every new slide
+ * repeats the heading and the slide-local directives; the intro and the speaker notes stay with the
+ * first. Anything that is not such a slide is returned unchanged.
+ */
+export function splitExerciseSlide(parts: DeckParts, index: number): DeckParts {
+	const src = parts.slides[index];
+	if (!src) return parts;
+	const { form } = analyze(src.md);
+	if (form.type !== 'exercise' || form.exercises.length < 2) return parts;
+	const mds = form.exercises.map((entry, k) =>
+		fromForm({ ...form, intro: k === 0 ? form.intro : '', notes: k === 0 ? form.notes : [], exercises: [entry] })
+	);
+	let out = setSlide(parts, index, mds[0]!);
+	for (let k = 1; k < mds.length; k++) out = insertSlide(out, index + k, mds[k]!);
+	return out;
 }
 
 /** Moves the slide at `from` so that it ends up at `to`. */

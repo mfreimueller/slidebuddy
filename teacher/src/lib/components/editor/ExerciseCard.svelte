@@ -20,12 +20,14 @@
 		value: ExerciseValue;
 		issues: Issue[];
 		open: boolean;
+		/** The slide's only exercise: no number, no collapsing, no moving or deleting. */
+		single?: boolean;
 		ontoggle: () => void;
 		onchange: (value: ExerciseValue) => void;
 		onmove: (delta: -1 | 1) => void;
 		onremove: () => void;
 	}
-	let { n, count, value, issues, open, ontoggle, onchange, onmove, onremove }: Props = $props();
+	let { n, count, value, issues, open, single = false, ontoggle, onchange, onmove, onremove }: Props = $props();
 
 	const uid = $props.id();
 	const e = $derived(t.editor.exercise);
@@ -39,7 +41,8 @@
 	const shortTitleBad = $derived(issues.some((i) => i.code === 'titleMissing'));
 </script>
 
-<section class="card" class:open aria-labelledby="{uid}-h">
+<section class="card" class:open={open || single} aria-labelledby={single ? undefined : `${uid}-h`} aria-label={single ? e.cardLabel : undefined}>
+	{#if !single}
 	<header>
 		<button
 			type="button"
@@ -72,8 +75,9 @@
 			<Icon name="x" size={18} />
 		</button>
 	</header>
+	{/if}
 
-	{#if open}
+	{#if open || single}
 		<div class="body" id="{uid}-body">
 			<div class="types" role="group" aria-label={e.typeLabel}>
 				{#each EXERCISE_TYPES as k (k)}

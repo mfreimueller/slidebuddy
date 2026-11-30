@@ -136,6 +136,23 @@ describe('EditorSession', () => {
 		expect(s.markdown.endsWith('\n')).toBe(true);
 	});
 
+	it('splits a slide with several exercises as one undo step and selects the first', async () => {
+		const ex = (n: number) => '```exercise\n{"type":"open","title":"t' + n + '","prompt":"p"}\n```';
+		const s = setup({ markdown: `${DECK}\n---\n\n## Q\n\n${ex(1)}\n\n${ex(2)}\n` });
+		await s.load();
+		s.selectSlide(3);
+		const before = s.markdown;
+		s.splitExerciseSlide();
+		expect(s.slideCountNow).toBe(5);
+		expect(s.selected).toBe(3);
+		expect(s.types.slice(3)).toEqual(['exercise', 'exercise']);
+		s.undo();
+		expect(s.markdown).toBe(before);
+		expect(s.slideCountNow).toBe(4);
+		s.redo();
+		expect(s.slideCountNow).toBe(5);
+	});
+
 	it('shows a conflict and discards local changes on reload', async () => {
 		const s = setup();
 		await s.load();

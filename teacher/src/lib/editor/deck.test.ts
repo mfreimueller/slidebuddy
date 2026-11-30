@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deleteSlide, duplicateSlide, insertSlide, joinDeck, moveSlide, setSlide, splitDeck } from './index';
+import { deleteSlide, duplicateSlide, insertSlide, joinDeck, moveSlide, setSlide, splitDeck, splitExerciseSlide } from './index';
 
 const DECK = '---\nmarp: true\n---\n\n# A\n\n---\n\n## B\n\n- b\n\n---\n\n## C\n\n- c\n';
 const mds = (text: string) => splitDeck(text).slides.map((s) => s.md);
@@ -54,5 +54,44 @@ describe('slide operations', () => {
 
 	it('works on an empty deck', () => {
 		expect(mds(joinDeck(insertSlide(splitDeck(''), 0, '## X')))).toEqual(['## X', '']);
+	});
+});
+
+describe('splitExerciseSlide', () => {
+	const ex = (n: number) => '```exercise\n{"type":"open","title":"t' + n + '","prompt":"p' + n + '"}\n```';
+	const deck = (slide: string) => `---\nmarp: true\n---\n\n# A\n\n---\n\n${slide}\n\n---\n\n## C\n\n- c\n`;
+
+	it('gives each exercise its own slide with the same heading and directives; notes stay with the first', () => {
+		const text = deck(`<!-- _class: invert -->\n\n## Quiz\n\nIntro\n\n${ex(1)}\n\n${ex(2)}\n\n${ex(3)}\n\n<!-- note -->`);
+		const out = joinDeck(splitExerciseSlide(splitDeck(text), 1));
+		expect(mds(out)).toEqual([
+			'# A',
+			`<!-- _class: invert -->\n\n## Quiz\n\nIntro\n\n${ex(1)}\n\n<!-- note -->`,
+			`<!-- _class: invert -->\n\n## Quiz\n\n${ex(2)}`,
+			`<!-- _class: invert -->\n\n## Quiz\n\n${ex(3)}`,
+			'## C\n\n- c'
+		]);
+		expect(out.startsWith('---\nmarp: true\n---\n\n# A\n\n---\n\n')).toBe(true);
+		expect(out.endsWith('\n---\n\n## C\n\n- c\n')).toBe(true);
+	});
+
+	it('works on the last slide and keeps the file ending', () => {
+		const text = `## Quiz\n\n${ex(1)}\n\n${ex(2)}\n`;
+		const out = joinDeck(splitExerciseSlide(splitDeck(text), 0));
+		expect(out).toBe(`## Quiz\n\n${ex(1)}\n\n---\n\n## Quiz\n\n${ex(2)}\n`);
+	});
+
+	it('is idempotent and leaves other slides alone', () => {
+		const text = deck(`## Quiz\n\n${ex(1)}\n\n${ex(2)}`);
+		const once = splitExerciseSlide(splitDeck(text), 1);
+		expect(joinDeck(splitExerciseSlide(once, 1))).toBe(joinDeck(once));
+		expect(joinDeck(splitExerciseSlide(splitDeck(text), 0))).toBe(text);
+		expect(joinDeck(splitExerciseSlide(splitDeck(text), 9))).toBe(text);
+	});
+
+	it('survives CRLF', () => {
+		const text = `## Quiz\n\n${ex(1)}\n\n${ex(2)}\n`.replace(/\n/g, '\r\n');
+		const out = joinDeck(splitExerciseSlide(splitDeck(text), 0));
+		expect(out).toBe(`## Quiz\n\n${ex(1)}\n\n---\n\n## Quiz\n\n${ex(2)}\n`.replace(/\n/g, '\r\n'));
 	});
 });

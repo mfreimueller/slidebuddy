@@ -30,6 +30,7 @@
 	const serverErrors = $derived(session.renderErrors.filter((x) => x.slide === session.selected + 1).map((x) => x.message));
 	const validity = $derived(serverErrors.length > 0 ? ({ state: 'errors' } as const) : summarise(all));
 	const full = $derived(form.exercises.length >= MAX_EXERCISES_PER_SLIDE);
+	const several = $derived(form.exercises.length > MAX_EXERCISES_PER_SLIDE);
 
 	// Expanded cards by position; the first one (or the only one) is open until the teacher decides.
 	let openMap = $state<Record<number, boolean>>({});
@@ -97,8 +98,12 @@
 	</div>
 {/if}
 
-{#if checks.slide.length > 0}
-	<p class="slideWarn" role="note">{e.issues.tooMany()}</p>
+{#if several}
+	<div class="tooMany" role="alert">
+		<p>{e.issues.tooMany(form.exercises.length)}</p>
+		<p class="splitHint">{e.splitHint}</p>
+		<button type="button" class="split" onclick={() => session.splitExerciseSlide()}>{e.split}</button>
+	</div>
 {/if}
 
 <div class="cards" role="list" aria-label={e.listLabel}>
@@ -110,6 +115,7 @@
 				value={entry.value}
 				issues={checks.perExercise[i] ?? []}
 				open={isOpen(i)}
+				single={form.exercises.length === 1}
 				ontoggle={() => setOpen(snapshot().map((f, k) => (k === i ? !f : f)))}
 				onchange={(v) => setValue(i, v)}
 				onmove={(d) => move(i, d)}
@@ -120,13 +126,14 @@
 	{#if form.exercises.length === 0}<p class="empty">{e.noExercises}</p>{/if}
 </div>
 
-<div class="addrow">
-	<button type="button" class="add" disabled={full} aria-describedby="{uid}-add-hint" onclick={add}>
-		{e.add}
-		<Icon name="plus" size={16} />
-	</button>
-	<p class="hint" id="{uid}-add-hint">{full ? e.addFull : e.addHint}</p>
-</div>
+{#if form.exercises.length === 0}
+	<div class="addrow">
+		<button type="button" class="add" onclick={add}>
+			{e.add}
+			<Icon name="plus" size={16} />
+		</button>
+	</div>
+{/if}
 
 <NotesField notes={form.notes} onchange={(notes) => onchange({ ...form, notes })} />
 
@@ -165,7 +172,7 @@
 		font: 400 14px/20px var(--font-sans);
 	}
 	.server,
-	.slideWarn {
+	.tooMany {
 		margin: 0;
 		padding: var(--space-3) var(--space-4);
 		border-radius: var(--radius-md);
@@ -175,9 +182,28 @@
 		background: var(--color-bg-incorrect);
 		color: var(--color-text-incorrect);
 	}
-	.slideWarn {
-		background: var(--color-bg-partial);
-		color: var(--color-text-partial);
+	.tooMany {
+		background: var(--color-bg-incorrect);
+		color: var(--color-text-incorrect);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-2);
+	}
+	.tooMany p {
+		margin: 0;
+	}
+	.split {
+		padding: 8px 14px;
+		border: var(--border-width-default) solid var(--color-border-strong);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-surface);
+		color: var(--color-text-action);
+		font: 700 15px/20px var(--font-sans);
+		cursor: pointer;
+	}
+	.split:hover {
+		background: var(--color-bg-selected);
 	}
 	.addrow {
 		display: flex;

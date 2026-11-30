@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	MAX_EXERCISES_PER_SLIDE,
 	newExercise,
 	pasteToLines,
 	promptOf,
@@ -93,10 +94,15 @@ describe('validateExercise', () => {
 		expect(summarise([])).toEqual({ state: 'valid' });
 		expect(summarise(validateExercise({ type: 'x' }))).toEqual({ state: 'errors', n: 1 });
 	});
-	it('warns above three exercises', () => {
+	it('allows one exercise per slide; more is an error', () => {
 		const e = { value: newExercise('open', 't', 'p'), raw: null };
-		expect(validateSlide([e, e, e, e]).slide.map((i) => i.code)).toEqual(['tooMany']);
+		expect(MAX_EXERCISES_PER_SLIDE).toBe(1);
+		for (const k of [2, 3, 4]) {
+			const slide = validateSlide(Array.from({ length: k }, () => e)).slide;
+			expect(slide.map((i) => [i.code, i.severity, i.n])).toEqual([['tooMany', 'error', k]]);
+		}
 		expect(validateSlide([e]).slide).toEqual([]);
+		expect(validateSlide([]).slide).toEqual([]);
 	});
 });
 

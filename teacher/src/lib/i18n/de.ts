@@ -328,6 +328,7 @@ export const de = {
 			heading: 'Überschrift der Folie',
 			intro: 'Einleitung (optional)',
 			listLabel: 'Übungen auf dieser Folie',
+			cardLabel: 'Übung',
 			cardN: (n: number) => `Übung ${n}`,
 			untitled: 'ohne Titel',
 			expand: (n: number) => `Übung ${n} aufklappen`,
@@ -336,8 +337,8 @@ export const de = {
 			moveDown: (n: number) => `Übung ${n} nach unten`,
 			remove: (n: number) => `Übung ${n} löschen`,
 			add: 'Übung hinzufügen',
-			addHint: '1–3 Übungen pro Folie sind übersichtlich.',
-			addFull: 'Mehr als 3 Übungen passen nicht in das Formular. Lege eine zweite Übungsfolie an.',
+			split: 'Auf einzelne Folien aufteilen',
+			splitHint: 'Jede Übung bekommt eine eigene Folie mit derselben Überschrift. Du kannst das rückgängig machen.',
 			defaultTitle: (n: number) => `Übung ${n}`,
 			noExercises: 'Diese Folie hat noch keine Übung.',
 			typeLabel: 'Art der Übung',
@@ -405,7 +406,7 @@ export const de = {
 				herringLeading: (n: number) => `Ablenker ${n} beginnt mit Leerzeichen. Nutze die Einrückung.`,
 				longLine: (n: number) => `Zeile ${n} hat mehr als 40 Zeichen und wird auf dem Handy umgebrochen.`,
 				openPlaceholder: () => 'Ein Platzhalter ist nur bei der Eingabe „Text“ erlaubt.',
-				tooMany: () => 'Mehr als 3 Übungen auf einer Folie sind unübersichtlich.'
+				tooMany: (n: number) => `Diese Folie hat ${n} Übungen, erlaubt ist eine pro Folie.`
 			}
 		},
 		markdown: {

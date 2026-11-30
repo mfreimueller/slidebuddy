@@ -6,7 +6,7 @@ title: Python Basics (excerpt)
 
 # Python Basics
 
-Excerpt with one exercise slide per type (plus open tasks and a mixed slide).
+Excerpt with one exercise slide per type (plus open tasks). Each exercise slide holds exactly one exercise.
 
 ---
 
@@ -57,9 +57,9 @@ Excerpt with one exercise slide per type (plus open tasks and a mixed slide).
 
 ---
 
-## Quick Check: Several at once
+## Quick Check: Mutability
 
-Students answer all exercises of a slide together and submit once.
+One exercise per slide: put each exercise on its own slide and repeat the heading.
 
 ```exercise
 {
@@ -70,6 +70,10 @@ Students answer all exercises of a slide together and submit once.
   "correctIndex": 2
 }
 ```
+
+---
+
+## Quick Check: Mutability
 
 ```exercise
 {
@@ -110,7 +114,7 @@ Students answer all exercises of a slide together and submit once.
 
 ---
 
-## Quick Check and Opinion
+## Quick Check: Immutable types
 
 ```exercise
 {
@@ -121,6 +125,10 @@ Students answer all exercises of a slide together and submit once.
   "correctIndex": 2
 }
 ```
+
+---
+
+## Opinion
 
 ```exercise
 {

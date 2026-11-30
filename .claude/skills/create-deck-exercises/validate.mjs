@@ -233,6 +233,10 @@ const checkers = { mc: checkMc, text: checkText, parsons: checkParsons, open: ch
 const slides = extractSlides(markdown);
 let total = 0;
 slides.forEach((slide, s) => {
+  if (slide.exercises.length > 1) {
+    where = `Slide ${s + 1}`;
+    bad('', `only one exercise per slide (found ${slide.exercises.length}).`);
+  }
   slide.exercises.forEach((raw, k) => {
     total++;
     where = `Slide ${s + 1}, exercise ${k + 1}`;

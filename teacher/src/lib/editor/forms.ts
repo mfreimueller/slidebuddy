@@ -8,6 +8,7 @@ import {
 	type ListData,
 	type TableData
 } from './blocks';
+import { MAX_EXERCISES_IN_FORM } from './exercises';
 
 export type { Align, ListData, ListItem, TableData } from './blocks';
 
@@ -463,7 +464,7 @@ function tryParse(md: string): Parsed {
 			if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('exercise JSON invalid');
 			exercises.push({ value: value as Record<string, unknown>, raw: b.body });
 		}
-		if (exercises.length > 3) return fail('more than 3 exercises');
+		if (exercises.length > MAX_EXERCISES_IN_FORM) return fail('more than 3 exercises');
 		return { form: { type: 'exercise', ...common, heading, intro, exercises } };
 	}
 

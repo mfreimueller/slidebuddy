@@ -21,12 +21,13 @@ solvable in under two minutes on a phone.
 
 ## Deck format
 
-- A slide that contains at least one ```` ```exercise ```` fence is an
-  **exercise slide**. Put a `## Heading` (e.g. `## Quick Check: Loops`) and one
-  or more exercise fences on it. Extra prose or images on the same slide are
-  fine but keep it short: students see the exercises, not the teacher's layout.
-- Students answer **all** exercises of an exercise slide at once and submit
-  them together. Use 1 to 3 exercises per slide.
+- A slide that contains an ```` ```exercise ```` fence is an **exercise
+  slide**. It holds **exactly one** exercise: put a `## Heading` (e.g.
+  `## Quick Check: Loops`) and one exercise fence on it. For several exercises
+  write several slides, repeating the heading. Two or more fences on one slide
+  are rejected (`Slide n: only one exercise per slide (found k).`). Extra prose
+  or images on the same slide are fine but keep it short: students see the
+  exercise, not the teacher's layout.
 - A **dashboard slide** (answer overview for the teacher) is inserted
   automatically after every exercise slide. Do not write one.
 - Slides are separated by `---` on its own line. The front matter block at the
@@ -35,7 +36,7 @@ solvable in under two minutes on a phone.
   trailing commas). Do not add an `id`; ids are derived from the deck.
 - Invalid JSON or a schema violation makes the deck unpresentable (the editor
   stores it but keeps serving the last version that rendered, and the import
-  reports an error); the error names the slide, e.g. `Slide 7, exercise 2: ...`.
+  reports an error); the error names the slide, e.g. `Slide 7, exercise 1: ...`.
 - Exercise slides are not visible to students in review mode or in PDF exports.
 
 ````md
@@ -51,10 +52,6 @@ solvable in under two minutes on a phone.
   "options": ["for i in range(3):", "for i in range(1, 3):", "for i in range(2):"],
   "correctIndex": 0
 }
-```
-
-```exercise
-{ "type": "text", "title": "...", "prompt": "...", "accepted": ["..."] }
 ```
 ````
 
@@ -127,17 +124,16 @@ wall (or "N of M done"). Do not use it when you want to check knowledge: use
 | `input` | `"text"` (default): students write a free-form answer, 1 to 2000 characters. `"none"`: discussion only, students tap **Done**. |
 | `placeholder` | Optional hint inside the text area, max 120 characters. Only with `input: "text"`; rejected with `"none"`. |
 
-An `open` exercise can share an exercise slide with graded exercises. Students
-see only their own answer afterwards, never the other students' answers. There
-is nothing to reveal: on a slide with only `open` exercises the control panel
-offers no "Reveal answers" action. Keep one clear task per exercise.
+Students see only their own answer afterwards, never the other students' answers.
+There is nothing to reveal: on an `open` slide the control panel offers no
+"Reveal answers" action. Keep one clear task per exercise.
 
 JSON escaping: a `"` inside a string is `\"`, a backslash is `\\`.
 
 ## Procedure
 
 1. Ask for or infer: topic, language, which deck and after which slides the
-   exercise slides go, how many exercises of which types, difficulty, whether
+   exercise slides go, how many exercise slides of which types, difficulty, whether
    red herrings are wanted. When converting existing questions, keep the
    teacher's wording where it is already good.
 2. Insert the exercise slides into the deck's Markdown (or write a new
