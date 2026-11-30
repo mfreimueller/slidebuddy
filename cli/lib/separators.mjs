@@ -108,9 +108,33 @@ export function splitSlides(markdown) {
 
 export const slideKinds = (markdown) => splitSlides(markdown).map((s) => s.kind);
 
-/** True when the number or the kinds (plain or exercise) of the slides differ. */
-export function structureChanged(before, after) {
+const slideTexts = (markdown) => {
+  const lines = markdown.split('\n');
+  return splitSlides(markdown).map((s) => lines.slice(s.start, s.end).map((l) => l.trimEnd()).join('\n').trim());
+};
+
+/**
+ * Why the slide numbers of a deck shift, or `null`: `count` (number of slides), `kind` (plain or exercise at a position)
+ * or `moved` (a slide text that occurs once before and once after, at another index; empty and repeated texts are
+ * ignored, a slide that was moved and edited is not recognised).
+ */
+export function structureChange(before, after) {
   const a = slideKinds(before);
   const b = slideKinds(after);
-  return a.length !== b.length || a.some((k, i) => k !== b[i]);
+  if (a.length !== b.length) return 'count';
+  if (a.some((k, i) => k !== b[i])) return 'kind';
+  const ta = slideTexts(before);
+  const tb = slideTexts(after);
+  const once = (texts) => {
+    const seen = new Map();
+    texts.forEach((t, i) => seen.set(t, seen.has(t) ? -1 : i));
+    return seen;
+  };
+  const ia = once(ta);
+  const ib = once(tb);
+  for (const [t, i] of ia) if (t !== '' && i >= 0 && ib.has(t) && ib.get(t) >= 0 && ib.get(t) !== i) return 'moved';
+  return null;
 }
+
+/** True when slides were added, removed, changed kind (plain or exercise) or moved. */
+export const structureChanged = (before, after) => structureChange(before, after) !== null;

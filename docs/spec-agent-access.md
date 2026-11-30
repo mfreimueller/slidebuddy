@@ -148,9 +148,13 @@ state.
   push stops before the save.
 - Every uploaded image is recorded in the state at once, so a retry does not upload it twice. Local deletions are
   ignored.
-- If the number or kind of slides changed and the deck is in a course of the current year, `push` warns that
-  unlocked slides and review codes are counted by slide number, so inserting, removing or reordering slides
-  before that point changes what students see in review. It asks on a TTY; otherwise it needs `--allow-shift`.
+- If the number or kind of slides changed, or slides were moved, and the deck is in a course of the current year,
+  `push` warns (naming which) that unlocked slides and review codes are counted by slide number, so inserting,
+  removing or reordering slides before that point changes what students see in review. It asks on a TTY; otherwise
+  it needs `--allow-shift`. Moved means: with equal numbers and kinds, a slide text (trailing whitespace and CRLF
+  normalised) that occurs exactly once before and once after, at a different position. Edits in place are not
+  flagged; empty and repeated slides are ignored; a slide that was moved and also edited is not recognised (no fuzzy
+  matching), so the agent still checks the diff.
 
 Exit codes: 0 ok, 1 error, 2 conflict.
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { splitSlides, slideKinds, structureChanged } from '../lib/separators.mjs';
+import { splitSlides, slideKinds, structureChanged, structureChange } from '../lib/separators.mjs';
 import { assetPathProblem, checkSlug, resolveInside, referencedImages, listLocalImages } from '../lib/paths.mjs';
 import { normaliseUrl, configPath, resolveCredentials, writeConfig, readConfig } from '../lib/config.mjs';
 import { hasMarkers } from '../lib/workcopy.mjs';
@@ -42,6 +42,45 @@ test('structureChanged: number or kind, not text', () => {
   assert.equal(structureChanged(a, a + '\n---\n\n# C\n'), true);
   assert.equal(structureChanged(a, '# A\n\n---\n\n```exercise\nq\n```\n'), true);
   assert.equal(structureChanged('# A\n\n---\n\n```js\n---\n```\n', '# A\n\n---\n\n```js\nx\n```\n'), false);
+});
+
+const deckOf = (...slides) => '---\nmarp: true\n---\n\n' + slides.join('\n\n---\n\n') + '\n';
+
+test('structureChanged: moved slides', () => {
+  const base = deckOf('# A\n\na', '# B\n\nb', '# C\n\nc', '# D\n\nd');
+  assert.equal(structureChange(base, base), null);
+  assert.equal(structureChange(base, deckOf('# B\n\nb', '# A\n\na', '# C\n\nc', '# D\n\nd')), 'moved'); // swap
+  assert.equal(structureChange(base, deckOf('# B\n\nb', '# C\n\nc', '# D\n\nd', '# A\n\na')), 'moved'); // rotation
+  assert.equal(structureChange(base, deckOf('# D\n\nd', '# A\n\na', '# B\n\nb', '# C\n\nc')), 'moved'); // one far
+  assert.equal(structureChange(base, deckOf('# A\n\na', '# B\n\nb', '# C\n\nc')), 'count');
+  assert.equal(structureChange(base, deckOf('# A\n\na', '# B\n\nb', '# C\n\nc', '```exercise\nq\n```')), 'kind');
+  assert.equal(structureChanged(base, deckOf('# B\n\nb', '# A\n\na', '# C\n\nc', '# D\n\nd')), true);
+});
+
+test('structureChanged: edits in place are not moves', () => {
+  const base = deckOf('# A\n\na', '# B\n\nb', '# C\n\nc', '# D\n\nd');
+  assert.equal(structureChanged(base, deckOf('# A\n\nEDIT', '# B\n\nb', '# C\n\nc', '# D\n\nd')), false);
+  assert.equal(structureChanged(base, deckOf('# A2', '# B2', '# C\n\nc', '# D2')), false);
+  // an edit plus a swap of other slides is still a move
+  assert.equal(structureChanged(base, deckOf('# A\n\nEDIT', '# C\n\nc', '# B\n\nb', '# D\n\nd')), true);
+  // a moved slide that was also edited is not recognised
+  assert.equal(structureChanged(base, deckOf('# B\n\nb EDIT', '# A\n\na', '# C\n\nc', '# D\n\nd')), true); // A and the rest still moved
+  assert.equal(structureChanged(deckOf('# A', '# B'), deckOf('# B edited', '# A edited')), false);
+});
+
+test('structureChanged: repeated and empty slides are ignored; CRLF and trailing whitespace do not matter', () => {
+  assert.equal(structureChanged(deckOf('# A', '# B', '# A', '# B', '# C'), deckOf('# B', '# A', '# B', '# A', '# C')), false);
+  assert.equal(structureChanged(deckOf('', '# A', '', '# B'), deckOf('', '# A', '# C', '# B')), false); // an empty slide filled in
+  assert.equal(structureChanged(deckOf('', '# A', '', ''), deckOf('# B', '# A', '', '')), false);
+  assert.equal(structureChanged(deckOf('# A', '# B'), deckOf('# A', '# B').replace(/\n/g, '\r\n')), false);
+  assert.equal(structureChanged(deckOf('# A  ', '# B'), deckOf('# A', '# B   ')), false);
+  assert.equal(structureChanged(deckOf('# A', '# B'), deckOf('# B', '# A').replace(/\n/g, '\r\n')), true);
+});
+
+test('structureChanged: --- inside a code fence is no slide boundary for moves', () => {
+  const code = '# Code\n\n```md\n---\nx\n---\n```';
+  assert.equal(structureChanged(deckOf('# A', code, '# B'), deckOf('# A', code.replace('x', 'y'), '# B')), false);
+  assert.equal(structureChanged(deckOf('# A', code, '# B'), deckOf('# B', code, '# A')), true);
 });
 
 test('slug and asset path rules', () => {

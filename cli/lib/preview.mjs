@@ -71,6 +71,8 @@ export async function screenshots(chrome, jobs) {
         '--disable-extensions',
         '--disable-background-networking',
         '--no-first-run',
+        '--use-mock-keychain', // macOS: never ask for the user's keychain
+        '--password-store=basic', // Linux: likewise
         '--no-default-browser-check',
         '--host-resolver-rules=MAP * ~NOTFOUND',
         `--user-data-dir=${profile}`,

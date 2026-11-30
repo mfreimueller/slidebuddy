@@ -5,7 +5,7 @@ import { CliError, atomicWrite, clean, sha256 } from './util.mjs';
 import { checkAssetPath, checkSlug, assetPathProblem, listLocalImages, readRegularFile, referencedImages, resolveInside } from './paths.mjs';
 import { checkToken, normaliseUrl, resolveCredentials, writeConfig } from './config.mjs';
 import { mergeThreeWay, unifiedDiff } from './merge.mjs';
-import { splitSlides, structureChanged } from './separators.mjs';
+import { splitSlides, structureChange } from './separators.mjs';
 import { buildPreviewHtml, findChrome, screenshots } from './preview.mjs';
 import {
   MAX_MARKDOWN_BYTES, META, deckText, hasMarkers, hasState, metaDir, readBase, readDeck, readState, writeBase, writeDeck, writeMetaFile, writeState,
@@ -353,8 +353,10 @@ export async function push(ctx, { values }) {
   if (img.changed.length) {
     throw new CliError(`Image${img.changed.length > 1 ? 's' : ''} changed under an existing path: ${img.changed.join(', ')}. The server never replaces images; save it under a new file name and use that in deck.md.`);
   }
-  if (entry.courses > 0 && structureChanged(baseText, deck.text)) {
-    ctx.out(`Warning: the number or kind of slides changed and this deck is in ${entry.courses} course${entry.courses === 1 ? '' : 's'}. Unlocked slides and review codes are counted by slide number, so inserting, removing or reordering slides changes what students see in review.`);
+  const change = entry.courses > 0 ? structureChange(baseText, deck.text) : null;
+  if (change) {
+    const what = { count: 'the number of slides changed', kind: 'the kind of a slide (plain or exercise) changed', moved: 'slides were moved' }[change];
+    ctx.out(`Warning: ${what} and this deck is in ${entry.courses} course${entry.courses === 1 ? '' : 's'}. Unlocked slides and review codes are counted by slide number, so inserting, removing or reordering slides changes what students see in review.`);
     if (!values['allow-shift']) {
       if (values['dry-run'] || !ctx.interactive || !(await ctx.confirm('Push anyway? [y/N] '))) {
         throw new CliError('Not pushed: slides shifted in a deck that is used in a course. Ask the teacher, then pass --allow-shift.');

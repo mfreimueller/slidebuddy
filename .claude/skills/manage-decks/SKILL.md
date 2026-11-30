@@ -161,8 +161,9 @@ an old name stops the push). Local deletions are ignored; unused images stay on 
   would add, remove or reorder slides in a deck used by a course of the current year, the CLI warns. **Never pass
   `--allow-shift` without asking the teacher first**, explaining what shifts (students may see different slides in
   review, unlocked ranges move). Appending slides at the end
-  shifts nothing, but the CLI still asks, so ask too. The CLI does **not** notice reordered plain slides: check
-  that yourself in the diff and ask before pushing.
+  shifts nothing, but the CLI still asks, so ask too. The CLI notices reordered slides only when their text is unchanged; a
+  moved slide that was also edited, or a repeated or empty slide, is not recognised: check the diff yourself and
+  ask before pushing.
 - You **cannot delete, rename, move to another folder, assign to courses or restore** decks and versions. The
   teacher does that in the app: deck list row menu (Umbenennen, Ordner ändern, Löschen, Duplizieren) and
   **Verlauf** (history, with **Wiederherstellen**), which also keeps every version your pushes replaced.

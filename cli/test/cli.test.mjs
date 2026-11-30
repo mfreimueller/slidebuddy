@@ -334,6 +334,8 @@ test('preview: renders with the server, local images, strict CSP, headless Chrom
   assert.match(args, /--user-data-dir=\S*slidebuddy-chrome-/);
   assert.match(args, /--window-size=1280,720/);
   assert.doesNotMatch(args, /--no-sandbox/);
+  assert.match(args, /--use-mock-keychain/);
+  assert.match(args, /--password-store=basic/);
   assert.match(args, /file:\/\/\S*slide-2\.html/);
   assert.ok(!fs.existsSync(args.match(/--user-data-dir=(\S+)/)[1]), 'temporary profile removed');
   const render = s.reqs((l) => l.path.endsWith('/render')).at(-1);
@@ -528,6 +530,33 @@ test('push: slide shift in a deck used in a course needs --allow-shift; text edi
   fs.appendFileSync(path.join(dir, 'deck.md'), '\n---\n\n# Noch eine\n');
   const free = await s.run(['push'], { cwd: dir });
   assert.equal(free.code, 0);
+  assert.doesNotMatch(free.stdout, /Warning/);
+});
+
+test('push: reordered slides in a deck used in a course need --allow-shift; edits in place and decks without courses do not', async (t) => {
+  const s = await setup(t, { courses: 1 });
+  const slide = (n) => `# Folie ${n}\n\ntext ${n}`;
+  const deckOf = (...ns) => '---\nmarp: true\n---\n\n' + ns.map(slide).join('\n\n---\n\n') + '\n';
+  s.deck.markdown = deckOf(1, 2, 3, 4);
+  const dir = await s.pulled();
+  const put = (md) => fs.writeFileSync(path.join(dir, 'deck.md'), md);
+  put(read(dir, 'deck.md').replace('text 1', 'edited 1').replace('text 3', 'edited 3'));
+  assert.equal((await s.run(['push'], { cwd: dir })).code, 0);
+  const base = read(dir, 'deck.md');
+  put(base.replace('# Folie 2\n\ntext 2', 'X').replace('# Folie 4\n\ntext 4', '# Folie 2\n\ntext 2').replace('X', '# Folie 4\n\ntext 4'));
+  const stop = await s.run(['push'], { cwd: dir });
+  assert.equal(stop.code, 1);
+  assert.match(stop.stdout, /Warning: slides were moved and this deck is in 1 course/);
+  assert.match(stop.stderr, /--allow-shift/);
+  const rev = s.deck.revision;
+  const go = await s.run(['push', '--allow-shift'], { cwd: dir });
+  assert.equal(go.code, 0, go.all);
+  assert.equal(s.deck.revision, rev + 1);
+  // not in a course: no warning
+  s.srv.state.courses = 0;
+  put(read(dir, 'deck.md').replace('# Folie 2\n\ntext 2', 'X').replace('# Folie 1\n\nedited 1', '# Folie 2\n\ntext 2').replace('X', '# Folie 1\n\nedited 1'));
+  const free = await s.run(['push'], { cwd: dir });
+  assert.equal(free.code, 0, free.all);
   assert.doesNotMatch(free.stdout, /Warning/);
 });
 
