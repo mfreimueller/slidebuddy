@@ -9,6 +9,8 @@ import type {
   JoinResponse,
   LookupResponse,
   NameSigninListResponse,
+  NameSigninRequestResponse,
+  NameSigninStatusResponse,
   StudentLoginResponse,
   StudentSessionResponse,
   StudentSlideResponse,
@@ -21,7 +23,7 @@ import { getDeckStore, presentationDeck } from '../lib/decks/store.js';
 import type { Exercise } from '../lib/exercises.js';
 import { answerSchema, grade, parsonsLines, publicView } from '../lib/grading.js';
 import { clientIp, parseJson } from '../lib/http.js';
-import { listNameSignin, nameSigninUntil, signInByName } from '../lib/name_signin.js';
+import { listNameSignin, nameSigninStatus, nameSigninUntil, requestNameSignin } from '../lib/name_signin.js';
 import { hit } from '../lib/rate_limit.js';
 import { cleanName, heartbeat, initials, joinPresentation } from '../lib/participants.js';
 import { findByLiveCode, type Presentation } from '../lib/presentations.js';
@@ -46,6 +48,7 @@ const verifySchema = z.union([
 ]);
 const nameListSchema = z.object({ code: z.string().max(40) });
 const nameSigninSchema = z.object({ code: z.string().max(40), studentId: z.string().min(1).max(64) });
+const nameStatusSchema = z.object({ requestToken: z.string().regex(/^[0-9a-f]{64}$/) });
 const answersSchema = z.object({
   slide: z.number().int().min(1),
   answers: z
@@ -132,7 +135,13 @@ studentRoutes.post('/name-signin', async (c) => {
     throw new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment.');
   }
   const courseId = await nameSigninCourse(c, body.code);
-  return c.json((await signInByName(getDb(), courseId, body.studentId)) satisfies StudentSessionResponse);
+  return c.json((await requestNameSignin(getDb(), courseId, body.studentId)) satisfies NameSigninRequestResponse, 202);
+});
+
+// No per-address limit: a class polls every few seconds from one address, and the 256-bit token is the secret.
+studentRoutes.post('/name-signin/status', async (c) => {
+  const body = await parseJson(c, nameStatusSchema);
+  return c.json((await nameSigninStatus(getDb(), body.requestToken)) satisfies NameSigninStatusResponse);
 });
 
 studentRoutes.post('/logout', studentSessionAuth, async (c) => {

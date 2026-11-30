@@ -60,11 +60,13 @@ describe('runMigrations', () => {
     for (const name of [
       'teachers', 'login_tokens', 'teacher_sessions',
       'presentations', 'participants', 'exercise_runs', 'answers', 'review_codes',
-      'course_codes', 'course_decks', 'course_blocks', 'student_login_requests', 'student_sessions', 'school_years', 'name_signin_claims',
+      'course_codes', 'course_decks', 'course_blocks', 'student_login_requests', 'student_sessions', 'school_years', 'name_signin_requests',
       'deck_versions', 'agent_tokens',
     ]) {
       expect(names).toContain(name);
     }
+    expect(names).not.toContain('name_signin_claims');
+    expect(names).not.toContain('name_signin_claims');
     expect(names).not.toContain('exercise_sets');
     expect(names).not.toContain('sessions');
   });
@@ -186,6 +188,39 @@ describe('runMigrations', () => {
         { slug: 'broken', g: null, r: null },
         { slug: 'ok', g: 'md-ok', r: 4 },
       ]);
+    } finally {
+      await dropTestDb({ db, dbName });
+    }
+  });
+  it('0013 replaces name_signin_claims by name_signin_requests and survives a rerun', async () => {
+    const adminUrl = config().testAdminUrl;
+    const dbName = `slidebuddy_test_${randomUUID().replace(/-/g, '')}`;
+    const admin = SQL(adminUrl);
+    await admin.unsafe(`CREATE DATABASE \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    await admin.close();
+    const url = new URL(adminUrl);
+    url.pathname = `/${dbName}`;
+    const db = SQL(url.toString());
+    try {
+      await db.unsafe(`CREATE TABLE schema_migrations (version INT PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+      for (const m of MIGRATIONS.filter((m) => m.version <= 12)) {
+        for (const stmt of m.statements) await db.unsafe(stmt);
+        await m.run?.(db);
+        await db`INSERT INTO schema_migrations (version) VALUES (${m.version})`;
+      }
+      expect(await tableNames(db, dbName)).toContain('name_signin_claims');
+      const m13 = MIGRATIONS.find((m) => m.version === 13)!;
+      for (const stmt of m13.statements) await db.unsafe(stmt); // partial run: statements done, version not recorded
+      await runMigrations(db);
+      const names = await tableNames(db, dbName);
+      expect(names).toContain('name_signin_requests');
+      expect(names).not.toContain('name_signin_claims');
+      const cols = await db<{ name: string }[]>`
+        SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ${dbName} AND TABLE_NAME = 'name_signin_requests'
+      `;
+      expect(cols.map((c) => c.name).sort()).toEqual(
+        ['confirm_code', 'consumed_at', 'course_id', 'created_at', 'decided_at', 'decided_by', 'email', 'id', 'status', 'token_hash', 'window_until']
+      );
     } finally {
       await dropTestDb({ db, dbName });
     }

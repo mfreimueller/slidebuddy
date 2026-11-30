@@ -100,7 +100,7 @@ export async function deleteSchoolYear(db: SQLInstance, teacherEmail: string, ye
     await tx`DELETE FROM course_decks WHERE course_id IN ${sql(ids)}`;
     await tx`DELETE FROM course_blocks WHERE course_id IN ${sql(ids)}`;
     await tx`DELETE FROM student_login_requests WHERE course_id IN ${sql(ids)}`;
-    await tx`DELETE FROM name_signin_claims WHERE course_id IN ${sql(ids)}`;
+    await tx`DELETE FROM name_signin_requests WHERE course_id IN ${sql(ids)}`;
     await tx`DELETE FROM presentations WHERE course_id IN ${sql(ids)}`; // participants, runs and answers cascade
     await tx`
       INSERT INTO school_years (id, archived_at, deleted_at, deleted_by) VALUES (${yearId}, ${now}, ${now}, ${teacherId})

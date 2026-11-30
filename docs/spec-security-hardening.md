@@ -75,7 +75,8 @@ network error). Declined / expired: message and back to the list. A reload keeps
 
 While the window is open, `NameSigninToggle` (or a component next to it, reused on the presentation control page)
 polls every 3 s and lists the requests: name, confirm number, age, **Approve** and **Decline**. Two or more requests
-for one name are grouped with a warning ("2 devices asked for this name; check the number"). `aria-live="polite"`
+for one name are grouped with a warning ("2 devices asked for this name; check the number"). Such a group also has **Decline all**
+(junk requests could otherwise fill the cap of 5 and keep the real student out). `aria-live="polite"`
 for the count. The students tab gets **Sign out everywhere** per signed-in student, with a confirm dialog.
 
 ## 5. Exercise ids and shuffles

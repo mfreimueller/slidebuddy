@@ -223,14 +223,26 @@ If the mail does not arrive (greylisting), the teacher may open a short window (
 their name from the course list instead of using the mail:
 
 - `POST /api/student/name-signin/list { code }` → `{ courseName, until, students: [{ id, name }] }`, or 403
-  `NAME_SIGNIN_CLOSED`. Listed are roster students who are not revoked, have no valid session yet and have not
-  taken their name in this window. `id` is opaque (first 16 hex of `sha256(courseId:email)`), never the email.
-- `POST /api/student/name-signin { code, studentId }` claims the name atomically (`name_signin_claims`, one
-  claim per student and window; a second attempt gets 409 `ALREADY_TAKEN`) and answers like `login/verify`.
-  The session has `method = 'name'`; the teacher's student list shows "by name" next to "Signed in".
+  `NAME_SIGNIN_CLOSED`. Listed are roster students who are not revoked and have no valid session yet
+  (a pending request does not hide a name). `id` is opaque (first 16 hex of `sha256(courseId:email)`), never the email.
+- `POST /api/student/name-signin { code, studentId }` asks for the name: `202 { requestToken, confirmCode, name }`
+  (`name_signin_requests`; 409 `ALREADY_TAKEN` for a name with a session or a waiting approval, 429 at 5 pending
+  per name / 100 per course). Several devices may ask for one name; `confirmCode` (two digits) tells them apart.
+  Nothing is signed in yet.
+- `POST /api/student/name-signin/status { requestToken }` → `{ status: 'pending' | 'declined' | 'expired' }` or, once,
+  `{ status: 'approved', session }` (like `login/verify`; the session has `method = 'name'` and is created together
+  with `consumed_at`). A pending request expires when the window closes, ends or is reopened; an approved one is
+  redeemable for 10 minutes after the decision, even if the window was closed meanwhile.
+- Teacher (course teachers only, archived courses 409 as for the window): `GET /api/courses/:id/name-signin/requests`
+  → `{ until, requests: [{ id, name, email, confirmCode, createdAt }] }` (pending, oldest first);
+  `POST …/requests/:rid/approve` and `…/decline` → 204. Approving declines the other pending requests of that
+  name; 409 `ALREADY_DECIDED` if the request is decided, its window is over, another approval of the name waits or
+  the student has a session; 404 for a student who left the roster or is revoked.
+  `POST /api/courses/:id/students/:email/sign-out` → 204 signs the student out everywhere (see §7).
+- A successful mail sign-in deletes the student's `method = 'name'` sessions and declines their open requests.
 
-This trades certainty for convenience: anyone with the course code who is quicker than the real student can take
-a name while the window is open, so the teacher keeps it short and closes it afterwards. The guess limiter and a
+Approved name sessions last the normal 180 days. Without approval nobody can take a name, so the code alone is not
+enough; the teacher checks the two-digit number when several devices ask for one name. The guess limiter and a
 per-address rate limit apply as for `lookup`.
 
 Signing in on a second device creates a second session. `POST /api/student/logout` deletes the current
@@ -286,9 +298,13 @@ New sidebar entry **Courses** (replaces **Review codes**).
     of the teacher (any year; the source may be archived, to carry last year's decks over); copies the assignment with `unlocked_to = 0`). "Add deck" picks from the
     deck repo. "Copy all decks to…" copies the whole list.
   - **Students**: roster with sign-in state (has a session / never signed in), last seen, participation
-    count, and **Revoke** / **Restore**. Revoke keeps sessions and participant tokens; every live and
-    course request checks `course_blocks`, so a revoked student drops out of a running live view within
-    one poll and Restore works without a new sign-in.
+    count, and **Revoke** / **Restore** / **Sign out everywhere**. Revoke blocks the student and signs them out
+    (all sessions, open name requests); participant tokens stay, and every live and course request checks
+    `course_blocks`, so a revoked student drops out of a running live view within one poll. Sessions are
+    course-independent: revoking in one course signs the student out of their other courses too, where they can
+    sign in again. Restore does not bring sessions back; the student signs in again. Sign out everywhere
+    (`POST /api/courses/:id/students/:email/sign-out`) also rotates the participant tokens of live
+    presentations, without blocking.
   - **Participation**: table students × course presentations (date, deck): present / absent, and per
     presentation how many exercise runs the student answered of how many were opened. CSV export.
   - Archived course: everything read-only except Participation, Revoke/Restore and the code.
@@ -367,7 +383,7 @@ A later migration drops `review_codes` and the `/api/review` routes once no code
 3. A student on the roster can sign in with course code + email via link or PIN; a non-roster email gets the same 202 and no mail.
 4. A signed-in student sees only decks with `unlocked_to >= 1` and only slides up to it; exercise and dashboard slides stay hidden in review.
 5. A course presentation is joinable from the course home without a code; answers survive ending the presentation and a rejoin from another device.
-6. Revoke blocks the student within one poll interval in live view and on every course request; Restore re-enables without a new sign-in.
+6. Revoke blocks the student within one poll interval in live view and on every course request and ends their sessions; Restore re-enables, the student signs in again.
 7. Ending a course presentation raises `unlocked_to` to `max_reached`.
 8. Copying a deck to another course creates the assignment with `unlocked_to = 0` and no other state.
 9. After `endsOn` the course is read-only for the teacher (except participation, revoke, code), review still works for students and serves the pinned commit.

@@ -17,7 +17,8 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 | POST | `/student/login` | none | `{ requestId: string }` |
 | POST | `/student/login/verify` | none | `StudentSessionResponse` (`student.ts`) |
 | POST | `/student/name-signin/list` | none (course code) | `NameSigninList` (`student.ts`); 403 `NAME_SIGNIN_CLOSED` when the teacher's window is closed |
-| POST | `/student/name-signin` | none (course code) | `StudentSessionResponse` (`student.ts`); body `{ code, studentId }`; 403 `NAME_SIGNIN_CLOSED`, 409 `ALREADY_TAKEN` |
+| POST | `/student/name-signin` | none (course code) | 202 `NameSigninRequestResponse` `{ requestToken, confirmCode, name }` (`api_types.ts`); body `{ code, studentId }`; 403 `NAME_SIGNIN_CLOSED`, 404, 409 `ALREADY_TAKEN` (name has a session or an approval waiting), 429 `RATE_LIMITED` (5 pending per name, 100 per course) |
+| POST | `/student/name-signin/status` | none (256-bit `requestToken`) | `NameSigninStatusResponse`: `{ status: 'pending' \| 'declined' \| 'expired' }` or, once, `{ status: 'approved', session: StudentSessionResponse }`; 400 for a malformed token; no per-address limit |
 | POST | `/student/logout` | student session | empty |
 | GET | `/student/me` | student session | `StudentMe` (`student.ts`) |
 | GET | `/student/courses/:courseId` | student session | `StudentCourse` (`student.ts`) |

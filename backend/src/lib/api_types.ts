@@ -180,6 +180,25 @@ export interface NameSigninListResponse {
   students: { id: string; name: string }[];
 }
 
+/** POST /api/student/name-signin (202). The token is the only way to poll the request. */
+export interface NameSigninRequestResponse {
+  requestToken: string;
+  /** Two digits the student tells the teacher when asked. */
+  confirmCode: string;
+  name: string;
+}
+
+/** POST /api/student/name-signin/status. `approved` comes once, with the session. */
+export type NameSigninStatusResponse =
+  | { status: 'pending' | 'declined' | 'expired' }
+  | { status: 'approved'; session: StudentSessionResponse };
+
+/** GET /api/courses/:id/name-signin/requests: open requests, oldest first. `until` is null while the window is closed. */
+export interface NameSigninRequestsResponse {
+  until: string | null;
+  requests: { id: number; name: string; email: string; confirmCode: string; createdAt: string }[];
+}
+
 export interface StudentLoginResponse {
   requestId: string;
 }

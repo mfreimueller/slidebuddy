@@ -41,6 +41,9 @@ beforeEach(async () => {
   await db`DELETE FROM presentations`;
   await db`DELETE FROM course_decks`;
   await db`DELETE FROM course_blocks`;
+  await db`DELETE FROM student_sessions`;
+  anna = await studentSession(db, 'anna@example.org');
+  ben = await studentSession(db, 'ben@example.org');
   await assignDeck(db, COURSE_A, PILOT, 1, 0);
 });
 
@@ -109,18 +112,23 @@ describe('revoke and restore', () => {
       expect(res.status).toBe(403);
       expect(await res.json()).toMatchObject({ error: 'REVOKED' });
     }
-    expect((await anna.get(`/api/student/courses/${COURSE_A}`)).status).toBe(403);
+    expect((await anna.get(`/api/student/courses/${COURSE_A}`)).status).toBe(401); // revoke signs the student out
 
     await restore();
     expect((await live.get('/state')).status).toBe(200);
-    expect((await anna.get(`/api/student/courses/${COURSE_A}`)).status).toBe(200);
+    expect((await anna.get(`/api/student/courses/${COURSE_A}`)).status).toBe(401); // restore brings no session back
+    const again = await studentSession(t.current().db, 'anna@example.org');
+    expect((await again.get(`/api/student/courses/${COURSE_A}`)).status).toBe(200);
   });
 
-  it('does not affect other students or other courses of the revoked student', async () => {
+  it('does not affect other students; sessions are course-independent, so the revoked student signs in again for other courses', async () => {
     const live = await startAndJoin(ben);
     await revoke('anna@example.org');
     expect((await live.get('/state')).status).toBe(200);
-    expect((await anna.get(`/api/student/courses/${COURSE_B}`)).status).toBe(200);
+    expect((await ben.get(`/api/student/courses/${COURSE_A}`)).status).toBe(200);
+    expect((await anna.get(`/api/student/courses/${COURSE_B}`)).status).toBe(401);
+    const again = await studentSession(t.current().db, 'anna@example.org');
+    expect((await again.get(`/api/student/courses/${COURSE_B}`)).status).toBe(200);
   });
 });
 

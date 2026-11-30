@@ -11,6 +11,7 @@ import type {
   CourseDecksResponse,
   CourseDetailResponse,
   CourseListResponse,
+  NameSigninRequestsResponse,
   NameSigninResponse,
   CourseStudentState,
 } from '../lib/api_types.js';
@@ -24,12 +25,20 @@ import {
   setUnlockedTo,
 } from '../lib/course_decks.js';
 import { isArchived, requireTeacherCourse } from '../lib/courses.js';
-import { closeNameSignin, nameSigninUntil, openNameSignin } from '../lib/name_signin.js';
+import {
+  approveNameRequest,
+  closeNameSignin,
+  declineNameRequest,
+  listNameRequests,
+  nameSigninUntil,
+  openNameSignin,
+} from '../lib/name_signin.js';
 import { getDeckStore } from '../lib/decks/store.js';
 import { parseJson } from '../lib/http.js';
 import { attendanceOf, blockStudent, courseParticipation, participationCsv, unblockStudent } from '../lib/participation.js';
 import { createPresentation, findLiveForCourse, liveIdsForCourses } from '../lib/presentations.js';
 import { deleteSchoolYear, ensureArchived } from '../lib/school_years.js';
+import { signOutStudent } from '../lib/student_auth.js';
 import { getRoster, normalizeEmail, type RosterListing, type SchoolYear } from '../lib/roster/index.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
@@ -184,6 +193,31 @@ courseRoutes.delete('/:id/name-signin', async (c) => {
   return c.body(null, 204);
 });
 
+// Requests to sign in by name: the teacher approves or declines each.
+courseRoutes.get('/:id/name-signin/requests', async (c) => {
+  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  return c.json((await listNameRequests(getDb(), course)) satisfies NameSigninRequestsResponse);
+});
+
+const requestId = (raw: string | undefined): number => {
+  if (!/^\d{1,10}$/.test(raw ?? '')) throw new AppError(404, 'NOT_FOUND', 'Not found.');
+  return Number(raw);
+};
+
+courseRoutes.post('/:id/name-signin/requests/:rid/approve', async (c) => {
+  const teacher = c.get('teacher');
+  const course = requireWritableCourse(teacher.email, c.req.param('id'));
+  await approveNameRequest(getDb(), course, requestId(c.req.param('rid')), teacher.id);
+  return c.body(null, 204);
+});
+
+courseRoutes.post('/:id/name-signin/requests/:rid/decline', async (c) => {
+  const teacher = c.get('teacher');
+  const course = requireWritableCourse(teacher.email, c.req.param('id'));
+  await declineNameRequest(getDb(), course, requestId(c.req.param('rid')), teacher.id);
+  return c.body(null, 204);
+});
+
 // Students: revoke / restore. Allowed for archived courses too (spec §8).
 
 function rosterStudent(teacherEmail: string, courseId: string, rawEmail: string) {
@@ -197,6 +231,13 @@ courseRoutes.post('/:id/students/:email/revoke', async (c) => {
   const teacher = c.get('teacher');
   const { course, email } = rosterStudent(teacher.email, c.req.param('id'), c.req.param('email'));
   await blockStudent(getDb(), course.id, email, teacher.id);
+  return c.body(null, 204);
+});
+
+// Sign out everywhere (sessions, name requests, the running lesson). Not a block; allowed for archived courses too.
+courseRoutes.post('/:id/students/:email/sign-out', async (c) => {
+  const { email } = rosterStudent(c.get('teacher').email, c.req.param('id'), c.req.param('email'));
+  await signOutStudent(getDb(), email);
   return c.body(null, 204);
 });
 

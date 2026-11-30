@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { SQLInstance } from '../db/sql.js';
+import type { SQLInstance, TransactionSQL } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { config } from '../config.js';
 import { generateToken } from './token.js';
@@ -214,13 +214,53 @@ export async function verifyStudentLogin(
   if (!access.ok) throw INVALID();
   const name = access.course.students.find((s) => s.email === row!.email)!.name;
 
-  const sessionToken = await createStudentSession(db, row.email, 'email', now);
-  return { sessionToken, email: row.email, name, courseId: row.courseId };
+  // A mail proves more than a name the teacher approved: the name sessions and requests of this student end.
+  const email = row.email;
+  const sessionToken = await db.begin(async (tx) => {
+    await declineOpenNameRequests(tx, email, now);
+    await tx`DELETE FROM student_sessions WHERE email = ${email} AND method = 'name'`;
+    return createStudentSession(tx, email, 'email', now);
+  });
+  return { sessionToken, email, name, courseId: row.courseId };
+}
+
+/**
+ * Declines the student's pending and approved-but-not-redeemed name requests in every course. The rows
+ * are locked by the update, so a redemption in flight has either finished (its session is then removed
+ * by the caller afterwards) or finds the request declined.
+ */
+export async function declineOpenNameRequests(tx: TransactionSQL, email: string, now = new Date()): Promise<void> {
+  await tx`
+    UPDATE name_signin_requests SET status = 'declined', decided_at = ${now}
+    WHERE email = ${email} AND (status = 'pending' OR (status = 'approved' AND consumed_at IS NULL))
+    ORDER BY id
+  `;
+}
+
+/**
+ * Signs the student out everywhere: no session, no open name request, and the participant rows in live
+ * presentations get a token nobody has, so a device that took part in the lesson leaves it as well.
+ * Revoke keeps the participant rows as they are: its block check answers 403 REVOKED in the live view.
+ */
+export async function signOutStudent(db: SQLInstance, email: string, opts: { keepParticipants?: boolean } = {}): Promise<void> {
+  await db.begin(async (tx) => {
+    await declineOpenNameRequests(tx, email);
+    await tx`DELETE FROM student_sessions WHERE email = ${email}`;
+    if (!opts.keepParticipants) await rotateParticipantTokens(tx, email);
+  });
+}
+
+async function rotateParticipantTokens(tx: TransactionSQL, email: string): Promise<void> {
+  const rows = await tx<{ id: number }[]>`
+    SELECT pa.id FROM participants pa JOIN presentations p ON p.id = pa.presentation_id
+    WHERE pa.student_email = ${email} AND p.status = 'live' ORDER BY pa.id
+  `;
+  for (const r of rows) await tx`UPDATE participants SET token_hash = ${hashToken(generateToken())} WHERE id = ${r.id}`;
 }
 
 /** Stores a new session for the student and returns its token. */
 export async function createStudentSession(
-  db: SQLInstance,
+  db: TransactionSQL,
   email: string,
   method: 'email' | 'name',
   now = new Date()

@@ -1,15 +1,21 @@
 import { sql, type SQLInstance } from '../db/sql.js';
+import { signOutStudent } from './student_auth.js';
 import type { ParticipationResponse } from './api_types.js';
 import { getDeckStore } from './decks/store.js';
 import type { Course } from './roster/index.js';
 
-/** Blocks a student in a course. Idempotent: the first block keeps its time and teacher. */
+/**
+ * Blocks a student in a course and signs them out (sessions, name requests). Idempotent: the first block keeps
+ * its time and teacher. Participant tokens stay intact: the block check answers 403 REVOKED within one poll.
+ * Sessions do not belong to a course, so the student is signed out of their other courses too.
+ */
 export async function blockStudent(db: SQLInstance, courseId: string, email: string, teacherId: number): Promise<void> {
   await db`
     INSERT INTO course_blocks (course_id, email, blocked_at, blocked_by)
     VALUES (${courseId}, ${email}, ${new Date()}, ${teacherId})
     ON DUPLICATE KEY UPDATE course_id = course_id
   `;
+  await signOutStudent(db, email, { keepParticipants: true });
 }
 
 export async function unblockStudent(db: SQLInstance, courseId: string, email: string): Promise<void> {
