@@ -9,6 +9,7 @@
 	import Button from '#lib/components/Button.svelte';
 	import ExerciseSlide from '#lib/components/ExerciseSlide.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import NewSlideNotice from '#lib/components/NewSlideNotice.svelte';
 	import SlideRail from '#lib/components/SlideRail.svelte';
 	import { rail } from '#lib/rail.svelte.js';
 	import SlideStage from '#lib/components/SlideStage.svelte';
@@ -63,6 +64,8 @@
 	function onKey(e: KeyboardEvent) {
 		const t = e.target as HTMLElement | null;
 		if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+		// A tablist (the Parsons solution toggle) uses the arrow keys itself.
+		if (t?.closest('[role="tablist"]')) return;
 		if (e.key === 'ArrowLeft') viewer?.step(-1);
 		else if (e.key === 'ArrowRight') viewer?.step(1);
 	}
@@ -140,6 +143,15 @@
 					onnext={() => viewer?.step(1)}
 					position={onNewest ? t.live.positionNewest(current) : t.live.position(current, newest)}
 				>
+					{#snippet notice(fs)}
+						<!-- Always in the DOM, so screen readers announce the notice when it appears. -->
+						<div class="notice-region" role="status">
+						{#if viewer?.notice}
+							{@const n = viewer.notice}
+							<NewSlideNotice newest={n.newest} current={n.current} {fs} ongo={() => viewer?.goToNewest()} ondismiss={() => viewer?.dismiss()} />
+						{/if}
+						</div>
+					{/snippet}
 					{#snippet banner()}
 						{#if answerNow}
 							<p class="banner answer" role="status">
@@ -258,7 +270,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
-		padding: 0 var(--space-5) var(--space-8);
+		/* Keeps clear of the fixed new-slide notice (--notice-h is 0px without one). */
+		padding: 0 var(--space-5) calc(var(--space-8) + var(--notice-h, 0px));
+	}
+	/* Out of flow: empty it must not add a gap to the stage. */
+	.notice-region {
+		position: absolute;
 	}
 	.titlebar {
 		display: flex;

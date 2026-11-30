@@ -52,3 +52,30 @@ export function timeText(iso: string | null | undefined): string | null {
 	if (Number.isNaN(d.getTime())) return null;
 	return formatTime(d);
 }
+
+/** MC options go in two columns when every option is short (<= 60 characters) and a single line. */
+export function mcTwoColumns(options: string[]): boolean {
+	return options.length > 1 && options.every((o) => o.length <= 60 && !/[\r\n]/.test(o));
+}
+
+export type ParsonsLineState = 'right' | 'wrong' | 'extra';
+
+/**
+ * Marks each of the student's lines like the server grades it: right when code and indent match the
+ * solution at that position. Students order all lines, so red herrings left after the solution's
+ * length are 'extra' (correctly not used), never wrong.
+ */
+export function parsonsLineStates(
+	own: { id: string; code: string; indent: number }[],
+	solution: { id: string; code: string; indent: number }[]
+): ParsonsLineState[] {
+	const same = (a: { code: string; indent: number } | undefined, b: { code: string; indent: number }) =>
+		!!a && a.code === b.code && a.indent === b.indent;
+	const complete = solution.every((want, i) => same(own[i], want));
+	const needed = new Set(solution.map((l) => l.id));
+	return own.map((l, i) => {
+		const want = solution[i];
+		if (want) return same(l, want) ? 'right' : 'wrong';
+		return complete || !needed.has(l.id) ? 'extra' : 'wrong';
+	});
+}

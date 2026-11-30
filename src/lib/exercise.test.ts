@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answeredCount, normalizePayload, exerciseStatus, hasUnsavedChanges, timeText } from './exercise.js';
+import { answeredCount, normalizePayload, exerciseStatus, hasUnsavedChanges, mcTwoColumns, parsonsLineStates, timeText } from './exercise.js';
 import type { AnswerPayload } from './types.js';
 
 const mc = (choice: number): AnswerPayload => ({ type: 'mc', choice });
@@ -63,5 +63,45 @@ describe('open exercises', () => {
 		expect(normalizePayload(done)).toEqual(done);
 		expect(hasUnsavedChanges(['a'], { a: open(' hi\r\n') }, { a: open('hi') })).toBe(false);
 		expect(hasUnsavedChanges(['a'], { a: done }, { a: open('hi') })).toBe(true);
+	});
+});
+
+describe('mcTwoColumns', () => {
+	it('is true when every option is short and single-line', () => {
+		expect(mcTwoColumns(['a', 'b', 'x'.repeat(60)])).toBe(true);
+	});
+	it('is false when one option is longer than 60 characters', () => {
+		expect(mcTwoColumns(['a', 'x'.repeat(61)])).toBe(false);
+	});
+	it('is false when an option has a line break', () => {
+		expect(mcTwoColumns(['a', 'b\nc'])).toBe(false);
+		expect(mcTwoColumns(['a', 'b\r\nc'])).toBe(false);
+	});
+	it('is false for fewer than two options', () => {
+		expect(mcTwoColumns([])).toBe(false);
+		expect(mcTwoColumns(['a'])).toBe(false);
+	});
+});
+
+describe('parsonsLineStates', () => {
+	const a = { id: '0', code: 'if x:', indent: 0 };
+	const b = { id: '1', code: 'go()', indent: 1 };
+	const herring = { id: '2', code: 'stop()', indent: 0 };
+	it('marks lines with the same code and indent at the same position', () => {
+		expect(parsonsLineStates([a, b], [a, b])).toEqual(['right', 'right']);
+	});
+	it('marks a wrong indent or position', () => {
+		expect(parsonsLineStates([a, { ...b, indent: 0 }], [a, b])).toEqual(['right', 'wrong']);
+		expect(parsonsLineStates([b, a], [a, b])).toEqual(['wrong', 'wrong']);
+	});
+	it('does not mark an unused herring at the end as wrong', () => {
+		expect(parsonsLineStates([a, b, herring], [a, b])).toEqual(['right', 'right', 'extra']);
+	});
+	it('marks a used herring and the solution line it displaced as wrong', () => {
+		expect(parsonsLineStates([a, herring, b], [a, b])).toEqual(['right', 'wrong', 'wrong']);
+	});
+	it('treats identical lines as interchangeable', () => {
+		const twin = { ...b, id: '3' };
+		expect(parsonsLineStates([a, twin, b], [a, b])).toEqual(['right', 'right', 'extra']);
 	});
 });

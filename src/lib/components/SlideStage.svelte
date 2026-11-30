@@ -30,9 +30,11 @@
 		position: string;
 		/** Shown above the content in both modes (e.g. the "Answer now" banner). */
 		banner?: Snippet;
+		/** The new-slide notice; gets true while in fullscreen/focus. Rendered once, inside the stage. */
+		notice?: Snippet<[boolean]>;
 		children: Snippet;
 	}
-	let { fit = 'slide', hasPrev, hasNext, onprev, onnext, position, banner, children }: Props = $props();
+	let { fit = 'slide', hasPrev, hasNext, onprev, onnext, position, banner, notice, children }: Props = $props();
 
 	let stageEl = $state<HTMLElement>();
 	let mode = $state<'off' | 'native' | 'focus'>('off');
@@ -45,6 +47,7 @@
 	let shown = $state(true);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let controlsEl = $state<HTMLElement>();
+	let navH = $state(0);
 	// Controls overlay (and auto-hide) only for slides; scrolling content keeps them in flow.
 	const overlay = $derived(fit === 'slide');
 
@@ -162,6 +165,7 @@
 	bind:this={stageEl}
 	role="group"
 	aria-label={t.stage.viewer}
+	style:--stage-controls-h={active ? `${navH}px` : undefined}
 	onpointermove={active ? wake : undefined}
 	onpointerdown={active ? wake : undefined}
 	ontouchstart={active ? onTouchStart : undefined}
@@ -183,6 +187,8 @@
 		</div>
 	</div>
 
+	{@render notice?.(active)}
+
 	{#if active}
 		<div class="controls" bind:this={controlsEl} onfocusin={wake}>
 			<div class="top">
@@ -191,7 +197,7 @@
 					{t.stage.exitFullscreen}
 				</Button>
 			</div>
-			<nav class="fsnav" aria-label={t.common.slides}>
+			<nav class="fsnav" bind:clientHeight={navH} aria-label={t.common.slides}>
 				<Button variant="secondary" disabled={!hasPrev} onclick={onprev}>
 					{#snippet icon()}<Icon name="arrow-left" />{/snippet}
 					{t.stage.previous}
