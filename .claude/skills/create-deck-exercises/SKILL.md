@@ -9,10 +9,12 @@ SlideBuddy presents standard Marp decks (markdown, slides separated by `---`).
 Decks live in SlideBuddy's database, not in git. Teachers can write exercises
 directly in the **deck editor** (Übung slides have forms for multiple choice,
 text answer, Parsons puzzle and open question). This skill is for writing
-the same exercises as Markdown: paste the result into the editor's **Markdown
-mode** (one slide or the whole deck), or put it in a `deck.md` that the
-**import tool** loads (`npm run decks:import`, see `docs/deployment.md`). The
-validator below still applies in both cases and uses the server's rules.
+the same exercises as Markdown. They get into a deck by: the **`slidebuddy` CLI**
+(pull the deck, edit `deck.md`, push; see the `manage-decks` skill, the usual
+way for an agent), pasting into the editor's **Markdown mode** (one slide or
+the whole deck), or the **import tool** (`npm run decks:import`, see
+`docs/deployment.md`). The validator below applies in all cases and uses the
+server's rules.
 
 The one extension is a fenced code block with the info string `exercise` that
 holds one exercise as JSON. These are short formative checks
@@ -138,8 +140,9 @@ JSON escaping: a `"` inside a string is `\"`, a backslash is `\\`.
    teacher's wording where it is already good.
 2. Insert the exercise slides into the deck's Markdown (or write a new
    `deck.md`), using the format above. For a deck that already is in
-   SlideBuddy, the teacher can copy its Markdown from the editor's Markdown
-   mode or download it (`Herunterladen (.md)`) to hand it to you.
+   SlideBuddy, pull it with the CLI (`manage-decks`), or the teacher can copy
+   its Markdown from the editor's Markdown mode or download it
+   (`Herunterladen (.md)`) to hand it to you.
 3. Validate it: `node .claude/skills/create-deck-exercises/validate.mjs <deck.md>`.
    It lists the exercise slides it found (slides counted like Marp) and checks
    every block with the same rules as the server (`backend/src/lib/exercises.ts`).
@@ -147,6 +150,7 @@ JSON escaping: a `"` inside a string is `\"`, a backslash is `\\`.
 4. Mentally run each solution once; check that each mc has exactly one
    defensibly correct option and each text prompt has an unambiguous short
    answer.
-5. Tell the teacher which slides were added or changed and how to get them in:
-   paste them in the deck editor's Markdown mode (slide or deck), or, for a
-   whole new deck, import the `deck.md` with the import tool.
+5. Tell the teacher which slides were added or changed and how they got in:
+   pushed with the CLI (`manage-decks`), or to paste in the deck editor's
+   Markdown mode (slide or deck), or, for a whole new deck, to import the
+   `deck.md` with the import tool.

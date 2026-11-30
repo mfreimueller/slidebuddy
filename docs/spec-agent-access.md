@@ -1,6 +1,6 @@
 # Spec: agent access to decks
 
-Status: approved 2026-11-30 (not yet implemented; no Figma designs needed). Source of truth for
+Status: implemented 2026-11-30 (no Figma designs needed). Source of truth for
 agent tokens, the deck history and the `slidebuddy` CLI. Builds on spec-deck-editor.md §4.
 
 ## 1. Goal and decisions

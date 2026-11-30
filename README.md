@@ -55,7 +55,7 @@ students are pulled in.
 ```bash
 node cli/slidebuddy.mjs help                 # or: cd cli && npm link, or alias slidebuddy='node /path/to/cli/slidebuddy.mjs'
 # on the server: npm run agent-token create you@school.edu "laptop"   (prints the token once)
-echo "$TOKEN" | slidebuddy login https://your.domain    # the token is read from stdin, never an argument
+slidebuddy login https://your.domain                    # in your own terminal; asks for the token without showing it
 slidebuddy list
 slidebuddy pull my-deck && cd my-deck                   # or: slidebuddy new --title "New deck"
 # edit deck.md and images/, then
