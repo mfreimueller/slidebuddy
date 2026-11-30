@@ -2,6 +2,7 @@
 	import { withApiOrigin } from '#lib/assets.js';
 	import { untrack } from 'svelte';
 	import { answeredCount, exerciseStatus, isFilled, normalizePayload, hasUnsavedChanges, timeText } from '#lib/exercise.js';
+	import { ApiError } from '#lib/api.js';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import Badge from './Badge.svelte';
 	import Button from './Button.svelte';
@@ -84,7 +85,8 @@
 			hasSubmitted = true;
 			submittedAt = res?.submittedAt ?? null;
 		} catch (err) {
-			error = errorText(err);
+			// The drafts stay as typed; only the message differs from the generic "too many attempts".
+			error = err instanceof ApiError && err.code === 'RATE_LIMITED' ? t.exercise.tooFast : errorText(err);
 		} finally {
 			sending = false;
 		}

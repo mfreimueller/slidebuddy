@@ -136,3 +136,17 @@ export function SQL(url: string): SQLInstance {
     },
   }) as unknown as SQLInstance;
 }
+
+/**
+ * `db.begin`, run again when InnoDB picked this transaction as a deadlock victim (it is rolled back completely by
+ * then). Only for callbacks without side effects outside the database.
+ */
+export async function beginRetrying<T>(db: SQLInstance, fn: (tx: TransactionSQL) => Promise<T>, attempts = 4): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await db.begin(fn);
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'ER_LOCK_DEADLOCK' || i >= attempts) throw err;
+    }
+  }
+}

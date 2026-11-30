@@ -83,6 +83,8 @@ export interface TeacherPresentationState {
   /** Slides a student may fetch right now. */
   studentVisible: number[];
   participants: ParticipantView[];
+  /** Ad-hoc presentations: joining by code is locked. Always false for course presentations. */
+  joinLocked: boolean;
   runs: TeacherRunState[];
 }
 

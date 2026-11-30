@@ -114,7 +114,9 @@
 				{#if ps.course}
 					<span class="chip">{t.present.joinPrefix} <strong>{ps.course.name}</strong></span>
 				{:else}
-					<span class="chip">{studentHost()} <strong>{formatCode(ps.liveCode)}</strong></span>
+					<span class="chip">
+						{#if ps.joinLocked}{t.present.joiningClosed}{:else}{studentHost()} <strong>{formatCode(ps.liveCode)}</strong>{/if}
+					</span>
 				{/if}
 			{/if}
 		</div>
@@ -134,10 +136,14 @@
 								</div>
 							{:else}
 								<div class="join">
-									<p class="join-title">{t.present.joinPresentation}</p>
-									{#if qr}<img src={qr} alt={t.present.qrAlt(joinLink(ps.liveCode))} width="240" height="240" />{/if}
-									<p class="join-code">{formatCode(ps.liveCode)}</p>
-									<p class="join-host">{t.present.orGoTo(studentHost())}</p>
+									{#if ps.joinLocked}
+										<p class="join-title">{t.present.joiningClosed}</p>
+									{:else}
+										<p class="join-title">{t.present.joinPresentation}</p>
+										{#if qr}<img src={qr} alt={t.present.qrAlt(joinLink(ps.liveCode))} width="240" height="240" />{/if}
+										<p class="join-code">{formatCode(ps.liveCode)}</p>
+										<p class="join-host">{t.present.orGoTo(studentHost())}</p>
+									{/if}
 								</div>
 							{/if}
 						{/if}

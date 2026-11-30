@@ -471,6 +471,22 @@ describe('window: expired, closed, reopened', () => {
     expect(res.status).toBe(409);
   });
 
+  it('30 devices asking at the same moment are never answered with 500', async () => {
+    await open();
+    const res = await Promise.all(Array.from({ length: 30 }, (_, i) => claim(idOf(i % 2 ? ANNA : BEN))));
+    expect(res.filter((r) => r.status === 202)).toHaveLength(10); // 5 per name
+    expect(res.filter((r) => r.status === 429)).toHaveLength(20);
+    const asked = await Promise.all(res.filter((r) => r.status === 202).map(async (r) => ((await r.json()) as { requestToken: string }).requestToken));
+    const rids = (await pending()).map((r) => r.id);
+    const all = await Promise.all([
+      ...rids.map((id) => decide('approve', id)),
+      ...asked.map((token) => status(token)),
+      signOut(ANNA),
+      signOut(BEN),
+    ]);
+    expect(all.every((r) => r.status < 500)).toBe(true);
+  });
+
   it('approvals of one name in two windows give one session', async () => {
     await open();
     const first = await ask();

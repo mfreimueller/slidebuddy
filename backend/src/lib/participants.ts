@@ -1,3 +1,4 @@
+import { AppError } from '../errors.js';
 import { raw, type SQLInstance } from '../db/sql.js';
 import { generateToken } from './token.js';
 import { hashToken } from './hash.js';
@@ -46,6 +47,9 @@ const SELECT = `
   FROM participants
 `;
 
+/** Most participants (kicked ones included) an ad-hoc presentation takes. */
+export const MAX_PARTICIPANTS = 300;
+
 /**
  * Joins a presentation under a self-chosen name. Names are not unique (two Alexes happen);
  * identity is the token. The caller validates the name length (1..60 after cleaning).
@@ -58,6 +62,10 @@ export async function joinPresentation(
   const token = generateToken();
   const cleaned = cleanName(name);
   const now = new Date();
+  // Two statements on purpose: an INSERT ... SELECT COUNT(*) locks the rows it counts, and a class joining at
+  // once then fails. The cap only stops floods; parallel joins may overshoot it a little.
+  const count = await db<{ n: number }[]>`SELECT COUNT(*) AS n FROM participants WHERE presentation_id = ${presentationId}`;
+  if (Number(count[0]!.n) >= MAX_PARTICIPANTS) throw new AppError(429, 'PRESENTATION_FULL', 'This presentation is full.');
   const res = await db`
     INSERT INTO participants (presentation_id, name, token_hash, kicked, last_seen_at, joined_at)
     VALUES (${presentationId}, ${cleaned}, ${hashToken(token)}, 0, ${now}, ${now})

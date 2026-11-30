@@ -17,8 +17,16 @@ const LINK_WINDOW_MS = 15 * 60 * 1000;
 teacherAuthRoutes.post('/auth/request-link', async (c) => {
   const { email } = await parseJson(c, requestSchema);
   // Limits apply whether or not the address exists, so they reveal nothing.
-  if (!hit(`link-ip:${clientIp(c)}`, 20, LINK_WINDOW_MS) || !hit(`link-email:${email}`, 5, LINK_WINDOW_MS)) {
+  // The address is checked (and consumed) first.
+  if (!hit(`link-ip:${clientIp(c)}`, 20, LINK_WINDOW_MS)) {
     throw new AppError(429, 'RATE_LIMITED', 'Too many sign-in requests. Please try again in a few minutes.');
+  }
+  if (!hit(`link-email:${email}`, 5, LINK_WINDOW_MS)) {
+    throw new AppError(
+      429,
+      'MAIL_LIMIT',
+      'A sign-in mail was already sent to this address, if it is registered. The links in earlier mails still work: use one of them.'
+    );
   }
   await requestLoginLink(getDb(), email);
   return c.json({ ok: true }, 202);

@@ -233,11 +233,19 @@
 				<section class="card">
 					<div class="row">
 						<h2 class="t-h3">{t.control.joinCode}</h2>
-						<Badge tone="live" dot>{t.control.joiningOpen}</Badge>
+						{#if ps.joinLocked}
+							<Badge tone="neutral">{t.control.joiningClosed}</Badge>
+						{:else}
+							<Badge tone="live" dot>{t.control.joiningOpen}</Badge>
+						{/if}
 					</div>
 					<p class="t-code-display code">{formatCode(ps.liveCode)}</p>
 					<p class="t-body-s muted">{t.control.joinCodeHint(studentHost())}</p>
 					<p class="t-body-s"><a href={joinLink(ps.liveCode)} target="_blank" rel="noreferrer">{joinLink(ps.liveCode)}</a></p>
+					<Button variant="secondary" disabled={live.busy} onclick={() => live.setJoinLocked(!ps.joinLocked)}>
+						{ps.joinLocked ? t.control.unlockJoining : t.control.lockJoining}
+					</Button>
+					<p class="t-body-s muted">{t.control.lockHint}</p>
 				</section>
 			{/if}
 

@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto';
-import { raw, sql, type SQLInstance, type TransactionSQL } from '../db/sql.js';
+import { beginRetrying, raw, sql, type SQLInstance, type TransactionSQL } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { getOrCreateCourseCode } from './course_codes.js';
 import { getRoster, type Course } from './roster/index.js';
@@ -117,7 +117,7 @@ export async function requestNameSignin(db: SQLInstance, courseId: string, stude
   if (!access.ok) throw new AppError(404, 'NOT_FOUND', 'Not found.');
 
   const requestToken = generateToken();
-  const confirmCode = await db.begin(async (tx) => {
+  const confirmCode = await beginRetrying(db, async (tx) => {
     // The course_codes row serialises requests of one course, so the caps and the code choice hold.
     const lock = await tx<{ until: Date | null }[]>`
       SELECT name_signin_until AS until FROM course_codes WHERE course_id = ${courseId} FOR UPDATE
@@ -194,7 +194,7 @@ export async function nameSigninStatus(db: SQLInstance, requestToken: string): P
   await refreshRoster(db);
   const access = await checkAccess(db, row.email, row.courseId);
   if (!access.ok) return { status: 'expired' };
-  const sessionToken = await db.begin(async (tx) => {
+  const sessionToken = await beginRetrying(db, async (tx) => {
     const claim = await tx`
       UPDATE name_signin_requests SET consumed_at = ${now}
       WHERE id = ${row.id} AND status = 'approved' AND consumed_at IS NULL AND decided_at > ${new Date(now.getTime() - NAME_SIGNIN_REDEEM_MS)}
@@ -248,7 +248,7 @@ export async function approveNameRequest(db: SQLInstance, course: Course, id: nu
   await refreshRoster(db);
   const access = await checkAccess(db, target.email, course.id);
   if (!access.ok) throw new AppError(404, 'NOT_FOUND', 'Not found.');
-  await db.begin(async (tx) => {
+  await beginRetrying(db, async (tx) => {
     const group = await tx<RequestRow[]>`
       SELECT ${raw(REQUEST)} FROM name_signin_requests
       WHERE course_id = ${course.id} AND email = ${target.email} AND window_until = ${target.windowUntil}

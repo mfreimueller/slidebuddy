@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { app } from '../src/app.js';
 import { setMailSender, type Mail } from '../src/lib/mailer.js';
-import { resetRateLimits } from '../src/lib/rate_limit.js';
+import { hit, resetRateLimits, trackedKeys } from '../src/lib/rate_limit.js';
 import { JsonRosterSource, setRoster } from '../src/lib/roster/index.js';
 import { requestStudentLogin, requireCourseAccess } from '../src/lib/student_auth.js';
 import { addTeacher } from '../src/lib/teachers.js';
@@ -168,12 +168,33 @@ describe('POST /api/student/login', () => {
     for (let i = 0; i < 3; i++) expect((await login('anna@example.org')).status).toBe(202);
     const res = await login('anna@example.org');
     expect(res.status).toBe(429);
-    expect(((await res.json()) as { error: string }).error).toBe('RATE_LIMITED');
+    const body = (await res.json()) as { error: string; message: string };
+    expect(body.error).toBe('MAIL_LIMIT');
+    expect(body.message).toMatch(/already sent/);
+    expect(body.message).toMatch(/earlier mails still work/);
     expect((await login('ben@example.org')).status).toBe(202);
   });
 
-  it('limits to 20 requests per IP', async () => {
-    for (let i = 0; i < 20; i++) expect((await login(`x${i}@example.org`, CODE, '203.0.113.1')).status).toBe(202);
+  it('answers the mail limit identically for an address that is not on the roster', async () => {
+    const known = await (async () => {
+      for (let i = 0; i < 3; i++) await login('anna@example.org');
+      return (await login('anna@example.org')).json();
+    })();
+    for (let i = 0; i < 3; i++) expect((await login('stranger@example.org')).status).toBe(202);
+    const res = await login('stranger@example.org');
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual(known);
+  });
+
+  it('checks the address first: both limits hit answers RATE_LIMITED', async () => {
+    for (let i = 0; i < 60; i++) await login('anna@example.org', CODE, '203.0.113.9');
+    const res = await login('anna@example.org', CODE, '203.0.113.9');
+    expect(res.status).toBe(429);
+    expect(((await res.json()) as { error: string }).error).toBe('RATE_LIMITED');
+  });
+
+  it('limits to 60 requests per IP (a class shares one)', async () => {
+    for (let i = 0; i < 60; i++) expect((await login(`x${i}@example.org`, CODE, '203.0.113.1')).status).toBe(202);
     expect((await login('y@example.org', CODE, '203.0.113.1')).status).toBe(429);
     expect((await login('y@example.org', CODE, '203.0.113.2')).status).toBe(202);
   });
@@ -392,5 +413,62 @@ describe('roster changes picked up without a teacher request', () => {
       expect(lines()).toContain(`student sign-in: no mail (course unknown) course=${gone} email=eva@example.org`);
       expect(mails).toHaveLength(0);
     });
+  });
+});
+
+describe('wrong PIN limits', () => {
+  const verify = (body: unknown, ip = '203.0.113.50') => post('/api/student/login/verify', body, undefined, ip);
+  const seed = (key: string, n: number) => {
+    for (let i = 0; i < n; i++) hit(key, 1000, 24 * 3_600_000);
+  };
+  const wrongPin = (pin: string) => (pin === '000000' ? '000001' : '000000');
+  const errorOf = async (res: Response) => ((await res.json()) as { error: string }).error;
+
+  it('refuses even the right PIN of an email at its 20 wrong PINs, while the link still works', async () => {
+    const res = await login('anna@example.org');
+    const requestId = await requestIdOf(res);
+    const m = mails[0]!;
+    seed('pin-email:anna@example.org', 19);
+    expect((await verify({ requestId, pin: wrongPin(pinOf(m)) })).status).toBe(400); // the 20th
+    const refused = await verify({ requestId, pin: pinOf(m) });
+    expect(refused.status).toBe(400);
+    expect(await errorOf(refused)).toBe('LINK_INVALID');
+    expect((await post('/api/student/login/verify', { token: tokenOf(m) })).status).toBe(200);
+  });
+
+  it('counts wrong PINs per email across addresses', async () => {
+    const requestId = await requestIdOf(await login('anna@example.org'));
+    const m = mails[0]!;
+    seed('pin-email:anna@example.org', 20);
+    expect((await verify({ requestId, pin: pinOf(m) }, '203.0.113.77')).status).toBe(400);
+  });
+
+  it('a right PIN does not count: a class behind one address signs in without limit', async () => {
+    seed('pin-ip:203.0.113.50', 59);
+    for (const email of ['anna@example.org', 'ben@example.org', 'anna@example.org', 'ben@example.org']) {
+      mails = [];
+      const requestId = await requestIdOf(await login(email, CODE, '203.0.113.51'));
+      expect((await verify({ requestId, pin: pinOf(mails[0]!) })).status).toBe(200);
+    }
+  });
+
+  it('limits wrong PINs per address (60), with unknown request ids counting for the address only', async () => {
+    for (let i = 0; i < 60; i++) {
+      expect((await verify({ requestId: 'a'.repeat(32), pin: '123456' })).status).toBe(400);
+    }
+    expect(trackedKeys().hits).toBe(1); // no per-email key for an unknown request id
+    const res = await verify({ requestId: 'a'.repeat(32), pin: '123456' });
+    expect(res.status).toBe(429);
+    expect(await errorOf(res)).toBe('RATE_LIMITED');
+    expect((await verify({ requestId: 'a'.repeat(32), pin: '123456' }, '203.0.113.99')).status).toBe(400);
+  });
+
+  it('holds the cap under a burst of parallel guesses', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 90 }, () => verify({ requestId: 'b'.repeat(32), pin: '654321' }))
+    );
+    const codes = results.map((r) => r.status);
+    expect(codes.filter((c) => c === 400)).toHaveLength(60);
+    expect(codes.filter((c) => c === 429)).toHaveLength(30);
   });
 });

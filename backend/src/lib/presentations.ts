@@ -25,6 +25,8 @@ export interface Presentation {
   status: 'live' | 'ended';
   /** Keys the exercise ids, shuffles and deck versions students see. Never part of a response or a log. */
   secret: string;
+  /** Ad-hoc only: no new participant may join. Those already in are unaffected. */
+  joinLocked: boolean;
   startedAt: string;
   lastActivityAt: string;
   endedAt: string | null;
@@ -42,6 +44,7 @@ interface PresentationRow {
   rev: number;
   status: 'live' | 'ended';
   secret: string;
+  joinLocked: number;
   startedAt: Date;
   lastActivityAt: Date;
   endedAt: Date | null;
@@ -49,7 +52,7 @@ interface PresentationRow {
 
 const SELECT = `
   SELECT id, teacher_id AS teacherId, deck_slug AS deckSlug, deck_snapshot_id AS deckSnapshotId, live_code AS liveCode,
-         course_id AS courseId, current_slide AS currentSlide, max_reached AS maxReached, rev, status, secret,
+         course_id AS courseId, current_slide AS currentSlide, max_reached AS maxReached, rev, status, secret, join_locked AS joinLocked,
          started_at AS startedAt, last_activity_at AS lastActivityAt,
          ended_at AS endedAt
   FROM presentations
@@ -68,6 +71,7 @@ function toPresentation(r: PresentationRow): Presentation {
     rev: Number(r.rev),
     status: r.status,
     secret: r.secret,
+    joinLocked: !!r.joinLocked,
     startedAt: r.startedAt.toISOString(),
     lastActivityAt: r.lastActivityAt.toISOString(),
     endedAt: r.endedAt ? r.endedAt.toISOString() : null,
@@ -112,6 +116,7 @@ export async function createPresentation(
         rev: 1,
         status: 'live',
         secret,
+        joinLocked: false,
         startedAt: now.toISOString(),
         lastActivityAt: now.toISOString(),
         endedAt: null,
@@ -188,6 +193,12 @@ export async function goto(db: SQLInstance, id: number, slide: number): Promise<
     WHERE id = ${id}
   `;
   return res.affectedRows === 1 ? findPresentationById(db, id) : null;
+}
+
+/** Locks or unlocks joining. Returns false when the presentation no longer exists. Participants already in are untouched. */
+export async function setJoinLocked(db: SQLInstance, id: number, locked: boolean): Promise<boolean> {
+  const res = await db`UPDATE presentations SET join_locked = ${locked ? 1 : 0}, last_activity_at = ${new Date()} WHERE id = ${id}`;
+  return res.affectedRows === 1;
 }
 
 /** Bumps rev inside a caller's transaction (run state changes) and counts as teacher activity. */

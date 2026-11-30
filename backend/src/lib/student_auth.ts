@@ -1,11 +1,11 @@
 import { randomInt } from 'node:crypto';
-import type { SQLInstance, TransactionSQL } from '../db/sql.js';
+import { beginRetrying, type SQLInstance, type TransactionSQL } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { config } from '../config.js';
 import { generateToken } from './token.js';
 import { hashToken } from './hash.js';
 import { sendMail } from './mailer.js';
-import { hit } from './rate_limit.js';
+import { hit, releaseHit } from './rate_limit.js';
 import { ensureArchived } from './school_years.js';
 import { getRoster, normalizeEmail, type Course } from './roster/index.js';
 
@@ -16,6 +16,14 @@ const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
 export const STUDENT_SESSION_MS = 180 * 24 * 60 * 60 * 1000;
 const SLIDE_AFTER_MS = 60 * 60 * 1000;
 const MAX_PIN_ATTEMPTS = 5;
+/** Wrong PINs: 20 per email in 24 h, 60 per client address in 10 min (a class shares one address). */
+const PIN_EMAIL_MAX = 20;
+const PIN_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+const PIN_IP_MAX = 60;
+const PIN_IP_WINDOW_MS = 10 * 60 * 1000;
+
+export const MAIL_LIMIT_MESSAGE =
+  'A sign-in mail was already sent to this address, if it is registered. The links in earlier mails still work: use one of them.';
 
 const INVALID = () => new AppError(400, 'LINK_INVALID', 'This sign-in link or code is invalid or has expired.');
 
@@ -92,8 +100,13 @@ export async function requestStudentLogin(
   ip: string
 ): Promise<{ requestId: string }> {
   const email = normalizeEmail(rawEmail);
-  if (!hit(`student-login-ip:${ip}`, 20, LOGIN_RATE_WINDOW_MS) || !hit(`student-login-email:${email}`, 3, LOGIN_RATE_WINDOW_MS)) {
+  // The address is checked (and consumed) first. A class asks for its mails from one school address, hence 60.
+  if (!hit(`student-login-ip:${ip}`, 60, LOGIN_RATE_WINDOW_MS)) {
     throw new AppError(429, 'RATE_LIMITED', 'Too many sign-in requests. Please wait a few minutes.');
+  }
+  // Same answer whether or not the address is on the roster.
+  if (!hit(`student-login-email:${email}`, 3, LOGIN_RATE_WINDOW_MS)) {
+    throw new AppError(429, 'MAIL_LIMIT', MAIL_LIMIT_MESSAGE);
   }
   const requestId = generateToken().slice(0, 32);
 
@@ -161,7 +174,8 @@ interface RequestRow {
 
 export async function verifyStudentLogin(
   db: SQLInstance,
-  proof: { token: string } | { requestId: string; pin: string }
+  proof: { token: string } | { requestId: string; pin: string },
+  ip = 'unknown'
 ): Promise<StudentSignIn> {
   await refreshRoster(db);
   const now = new Date();
@@ -182,6 +196,29 @@ export async function verifyStudentLogin(
       `
     )[0];
   } else {
+    // Wrong PINs are limited per client address and per email. Each guess reserves its place before
+    // anything is awaited again, so a burst of parallel guesses cannot slip past the caps; a right PIN
+    // gives the places back (successes never count: a class shares one address).
+    const ipKey = `pin-ip:${ip}`;
+    if (!hit(ipKey, PIN_IP_MAX, PIN_IP_WINDOW_MS)) {
+      throw new AppError(429, 'RATE_LIMITED', 'Too many wrong codes. Please wait a few minutes.');
+    }
+    const open = (
+      await db<{ email: string }[]>`
+        SELECT email FROM student_login_requests
+        WHERE request_id = ${proof.requestId} AND used_at IS NULL AND expires_at > ${now}
+      `
+    )[0];
+    // An unknown or expired request id counts for the address only.
+    if (!open) throw INVALID();
+    // Over the email's cap even a right PIN is refused; the mailed link still works.
+    const emailKey = `pin-email:${open.email}`;
+    if (!hit(emailKey, PIN_EMAIL_MAX, PIN_EMAIL_WINDOW_MS)) throw INVALID();
+    const release = () => {
+      releaseHit(ipKey);
+      releaseHit(emailKey);
+    };
+
     // Every guess is counted before it is checked; the fifth wrong one kills the request.
     const counted = await db`
       UPDATE student_login_requests SET pin_attempts = pin_attempts + 1
@@ -206,6 +243,7 @@ export async function verifyStudentLogin(
       UPDATE student_login_requests SET used_at = ${now} WHERE id = ${row.id} AND used_at IS NULL
     `;
     if (claim.affectedRows !== 1) throw INVALID();
+    release();
   }
   if (!row) throw INVALID();
 
@@ -216,7 +254,7 @@ export async function verifyStudentLogin(
 
   // A mail proves more than a name the teacher approved: the name sessions and requests of this student end.
   const email = row.email;
-  const sessionToken = await db.begin(async (tx) => {
+  const sessionToken = await beginRetrying(db, async (tx) => {
     await declineOpenNameRequests(tx, email, now);
     await tx`DELETE FROM student_sessions WHERE email = ${email} AND method = 'name'`;
     return createStudentSession(tx, email, 'email', now);
@@ -243,7 +281,7 @@ export async function declineOpenNameRequests(tx: TransactionSQL, email: string,
  * Revoke keeps the participant rows as they are: its block check answers 403 REVOKED in the live view.
  */
 export async function signOutStudent(db: SQLInstance, email: string, opts: { keepParticipants?: boolean } = {}): Promise<void> {
-  await db.begin(async (tx) => {
+  await beginRetrying(db, async (tx) => {
     await declineOpenNameRequests(tx, email);
     await tx`DELETE FROM student_sessions WHERE email = ${email}`;
     if (!opts.keepParticipants) await rotateParticipantTokens(tx, email);

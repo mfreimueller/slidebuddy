@@ -36,6 +36,26 @@ The live code of a course presentation is no anonymous way in: `POST /student/jo
 
 Request bodies are limited to 64 KB on every `/api/*` route (`413 PAYLOAD_TOO_LARGE`, also for chunked bodies); deck source/render accept 2 MB and asset upload 16 MB, only for signed-in teachers or agents. Rate limits key on the right-most `X-Forwarded-For` entry that is not a trusted proxy (`TRUSTED_PROXIES`, see deployment.md); IPv6 by its /64.
 
+## Limits and lock-out (spec-security-hardening §7)
+
+Status 429 always carries one of these codes; the app shows a text per code and keeps what the student typed.
+
+- `POST /student/login`: 60 requests per address in 15 min (`RATE_LIMITED`, checked first), then 3 per email in 15 min
+  (`MAIL_LIMIT`). `MAIL_LIMIT` says a mail was already sent if the address is registered and that the links in earlier
+  mails still work (each mail is valid for 60 minutes on its own); unknown addresses get the same answer. The teacher
+  `POST /teacher/auth/request-link` behaves the same (20 per address, 5 per email, `MAIL_LIMIT`).
+- `POST /student/login/verify` with `{ requestId, pin }`: only wrong PINs count, 20 per email in 24 h and 60 per address in
+  10 min (a successful sign-in gives its places back, so a class behind one address is not limited). At the email cap even
+  the right PIN answers `400 LINK_INVALID`; the mailed link (`{ token }`) still works. An unknown or expired `requestId` counts
+  for the address only; at the address cap the answer is `429 RATE_LIMITED`.
+- `POST /student/join` (ad-hoc): `403 JOIN_LOCKED` while the teacher has closed joining (`POST /student/lookup` still answers
+  `live`); `429 PRESENTATION_FULL` from 300 participants (kicked ones included); `429 RATE_LIMITED` above 120 joins per address
+  and minute. Participants already in are not affected by the lock.
+- `POST /student/courses/:id/live/join`: 20 per student and minute (`429 RATE_LIMITED`); every call rotates the token.
+- `POST /student/p/:code/answers`: 30 submissions per participant and minute (`429 RATE_LIMITED`).
+- Teacher: `POST /teacher/presentations/:id/join-lock` with `{ locked: boolean }` answers the fresh `TeacherPresentationState`,
+  which has `joinLocked: boolean` (always `false` for a course presentation); `409 NOT_AD_HOC` for a course presentation.
+
 `POST /student/lookup` for a course code also returns `nameSignin: boolean` (the teacher has opened sign-in by name). The student ids in the name list are opaque (never the email) and only valid for the current window.
 
 Errors are JSON `{ error: <CODE>, message }`; the app reads `error` and `message`.

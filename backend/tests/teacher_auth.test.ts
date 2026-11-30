@@ -80,7 +80,7 @@ describe('POST /api/teacher/auth/request-link', () => {
     }
     const res = await post('/api/teacher/auth/request-link', { email: 'nobody@school.edu' });
     expect(res.status).toBe(429);
-    expect(await res.json()).toMatchObject({ error: 'RATE_LIMITED' });
+    expect(await res.json()).toMatchObject({ error: 'MAIL_LIMIT', message: expect.stringMatching(/earlier mails still work/) });
   });
 });
 

@@ -15,6 +15,7 @@ import type { RenderedDeck } from '../lib/decks/parse.js';
 import { getDeckStore } from '../lib/decks/store.js';
 import { safeHeaders } from '../lib/http.js';
 import { initials, joinAsStudent } from '../lib/participants.js';
+import { hit } from '../lib/rate_limit.js';
 import { findLiveForCourse } from '../lib/presentations.js';
 import { getRoster, type Course } from '../lib/roster/index.js';
 import { refreshRoster, requireCourseAccess } from '../lib/student_auth.js';
@@ -124,6 +125,10 @@ studentCourseRoutes.get('/courses/:id', async (c) => {
 studentCourseRoutes.post('/courses/:id/live/join', async (c) => {
   const course = await accessFor(c);
   const db = getDb();
+  // Every call rotates the participant token (the old device stops working): keep it from being a hammer.
+  if (!hit(`course-join:${c.get('student').email}`, 20, 60_000)) {
+    throw new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment.');
+  }
   const running = await findLiveForCourse(db, course.id);
   if (!running || running.liveCode === null) throw new AppError(404, 'NOT_LIVE', 'No presentation is running right now.');
   const email = c.get('student').email;

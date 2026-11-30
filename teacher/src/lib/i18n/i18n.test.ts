@@ -104,6 +104,13 @@ describe('errorText', () => {
 		expect(errorText(apiError('NOT_OPEN', 'x'))).toBe(en.errors.NOT_OPEN);
 	});
 
+	it('translates the sign-in mail limit and the join lock errors', () => {
+		expect(errorText(apiError('MAIL_LIMIT', 'x'))).toBe(de.errors.MAIL_LIMIT);
+		setLocale('en');
+		expect(errorText(apiError('MAIL_LIMIT', 'x'))).toBe(en.errors.MAIL_LIMIT);
+		expect(errorText(apiError('NOT_AD_HOC', 'x'))).toBe(en.errors.NOT_AD_HOC);
+	});
+
 	it('keeps the server detail for validation errors', () => {
 		setLocale('de');
 		expect(errorText(apiError('VALIDATION', 'Slide 7, exercise 2: options must be distinct'))).toBe(

@@ -38,6 +38,7 @@ import {
   listForTeacher,
   requireLiveCode,
   requireForTeacher,
+  setJoinLocked,
   touch,
   type Presentation,
 } from '../lib/presentations.js';
@@ -54,6 +55,7 @@ const endSchema = z.object({
   label: z.string().trim().max(100).optional(),
 });
 const slideSchema = z.object({ slide: z.number().int() });
+const joinLockSchema = z.object({ locked: z.boolean() });
 
 /** The deck of a presentation: the snapshot it started with, so later edits never shift it. */
 async function deckOf(p: Presentation): Promise<RenderedDeck> {
@@ -135,6 +137,7 @@ async function presentationState(db: SQLInstance, p: Presentation, deck: Rendere
       runningSlide: runningSlideOf(p, runs),
     }),
     participants: await listParticipants(db, p.id),
+    joinLocked: p.joinLocked,
     runs: await Promise.all(runs.map((r) => runState(db, deck, r))),
   };
 }
@@ -205,6 +208,17 @@ teacherPresentationRoutes.post('/:id/goto', async (c) => {
     throw new AppError(400, 'VALIDATION', `slide: must be between 1 and ${deck.slides.length}.`);
   }
   if (!(await goto(db, p.id, slide))) throw new AppError(404, 'NOT_FOUND', 'Presentation not found.');
+  return c.json(await freshState(teacherId, p.id));
+});
+
+// Ad-hoc only: a course presentation is joined signed in, so there is nothing to lock.
+teacherPresentationRoutes.post('/:id/join-lock', async (c) => {
+  const db = getDb();
+  const teacherId = c.get('teacher').id;
+  const p = await requireForTeacher(db, teacherId, parseId(c.req.param('id')));
+  const { locked } = await parseJson(c, joinLockSchema);
+  if (p.courseId) throw new AppError(409, 'NOT_AD_HOC', 'Joining by code only exists for ad-hoc presentations.');
+  if (!(await setJoinLocked(db, p.id, locked))) throw new AppError(404, 'NOT_FOUND', 'Presentation not found.');
   return c.json(await freshState(teacherId, p.id));
 });
 

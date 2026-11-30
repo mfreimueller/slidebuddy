@@ -225,4 +225,15 @@ describe('runMigrations', () => {
       await dropTestDb({ db, dbName });
     }
   });
+
+  it('0014 adds presentations.join_locked, default 0, and survives a rerun', async () => {
+    const db = t.current().db;
+    const m14 = MIGRATIONS.find((m) => m.version === 14)!;
+    for (const stmt of m14.statements) await db.unsafe(stmt); // a rerun after a partial failure
+    const cols = await db<{ type: string; dflt: string }[]>`
+      SELECT DATA_TYPE AS type, COLUMN_DEFAULT AS dflt FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = ${t.current().dbName} AND TABLE_NAME = 'presentations' AND COLUMN_NAME = 'join_locked'
+    `;
+    expect(cols).toEqual([{ type: 'tinyint', dflt: '0' }]);
+  });
 });

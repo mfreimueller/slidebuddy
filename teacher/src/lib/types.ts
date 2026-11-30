@@ -202,6 +202,8 @@ export interface TeacherPresentationState {
 	slideCount: number;
 	studentVisible: number[];
 	participants: ParticipantView[];
+	/** Ad-hoc presentations: joining by code is locked. Always false for course presentations. */
+	joinLocked: boolean;
 	runs: TeacherRunState[];
 }
 

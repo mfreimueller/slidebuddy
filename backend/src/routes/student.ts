@@ -104,7 +104,7 @@ studentRoutes.post('/login', async (c) => {
 
 studentRoutes.post('/login/verify', async (c) => {
   const proof = await parseJson(c, verifySchema);
-  return c.json((await verifyStudentLogin(getDb(), proof)) satisfies StudentSessionResponse);
+  return c.json((await verifyStudentLogin(getDb(), proof, clientIp(c))) satisfies StudentSessionResponse);
 });
 
 // Sign-in by name: only while the teacher keeps the window open. A class shares one school IP,
@@ -168,6 +168,11 @@ studentRoutes.post('/join', async (c) => {
   const name = cleanName(body.name);
   if (name.length < 1 || name.length > 60) {
     throw new AppError(400, 'VALIDATION', 'name: please enter your name (max 60 characters).');
+  }
+  if (live.joinLocked) throw new AppError(403, 'JOIN_LOCKED', 'The teacher closed joining. Ask them to open it again.');
+  // Counts real join attempts only; a class of 30 to 35 behind one address stays far below it.
+  if (!hit(`join-ip:${clientIp(c)}`, 120, 60_000)) {
+    throw new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment.');
   }
   const joined = await joinPresentation(db, live.id, name);
   return c.json({ token: joined.token, name: joined.name, initials: initials(joined.name) } satisfies JoinResponse, 201);
@@ -297,6 +302,10 @@ studentRoutes.post('/p/:code/answers', async (c) => {
   const db = getDb();
   const participant = c.get('participant');
   const p = await presentationFor(c);
+  // Per participant, not per address: a class shares one. 30 a minute is far above any real use.
+  if (!hit(`answers:${participant.id}`, 30, 60_000)) {
+    throw new AppError(429, 'RATE_LIMITED', 'Too many answers. Please wait a moment.');
+  }
   const body = await parseJson(c, answersSchema);
   const open = await findOpenRun(db, p.id);
   if (!open || open.slide !== body.slide) throw new AppError(409, 'NOT_OPEN', 'This exercise is not open for answers.');

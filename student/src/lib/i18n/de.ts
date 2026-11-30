@@ -47,7 +47,10 @@ export const de = {
 		LINK_EXPIRED: 'Dieser Anmelde-Link oder Code ist abgelaufen.',
 		SLIDE_LOCKED: 'Diese Folie ist noch nicht freigeschaltet.',
 		NOT_OPEN: 'Diese Übung ist nicht offen für Antworten.',
-		NOT_LIVE: 'Die Präsentation ist gerade zu Ende gegangen.'
+		NOT_LIVE: 'Die Präsentation ist gerade zu Ende gegangen.',
+		JOIN_LOCKED: 'Deine Lehrkraft hat das Beitreten geschlossen. Frag, ob sie es wieder öffnet.',
+		PRESENTATION_FULL: 'Diese Präsentation ist voll. Es können nicht mehr Personen beitreten.',
+		MAIL_LIMIT: 'Wir haben dir schon eine Mail geschickt, falls deine Adresse eingetragen ist. Die Links in früheren Mails funktionieren noch: Nimm einen davon.'
 	},
 	start: {
 		pageTitle: 'Beitreten · SlideBuddy',
@@ -100,7 +103,7 @@ export const de = {
 		pinLength: 'Der Code hat 6 Ziffern.',
 		pinInvalid: 'Dieser Code stimmt nicht oder ist abgelaufen. Schau in die Mail oder sende einen neuen Link.',
 		linkExpired: 'Dieser Anmelde-Link ist abgelaufen oder wurde schon verwendet. Gib deinen Kurscode ein, um einen neuen zu bekommen.',
-		resent: 'Wir haben einen neuen Link geschickt. Ältere Links und Codes funktionieren nicht mehr.',
+		resent: 'Wir haben einen neuen Link geschickt. Ältere Links funktionieren weiterhin, bis sie ablaufen. Gib hier den Code aus der neuesten Mail ein.',
 		waitHeading: (name: string) => `Anmeldung als ${name}`,
 		waitLead: 'Warte auf die Bestätigung deiner Lehrkraft. Wenn du gefragt wirst, nenne diese Nummer:',
 		waitStatus: 'Warten auf die Bestätigung…',
@@ -216,6 +219,7 @@ export const de = {
 		canChange: 'Du kannst deine Antworten ändern, bis deine Lehrkraft die Übung schließt.',
 		updateAnswers: 'Antworten aktualisieren',
 		submitAnswers: 'Antworten abgeben',
+		tooFast: 'Du sendest zu schnell. Warte kurz und gib dann noch einmal ab. Deine Antworten bleiben stehen.',
 		closedWaiting: 'Geschlossen – deine Lehrkraft gibt gleich die Lösungen frei.',
 		answersReceived: 'Deine Antworten sind angekommen.',
 		skipped: 'Diese Übung wurde übersprungen und kann nicht beantwortet werden.',

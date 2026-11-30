@@ -47,7 +47,10 @@ export const en: Messages = {
 		LINK_EXPIRED: 'This sign-in link or code has expired.',
 		SLIDE_LOCKED: 'This slide is not unlocked yet.',
 		NOT_OPEN: 'This exercise is not open for answers.',
-		NOT_LIVE: 'The presentation just ended.'
+		NOT_LIVE: 'The presentation just ended.',
+		JOIN_LOCKED: 'Your teacher closed joining. Ask them to open it again.',
+		PRESENTATION_FULL: 'This presentation is full. No more people can join.',
+		MAIL_LIMIT: 'We already sent you a mail, if your address is registered. The links in earlier mails still work: use one of them.'
 	},
 	start: {
 		pageTitle: 'Join · SlideBuddy',
@@ -100,7 +103,7 @@ export const en: Messages = {
 		pinLength: 'The code has 6 digits.',
 		pinInvalid: 'That code doesn’t match, or it has expired. Check the mail, or send a new link.',
 		linkExpired: 'This sign-in link has expired or was already used. Enter your course code to get a new one.',
-		resent: 'We sent a new link. Older links and codes no longer work.',
+		resent: 'We sent a new link. Older links keep working until they expire. Type the code from the newest mail here.',
 		waitHeading: (name) => `Signing in as ${name}`,
 		waitLead: 'Waiting for your teacher to approve. If you are asked, tell them this number:',
 		waitStatus: 'Waiting for approval…',
@@ -216,6 +219,7 @@ export const en: Messages = {
 		canChange: 'You can change your answers until your teacher closes the exercise.',
 		updateAnswers: 'Update answers',
 		submitAnswers: 'Submit answers',
+		tooFast: 'You are sending too fast. Wait a moment and submit again. Your answers stay as they are.',
 		closedWaiting: 'Closed — waiting for your teacher to reveal the answers.',
 		answersReceived: 'Your answers were received.',
 		skipped: 'This exercise was skipped, so it can’t be answered.',

@@ -18,6 +18,6 @@ export function assertNotGuessing(c: Context): void {
 
 /** Counts the miss and answers 404. */
 export function codeNotFound(c: Context): never {
-  recordFailure(`guess:${clientIp(c)}`);
+  recordFailure(`guess:${clientIp(c)}`, GUESS_LIMIT, GUESS_WINDOW_MS);
   throw new AppError(404, 'CODE_NOT_FOUND', 'We couldn’t find anything with this code.');
 }

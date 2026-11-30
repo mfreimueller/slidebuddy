@@ -123,6 +123,8 @@ export class LivePresentation {
 	startExercise = (slide: number) => this.act('/exercise/start', { slide });
 	closeExercise = (slide: number) => this.act('/exercise/close', { slide });
 	revealExercise = (slide: number) => this.act('/exercise/reveal', { slide });
+	/** Ad-hoc only: closes or reopens joining. Participants already in stay. */
+	setJoinLocked = (locked: boolean) => this.act('/join-lock', { locked });
 
 	async kick(participantId: number): Promise<void> {
 		try {
