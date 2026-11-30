@@ -322,6 +322,8 @@ export interface CourseDeckItem {
 	title: string;
 	slideCount: number;
 	exerciseSlideCount: number;
+	/** Slides as the presentation numbers them, with a dashboard after every exercise slide: the scale of `unlockedTo`. */
+	totalSlides: number;
 	unlockedTo: number;
 	position: number;
 	/** The deck no longer exists in the deck repo. */

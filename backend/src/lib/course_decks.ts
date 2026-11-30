@@ -80,10 +80,10 @@ export async function reorderCourseDecks(db: SQLInstance, courseId: string, slug
   });
 }
 
-/** Sets the unlock point to 0..slideCount (the caller knows the deck's slide count). */
-export async function setUnlockedTo(db: Db, courseId: string, slug: string, n: number, slideCount: number): Promise<void> {
-  if (!Number.isInteger(n) || n < 0 || n > slideCount) {
-    throw new AppError(400, 'VALIDATION', `unlockedTo: must be a whole number between 0 and ${slideCount}.`);
+/** Sets the unlock point to 0..totalSlides (the caller knows the deck's slide count, dashboards included). */
+export async function setUnlockedTo(db: Db, courseId: string, slug: string, n: number, totalSlides: number): Promise<void> {
+  if (!Number.isInteger(n) || n < 0 || n > totalSlides) {
+    throw new AppError(400, 'VALIDATION', `unlockedTo: must be a whole number between 0 and ${totalSlides}.`);
   }
   const rows = await db<{ n: number }[]>`SELECT 1 AS n FROM course_decks WHERE course_id = ${courseId} AND deck_slug = ${slug}`;
   if (!rows[0]) throw notAssigned();

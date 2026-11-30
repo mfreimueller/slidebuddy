@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { listCourseDecks, raiseUnlockedTo } from '../src/lib/course_decks.js';
+import { getDeckStore } from '../src/lib/decks/store.js';
+import { visibleSlides } from '../src/lib/visibility.js';
 import { JsonRosterSource, setRoster } from '../src/lib/roster/index.js';
 import { seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
@@ -61,8 +63,8 @@ describe('assign and list', () => {
     expect((await add('one')).status).toBe(201);
     const body = await (await teacher.call('GET', base)).json();
     expect(body.decks).toEqual([
-      { slug: 'two', title: 'Deck of 5', slideCount: 5, exerciseSlideCount: 0, unlockedTo: 0, position: 1, missing: false },
-      { slug: 'one', title: 'Deck of 3', slideCount: 3, exerciseSlideCount: 0, unlockedTo: 0, position: 2, missing: false },
+      { slug: 'two', title: 'Deck of 5', slideCount: 5, exerciseSlideCount: 0, totalSlides: 5, unlockedTo: 0, position: 1, missing: false },
+      { slug: 'one', title: 'Deck of 3', slideCount: 3, exerciseSlideCount: 0, totalSlides: 3, unlockedTo: 0, position: 2, missing: false },
     ]);
   });
 
@@ -139,6 +141,29 @@ describe('unlockedTo', () => {
 
   it('404s for a deck that is not assigned', async () => {
     expect((await teacher.call('PATCH', `${base}/two`, { unlockedTo: 1 })).status).toBe(404);
+  });
+});
+
+// unlocked_to counts slides like the presentation does: with the dashboard after every exercise slide.
+describe('unlockedTo of a deck with exercises', () => {
+  const ex = (n: number) => `# E${n}\n\n\`\`\`exercise\n{"type":"open","title":"E${n}","prompt":"?"}\n\`\`\``;
+  const parts = ['# S1', ex(1), '# S3', ex(2), '# S5'];
+
+  it('can be unlocked up to the last slide, and the list reports that total', async () => {
+    await seedDeck('withex', `---\nmarp: true\ntitle: Ex\n---\n\n${parts.join('\n\n---\n\n')}\n`);
+    const deck = (await getDeckStore().getDeck('withex'))!;
+    expect(deck.slides.length).toBe(7); // 5 authored, 2 dashboards
+    await add('withex');
+    const item = async () => (await (await teacher.call('GET', base)).json()).decks[0];
+    expect(await item()).toMatchObject({ slideCount: 5, exerciseSlideCount: 2, totalSlides: 7 });
+    expect((await teacher.call('PATCH', `${base}/withex`, { unlockedTo: 8 })).status).toBe(400);
+    expect((await teacher.call('PATCH', `${base}/withex`, { unlockedTo: 7 })).status).toBe(200);
+    // Everything that review shows at all (exercises and dashboards stay hidden).
+    const visible = visibleSlides(deck.slides.map((s) => s.kind), { mode: 'review', maxSlide: (await item()).unlockedTo });
+    expect(visible).toEqual([1, 4, 7]);
+    // Presenting to the end leads to the same number, never to more than the total.
+    await raiseUnlockedTo(t.current().db, A, 'withex', deck.slides.length);
+    expect((await item()).unlockedTo).toBe((await item()).totalSlides);
   });
 });
 

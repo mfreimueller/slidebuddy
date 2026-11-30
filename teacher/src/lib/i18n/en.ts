@@ -569,7 +569,7 @@ export const en: Messages = {
 	},
 	courseDecks: {
 		archivedNote: 'This school year is archived. Decks are read-only; you can still copy them to your current courses.',
-		intro: 'Students see decks from top to bottom. A deck appears once at least one slide is unlocked.',
+		intro: 'Students see decks from top to bottom. A deck appears once at least one slide is unlocked. Slides are counted as in the presentation, with a dashboard slide after every exercise.',
 		copyAll: 'Copy all to…',
 		add: 'Add deck',
 		emptyTitle: 'No decks yet',

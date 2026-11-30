@@ -237,6 +237,9 @@ function requireWritableCourse(teacherEmail: string, courseId: string) {
   return course;
 }
 
+/** Slides as the presentation numbers them: a dashboard follows every exercise slide (parseDeck). `unlocked_to` counts these. */
+const totalSlides = (d: { slideCount: number; exerciseSlideCount: number } | null | undefined) => (d ? d.slideCount + d.exerciseSlideCount : 0);
+
 async function deckInfo(slug: string) {
   return getDeckStore().getSummary(slug);
 }
@@ -252,7 +255,9 @@ courseRoutes.get('/:id/decks', async (c) => {
       title: d?.title ?? r.deckSlug,
       slideCount: d?.slideCount ?? 0,
       exerciseSlideCount: d?.exerciseSlideCount ?? 0,
-      unlockedTo: r.unlockedTo,
+      totalSlides: totalSlides(d),
+      // The deck may have become shorter since.
+      unlockedTo: d ? Math.min(r.unlockedTo, totalSlides(d)) : r.unlockedTo,
       position: r.position,
       missing: !d,
       ...(d?.error ? { error: d.error } : {}),
@@ -310,7 +315,7 @@ courseRoutes.patch('/:id/decks/:slug', async (c) => {
   const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   const { unlockedTo } = await parseJson(c, z.object({ unlockedTo: z.number().int() }));
   const slug = c.req.param('slug');
-  await setUnlockedTo(getDb(), course.id, slug, unlockedTo, (await deckInfo(slug))?.slideCount ?? 0);
+  await setUnlockedTo(getDb(), course.id, slug, unlockedTo, totalSlides(await deckInfo(slug)));
   return c.json({ slug, unlockedTo });
 });
 

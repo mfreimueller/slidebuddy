@@ -572,7 +572,7 @@ export const de = {
 	},
 	courseDecks: {
 		archivedNote: 'Dieses Schuljahr ist archiviert. Foliensätze sind schreibgeschützt; du kannst sie aber in deine aktuellen Kurse kopieren.',
-		intro: 'Schüler:innen sehen die Foliensätze von oben nach unten. Ein Foliensatz erscheint, sobald mindestens eine Folie freigeschaltet ist.',
+		intro: 'Schüler:innen sehen die Foliensätze von oben nach unten. Ein Foliensatz erscheint, sobald mindestens eine Folie freigeschaltet ist. Gezählt wird wie beim Präsentieren, also mit einer Auswertungsfolie nach jeder Übung.',
 		copyAll: 'Alle kopieren nach…',
 		add: 'Foliensatz hinzufügen',
 		emptyTitle: 'Noch keine Foliensätze',

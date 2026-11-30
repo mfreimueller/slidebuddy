@@ -72,7 +72,7 @@
 	}
 
 	async function saveUnlocked(d: CourseDeckItem, input: HTMLInputElement) {
-		const n = parseUnlocked(input.value, d.slideCount);
+		const n = parseUnlocked(input.value, d.totalSlides);
 		if (n === null || n === d.unlockedTo) {
 			input.value = String(d.unlockedTo);
 			return;
@@ -211,13 +211,13 @@
 							<input
 								type="number"
 								min="0"
-								max={d.slideCount}
+								max={d.totalSlides}
 								value={d.unlockedTo}
 								disabled={archived || d.missing}
 								aria-label={t.courseDecks.unlockedAria(d.title)}
 								onchange={(e) => saveUnlocked(d, e.currentTarget)}
 							/>
-							{t.courseDecks.ofTotal(d.slideCount)}
+							{t.courseDecks.ofTotal(d.totalSlides)}
 						</label>
 						{#if !d.missing}<Button variant="ghost" onclick={() => askCopy([d.slug])}>{t.courseDecks.copyTo}</Button>{/if}
 						{#if !archived}

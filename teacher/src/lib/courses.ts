@@ -54,11 +54,11 @@ export function copyTargets(list: Pick<CourseListResponse, 'years' | 'courses'>)
 	return groupByYear({ years: list.years.filter((y) => !y.archived), courses: list.courses });
 }
 
-/** Clamp an unlocked-to input to 0..slideCount; null when it is not a whole number. */
-export function parseUnlocked(raw: string | number, slideCount: number): number | null {
+/** Clamp an unlocked-to input to 0..totalSlides; null when it is not a whole number. */
+export function parseUnlocked(raw: string | number, totalSlides: number): number | null {
 	const n = typeof raw === 'number' ? raw : Number(raw.trim());
 	if (raw === '' || !Number.isInteger(n)) return null;
-	return Math.min(Math.max(n, 0), slideCount);
+	return Math.min(Math.max(n, 0), totalSlides);
 }
 
 /** Moves item `i` by `delta` positions; returns the same array when it cannot move. */
