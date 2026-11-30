@@ -40,7 +40,7 @@ export function renderSlidePreview(input: PreviewInput): SlidePreview | null {
   let markdown = input.markdown;
   for (let attempt = 0; attempt <= ranges.length; attempt++) {
     try {
-      const deck = parseDeck({ slug: input.slug, markdown, themes: input.themes, assetBase: input.assetBase, version: 'preview' });
+      const deck = parseDeck({ slug: input.slug, markdown, themes: input.themes, assetBase: input.assetBase, version: 'preview', maxExercisesPerSlide: 1 });
       const authoring = deck.slides.filter((s) => s.kind !== 'dashboard');
       const slide = authoring[input.slide - 1];
       if (!slide) return errors.length > 0 ? { html: '', css: deck.css, kind: 'slide', exercises: [], errors } : null;

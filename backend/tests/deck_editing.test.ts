@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import { MAX_ASSET_BYTES, getDeckStore, referencesAsset, slugFor, sniffImage, withTitle } from '../src/lib/decks/store.js';
 import { COURSE_A, COURSE_OLD, useCourseRoster } from './course_fixtures.js';
-import { seedDeck } from './deck_fixtures.js';
+import { seedDeck, seedLegacyDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb } from './helpers.js';
 
 const t = useTestDb();
@@ -420,5 +420,63 @@ describe('deck list course usage', () => {
     expect(courses('cnt-old')).toBe(0);
     expect(courses('cnt-none')).toBe(0);
     await db`DELETE FROM course_decks WHERE deck_slug IN ('cnt-now', 'cnt-old')`;
+  });
+});
+
+describe('one exercise per slide', () => {
+  const MC2 = '```exercise\n' + JSON.stringify({ type: 'mc', title: 'Q2', question: 'Which two?', options: ['a', 'b'], correctIndex: 0 }) + '\n```';
+
+  it('saving stores a slide with two exercises but reports the error on that slide', async () => {
+    const tc = await teacher();
+    await seedDeck('oe-save', deckMd('# A'));
+    const md = deckMd('# A', `## Quiz\n\n${MC}\n\n${MC2}`);
+    const body = await json(await tc.call('PUT', `${BASE}/oe-save/source`, { markdown: md, revision: 1 }));
+    expect(body).toMatchObject({ revision: 2, slideCount: 1, error: { slide: 2, message: 'Slide 2: only one exercise per slide (found 2).' } });
+    expect((await json(await tc.call('GET', `${BASE}/oe-save/source`))).markdown).toBe(md);
+    expect((await getDeckStore().getSummary('oe-save'))?.error).toBe('Slide 2: only one exercise per slide (found 2).');
+    // the last good version keeps being served, in review (getDeck) as well as when presenting (snapshot)
+    const served = async () => (await getDeckStore().getDeck('oe-save'))?.slides.map((s) => s.kind);
+    expect(await served()).toEqual(['slide']);
+    const snapshot = await getDeckStore().getSnapshot(await getDeckStore().snapshot('oe-save'));
+    expect(snapshot?.slides.map((s) => s.kind)).toEqual(['slide']);
+    // neither renaming nor duplicating clears the error
+    const renamed = await json(await tc.call('PATCH', `${BASE}/oe-save`, { title: 'Renamed' }));
+    expect(renamed.error).toContain('only one exercise per slide');
+    expect(await served()).toEqual(['slide']);
+    const copy = await json(await tc.call('POST', `${BASE}/oe-save/duplicate`));
+    expect(copy.error).toContain('only one exercise per slide');
+  });
+
+  it('the editor preview reports it, blanks that slide and renders the others', async () => {
+    const tc = await teacher();
+    await seedDeck('oe-prev', deckMd('# A'));
+    const md = deckMd('# One', `${MC}\n\n${MC2}`, '# Three');
+    const three = await json(await tc.call('POST', `${BASE}/oe-prev/render`, { markdown: md, slide: 3 }));
+    expect(three.html).toContain('Three');
+    expect(three.errors).toEqual([{ slide: 2, message: 'Slide 2: only one exercise per slide (found 2).' }]);
+    const two = await json(await tc.call('POST', `${BASE}/oe-prev/render`, { markdown: md, slide: 2 }));
+    expect(two).toMatchObject({ html: '', kind: 'slide', exercises: [] });
+  });
+
+  it('renaming or duplicating an untouched legacy deck keeps it valid', async () => {
+    const tc = await teacher();
+    const legacy = deckMd('# A', `## Quiz\n\n${MC}\n\n${MC2}`);
+    await seedLegacyDeck('oe-legacy', legacy);
+    expect((await getDeckStore().getSummary('oe-legacy'))?.error).toBeUndefined();
+    const copy = await json(await tc.call('POST', `${BASE}/oe-legacy/duplicate`));
+    expect(copy.error).toBeUndefined();
+    expect(copy).toMatchObject({ slideCount: 2, exerciseSlideCount: 1 });
+    const renamed = await json(await tc.call('PATCH', `${BASE}/oe-legacy`, { title: 'Renamed' }));
+    expect(renamed.error).toBeUndefined();
+    expect(renamed.title).toBe('Renamed');
+    expect((await getDeckStore().getDeck('oe-legacy'))?.slides.find((s) => s.kind === 'exercise')?.exercises).toHaveLength(2);
+  });
+
+  it('a snapshot with several exercises on a slide still renders (reading stays lenient)', async () => {
+    await seedDeck('oe-snap', deckMd('# A'));
+    const id = await getDeckStore().createSnapshotFromFiles('oe-snap', deckMd('# A', `${MC}\n\n${MC2}`), []);
+    const deck = await getDeckStore().getSnapshot(id);
+    expect(deck?.slides.map((s) => s.kind)).toEqual(['slide', 'exercise', 'dashboard']);
+    expect(deck?.slides[1]!.exercises).toHaveLength(2);
   });
 });

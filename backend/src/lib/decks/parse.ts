@@ -33,6 +33,11 @@ export interface ParseDeckInput {
   /** Prefix for relative asset URLs, e.g. `/api/decks/<slug>/assets`. */
   assetBase: string;
   version: string;
+  /**
+   * Strict mode for writes (saving, importing, the editor preview): a slide with more exercises than
+   * this is a DeckError. Reading stays lenient (omit it), so old snapshots with several still render.
+   */
+  maxExercisesPerSlide?: number;
 }
 
 /** A deck that can't be turned into slides. The message is shown to the teacher as is. */
@@ -153,7 +158,7 @@ function validateBlock(slug: string, slideOrdinal: number, k: number, raw: strin
 }
 
 export function parseDeck(input: ParseDeckInput): RenderedDeck {
-  const { slug, markdown, themes, assetBase, version } = input;
+  const { slug, markdown, themes, assetBase, version, maxExercisesPerSlide } = input;
   const marp = createMarp(themes);
   const blocks: string[] = [];
   installExerciseFence(marp, blocks);
@@ -170,6 +175,12 @@ export function parseDeck(input: ParseDeckInput): RenderedDeck {
   rendered.html.forEach((rawHtml, i) => {
     const ordinal = i + 1;
     const exercises: Exercise[] = [];
+    if (maxExercisesPerSlide !== undefined) {
+      const found = rawHtml.match(MARKER)?.length ?? 0;
+      if (found > maxExercisesPerSlide) {
+        throw new DeckError(`Slide ${ordinal}: only one exercise per slide (found ${found}).`, ordinal);
+      }
+    }
     const html = rewriteAssets(
       rawHtml.replace(MARKER, (_m, n: string) => {
         const k = exercises.length;

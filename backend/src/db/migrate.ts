@@ -24,6 +24,7 @@ export async function runMigrations(db: SQLInstance): Promise<void> {
     for (const stmt of migration.statements) {
       await db.unsafe(stmt);
     }
+    await migration.run?.(db);
     await db`INSERT INTO schema_migrations (version) VALUES (${migration.version})`;
   }
 }

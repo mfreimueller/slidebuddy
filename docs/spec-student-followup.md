@@ -1,6 +1,6 @@
 # Spec: new-slide notice, one exercise per slide, less scrolling
 
-Status: requested and decided by the teacher on 2026-11-30. Source of truth for these features.
+Status: implemented 2026-11-30 (requested and decided by the teacher that day). Source of truth for these features.
 Designs: Figma "SlideBuddy UI" (`IIYNY7PYqcsWEPXcY57CAP`), page "Screens – Presentations", frame
 "Student – follow-up" (`81:847`): F1 notice desktop 81:848, F2 notice phone 81:900, F3 notice in
 fullscreen 81:943, F4 exercise phone 81:960, F5 Parsons reveal phone 81:1035, F6 exercise desktop

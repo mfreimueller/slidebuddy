@@ -81,10 +81,10 @@ describe('GET /api/student/courses/:id', () => {
   it('shows only unlocked decks in position order and skips decks missing from the repo', async () => {
     const db = t.current().db;
     await assignDeck(db, COURSE_A, 'gone', 1, 3);
-    await assignDeck(db, COURSE_A, PILOT, 2, 13);
+    await assignDeck(db, COURSE_A, PILOT, 2, 15);
     const body = (await (await anna.get(A)).json()) as StudentCourseResponse;
     expect(body).toMatchObject({ id: COURSE_A, name: 'POS 3EHIF', subject: 'POS', schoolYearId: '2099/00', archived: false, live: null });
-    expect(body.decks).toEqual([{ slug: PILOT, title: expect.any(String), unlockedTo: 13, slideCount: 21 }]);
+    expect(body.decks).toEqual([{ slug: PILOT, title: expect.any(String), unlockedTo: 15, slideCount: 25 }]);
     await db`UPDATE course_decks SET unlocked_to = 0`;
     expect(((await (await anna.get(A)).json()) as StudentCourseResponse).decks).toEqual([]);
   });
@@ -104,16 +104,17 @@ describe('review of a course deck (criterion 4)', () => {
   const deckUrl = `${A}/decks/${PILOT}`;
 
   it('serves only plain slides up to unlockedTo: no exercise, no dashboard', async () => {
-    await assignDeck(t.current().db, COURSE_A, PILOT, 1, 13);
+    // The fixture deck has two exercise slides (11 and 13, each followed by its dashboard).
+    await assignDeck(t.current().db, COURSE_A, PILOT, 1, 15);
     const body = (await (await anna.get(deckUrl)).json()) as ReviewResponse;
-    expect(body.maxSlide).toBe(13);
-    expect(body.slides.map((s) => s.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13]);
+    expect(body.maxSlide).toBe(15);
+    expect(body.slides.map((s) => s.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15]);
     expect(body.css).not.toBe('');
     expect(JSON.stringify(body)).not.toContain('correctIndex');
 
-    for (const i of [1, 10, 13]) expect((await anna.get(`${deckUrl}/slides/${i}`)).status).toBe(200);
-    // exercise (11), dashboard (12) and beyond the unlock point (14, 16)
-    for (const i of [11, 12, 14, 16]) {
+    for (const i of [1, 10, 15]) expect((await anna.get(`${deckUrl}/slides/${i}`)).status).toBe(200);
+    // exercises (11, 13), dashboards (12, 14) and beyond the unlock point (16, 18)
+    for (const i of [11, 12, 13, 14, 16, 18]) {
       const res = await anna.get(`${deckUrl}/slides/${i}`);
       expect(res.status).toBe(403);
       expect(await res.json()).toMatchObject({ error: 'SLIDE_LOCKED' });

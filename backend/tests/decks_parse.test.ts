@@ -98,6 +98,33 @@ describe('parseDeck', () => {
     expect(err.message).toMatch(/^Slide 2, exercise 2: correctIndex/);
   });
 
+  describe('maxExercisesPerSlide (strict mode for writes)', () => {
+    const strict = (markdown: string) =>
+      parseDeck({ slug: 'demo', markdown, themes: [THEME], assetBase: '/a', version: 'v1', maxExercisesPerSlide: 1 });
+    const two = `# A\n\n---\n\n${fenced(mc('q1'))}\n\n${fenced(mc('q2'))}\n\n${fenced(mc('q3'))}`;
+
+    it('rejects a slide with several exercises, naming the slide and the count', () => {
+      const err = catchError(() => strict(two));
+      expect(err).toBeInstanceOf(DeckError);
+      expect(err.message).toBe('Slide 2: only one exercise per slide (found 3).');
+      expect((err as DeckError).slide).toBe(2);
+    });
+
+    it('reports the count before an invalid block is looked at', () => {
+      const err = catchError(() => strict(`${fenced('{ nope')}\n\n${fenced(mc())}`));
+      expect(err.message).toBe('Slide 1: only one exercise per slide (found 2).');
+    });
+
+    it('accepts one exercise per slide, however many slides', () => {
+      const d = strict(`${fenced(mc('a'))}\n\n---\n\n${fenced(mc('b'))}`);
+      expect(d.slides.map((s) => s.kind)).toEqual(['exercise', 'dashboard', 'exercise', 'dashboard']);
+    });
+
+    it('stays lenient without the option: several exercises still render', () => {
+      expect(deck(two).slides[1]!.exercises).toHaveLength(3);
+    });
+  });
+
   it('rewrites relative image sources and css urls, but not absolute ones', () => {
     const d = deck(
       '![](images/x.png)\n\n![](./y.png)\n\n![](https://example.com/z.png)\n\n![](/abs.png)\n\n![](data:image/png;base64,AAAA)\n\n---\n\n![bg](bg.jpg)'

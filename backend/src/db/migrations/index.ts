@@ -7,11 +7,18 @@ import { MIGRATION_0006_COURSES } from './0006_courses.js';
 import { MIGRATION_0007_NAME_SIGNIN } from './0007_name_signin.js';
 import { MIGRATION_0008_DECKS } from './0008_decks.js';
 import { MIGRATION_0009_DECK_GOOD_VERSION } from './0009_deck_good_version.js';
+import { MIGRATION_0010_ONE_EXERCISE_PER_SLIDE } from './0010_one_exercise_per_slide.js';
+import type { SQLInstance } from '../sql.js';
 
 export interface Migration {
   version: number;
   name: string;
   statements: string[];
+  /**
+   * Optional code step, run after the statements and before the version is recorded. A crash in between
+   * repeats the whole migration, so it must be safe to run again.
+   */
+  run?: (db: SQLInstance) => Promise<void>;
 }
 
 export const MIGRATIONS: Migration[] = [
@@ -24,4 +31,5 @@ export const MIGRATIONS: Migration[] = [
   MIGRATION_0007_NAME_SIGNIN,
   MIGRATION_0008_DECKS,
   MIGRATION_0009_DECK_GOOD_VERSION,
+  MIGRATION_0010_ONE_EXERCISE_PER_SLIDE,
 ];

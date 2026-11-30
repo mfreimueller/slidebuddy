@@ -390,7 +390,7 @@ describe('fixture loader', () => {
     expect(deck?.slides.some((s) => s.html.includes('/api/decks/06-tdd-first/assets/meme.jpg'))).toBe(true);
     expect(deck?.css).toContain('Roboto+Condensed'); // from the theme CSS
     expect((await store().readAsset('06-tdd-first', 'meme.jpg'))!.body.length).toBeGreaterThan(100);
-    expect((await store().getSummary('06-tdd-first'))).toMatchObject({ exerciseSlideCount: 2, path: 'decks' });
+    expect((await store().getSummary('06-tdd-first'))).toMatchObject({ exerciseSlideCount: 4, path: 'decks' }) // two slides with two exercises each, split on import;
   });
 
   it('loads a nested layout: slug from the front matter, custom themes folder, nested assets', async () => {

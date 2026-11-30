@@ -157,6 +157,30 @@ describe('import', () => {
     expect(await store().getSummary('broken')).toMatchObject({ error: expect.any(String) });
   });
 
+  it('splits slides with several exercises on import, reports how many, and is unchanged the second time', async () => {
+    const mcx = (q: string) => '```exercise\n' + JSON.stringify({ type: 'mc', title: 'T', question: q, options: ['a', 'b'], correctIndex: 1 }) + '\n```';
+    const root = tmp();
+    const source = deck('Split me', `# Intro\n\n---\n\n## Quiz\n\n${mcx('q1')}\n\n${mcx('q2')}\n`);
+    put(root, 'two/deck.md', source);
+    put(root, 'one/deck.md', deck('Fine', mcx('only')));
+    const first = await run({ dir: root });
+    expect(first.counts).toMatchObject({ new: 2, error: 0 });
+    expect(first.decks.find((d) => d.name === 'two')).toMatchObject({ status: 'new', slidesSplit: 1 });
+    expect(first.decks.find((d) => d.name === 'one')?.slidesSplit).toBeUndefined();
+    expect(first.slidesSplit).toBe(1);
+    expect(formatReport(first)).toContain('1 slide split into one exercise each.');
+    const stored = await store().getDeck('two');
+    expect(stored?.slides.map((s) => s.kind)).toEqual(['slide', 'exercise', 'dashboard', 'exercise', 'dashboard']);
+    expect(stored?.slides.filter((s) => s.kind === 'exercise').every((s) => s.exercises.length === 1)).toBe(true);
+    expect((await store().getSummary('two'))?.error).toBeUndefined();
+
+    const second = await run({ dir: root });
+    expect(second.counts).toMatchObject({ new: 0, updated: 0, unchanged: 2, skipped: 0, error: 0 });
+    expect(second.slidesSplit).toBe(0);
+    // a dry run on the unchanged folder agrees
+    expect((await run({ dir: root, dryRun: true })).counts).toMatchObject({ unchanged: 2, updated: 0 });
+  });
+
   it('imports the fixture decks and themes', async () => {
     const r = await run({ dir: FIXTURE_DECKS });
     expect(r.counts.error).toBe(0);
@@ -227,6 +251,7 @@ describe('--pins-from-git', () => {
     expect((await store().readSnapshotAsset(Number(byCourse.c1), 'img/a.png', 'pos-pinned'))?.body.toString()).toBe('old-image');
     expect((await store().getDeck('pos-pinned'))?.title).toBe('New title');
     expect((await store().readAsset('pos-pinned', 'img/a.png'))?.body.toString()).toBe('new-image');
+    // (pins from git are stored as they were in git: they are not split)
 
     // Pins that are done are not touched again.
     const again = await run({ dir: root, pinsFromGit: true });

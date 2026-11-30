@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
 import { getDb } from '../../db/connection.js';
 import { raw as rawSql, type SQLInstance, type TransactionSQL } from '../../db/sql.js';
 import { AppError } from '../../errors.js';
 import { SLUG_PATTERN, assetContentType, type DeckAsset } from './assets.js';
+import { canonicalAssets, sha256, snapshotHash, themesStamp } from './hash.js';
 import { DeckError, parseDeck, type RenderedDeck } from './parse.js';
 import { renderSlidePreview, type SlidePreview } from './preview.js';
 
@@ -90,12 +90,6 @@ interface DeckRow {
   source: DeckSource;
 }
 
-const sha256 = (...parts: (string | Buffer)[]) => {
-  const h = createHash('sha256');
-  for (const p of parts) h.update(p).update('\0');
-  return h.digest('hex');
-};
-
 const SUMMARY_SQL = `
   SELECT d.id, d.slug, d.folder, d.title, d.markdown, d.revision, d.slide_count AS slideCount,
          d.exercise_slide_count AS exerciseSlideCount, d.parse_error AS parseError,
@@ -126,7 +120,8 @@ function toSummary(r: DeckRow): DeckSummary {
 
 /** Message shown to the teacher for a deck that does not render. */
 export function deckErrorMessage(err: unknown): string {
-  if (err instanceof DeckError) return err.slide ? `Slide ${err.slide}: ${err.message}` : err.message;
+  // Some messages already start with the slide ("Slide 3, exercise 1: ...").
+  if (err instanceof DeckError) return err.slide && !err.message.startsWith('Slide ') ? `Slide ${err.slide}: ${err.message}` : err.message;
   return `Could not render deck: ${(err as Error).message}`;
 }
 
@@ -134,9 +129,6 @@ export function deckErrorMessage(err: unknown): string {
 export function deckContentHash(markdown: string, assets: Record<string, string>): string {
   return sha256(markdown, canonicalAssets(assets));
 }
-
-const canonicalAssets = (assets: Record<string, string>) =>
-  JSON.stringify(Object.keys(assets).sort().map((k) => [k, assets[k]]));
 
 interface Themes {
   /** Names with the hash of each CSS: a cheap way to see whether anything changed. */
@@ -204,7 +196,9 @@ export class DeckStore {
     const hit = this.current.get(key);
     if (hit) return hit;
     try {
-      const deck = this.render(slug, row.markdown, `/api/decks/${slug}/assets`, sha256(slug, String(row.revision), themes.stamp).slice(0, 16), themes);
+      // A revision whose save was rejected stays rejected here (e.g. two exercises on a slide), so review and
+      // `snapshot()` serve the same last good version; untouched legacy decks have no error and stay lenient.
+      const deck = this.render(slug, row.markdown, `/api/decks/${slug}/assets`, sha256(slug, String(row.revision), themes.stamp).slice(0, 16), themes, row.parseError !== null);
       this.current.set(key, deck);
       this.good.set(slug, deck);
       return deck;
@@ -310,7 +304,7 @@ export class DeckStore {
     const assetRows = await db<{ path: string; sha256: string }[]>`SELECT path, sha256 FROM deck_assets WHERE deck_id = ${deck.id}`;
     const assets: Record<string, string> = {};
     for (const a of assetRows) assets[a.path] = a.sha256;
-    const hash = sha256(deck.markdown, canonicalAssets(assets), themes.stamp);
+    const hash = snapshotHash(deck.markdown, assets, themes.stamp);
 
     const find = async () =>
       (await db<{ id: number }[]>`SELECT id FROM deck_snapshots WHERE deck_id = ${deck.id} AND hash = ${hash}`)[0]?.id;
@@ -356,7 +350,7 @@ export class DeckStore {
     let rendered: RenderedDeck | null = null;
     let error: string | null = null;
     try {
-      rendered = this.render(slug, markdown, `/api/decks/${slug}/assets`, 'x', themes);
+      rendered = this.render(slug, markdown, `/api/decks/${slug}/assets`, 'x', themes, true);
     } catch (err) {
       error = deckErrorMessage(err);
     }
@@ -442,7 +436,7 @@ export class DeckStore {
       assetMap[a.path] = sha;
     }
     const themes = await this.loadThemes(db);
-    const hash = sha256(markdown, canonicalAssets(assetMap), themes.stamp);
+    const hash = snapshotHash(markdown, assetMap, themes.stamp);
     const find = async () => (await db<{ id: number }[]>`SELECT id FROM deck_snapshots WHERE deck_id = ${deck.id} AND hash = ${hash}`)[0]?.id;
     const existing = await find();
     if (existing) return Number(existing);
@@ -501,7 +495,7 @@ export class DeckStore {
     if (Buffer.byteLength(markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
     const db = this.db();
     const themes = await this.loadThemes(db);
-    const { rendered, error } = this.tryRender(slug, markdown, themes);
+    const { rendered, error } = this.tryRender(slug, markdown, themes, true);
     const now = new Date(Math.floor(Date.now() / 1000) * 1000);
     return db.begin(async (tx): Promise<SaveSourceResult> => {
       const rows = await tx<(DeckRow & { updatedByName: string | null })[]>`
@@ -558,7 +552,7 @@ export class DeckStore {
     const src = rows[0];
     if (!src) return null;
     const title = `${COPY_PREFIX}${src.title}`.slice(0, 200);
-    return this.insertNewDeck(`${slug}-kopie`, src.folder, title, withTitle(src.markdown, title), teacherId, src.id);
+    return this.insertNewDeck(`${slug}-kopie`, src.folder, title, withTitle(src.markdown, title), teacherId, src.id, src.parseError !== null);
   }
 
   /** Renames and/or moves a deck. A new title is written into the front matter (a revision); the slug never changes. Null for an unknown deck. */
@@ -568,15 +562,16 @@ export class DeckStore {
     const themes = await this.loadThemes(db);
     const now = new Date(Math.floor(Date.now() / 1000) * 1000);
     const found = await db.begin(async (tx) => {
-      const rows = await tx<{ id: number; folder: string; title: string; markdown: string; revision: number }[]>`
-        SELECT id, folder, title, markdown, revision FROM decks WHERE slug = ${slug} AND deleted_at IS NULL FOR UPDATE
+      const rows = await tx<{ id: number; folder: string; title: string; markdown: string; revision: number; parseError: string | null }[]>`
+        SELECT id, folder, title, markdown, revision, parse_error AS parseError FROM decks WHERE slug = ${slug} AND deleted_at IS NULL FOR UPDATE
       `;
       const prev = rows[0];
       if (!prev) return false;
       const folder = patch.folder ?? prev.folder;
       if (patch.title !== undefined && patch.title !== prev.title) {
         const markdown = withTitle(prev.markdown, patch.title);
-        const { rendered, error } = this.tryRender(slug, markdown, themes);
+        // Renaming is not an edit: a legacy deck stays valid, a rejected one stays rejected.
+        const { rendered, error } = this.tryRender(slug, markdown, themes, prev.parseError !== null);
         await tx`
           UPDATE decks SET folder = ${folder}, title = ${(rendered ? rendered.title : patch.title).slice(0, 200)}, markdown = ${markdown},
                  revision = ${Number(prev.revision) + 1}, parse_error = ${error?.message ?? null},
@@ -704,22 +699,23 @@ export class DeckStore {
 
   // ---- editing internals ----
 
-  private tryRender(slug: string, markdown: string, themes: Themes): { rendered: RenderedDeck | null; error: { message: string; slide: number | null } | null } {
+  private tryRender(slug: string, markdown: string, themes: Themes, strict = false): { rendered: RenderedDeck | null; error: { message: string; slide: number | null } | null } {
     try {
-      return { rendered: this.render(slug, markdown, `/api/decks/${slug}/assets`, 'x', themes), error: null };
+      return { rendered: this.render(slug, markdown, `/api/decks/${slug}/assets`, 'x', themes, strict), error: null };
     } catch (err) {
       return { rendered: null, error: { message: err instanceof DeckError ? err.message : deckErrorMessage(err), slide: err instanceof DeckError ? (err.slide ?? null) : null } };
     }
   }
 
   /** Inserts a new app deck under the first free slug (`base`, `base-2`, ...; deleted decks keep theirs); copies the assets of `copyAssetsFrom`. */
-  private async insertNewDeck(base: string, folder: string, title: string, markdown: string, teacherId: number, copyAssetsFrom: number | null): Promise<DeckSummary> {
+  private async insertNewDeck(base: string, folder: string, title: string, markdown: string, teacherId: number, copyAssetsFrom: number | null, strict = true): Promise<DeckSummary> {
     const db = this.db();
     const themes = await this.loadThemes(db);
     const now = new Date(Math.floor(Date.now() / 1000) * 1000);
     for (let n = 1; n <= 1000; n++) {
       const slug = n === 1 ? base : `${base.slice(0, 80 - String(n).length - 1).replace(/-+$/, '')}-${n}`;
-      const { rendered, error } = this.tryRender(slug, markdown, themes);
+      // A copy of a deck is not an edit: it is checked as strictly as the original was (an untouched legacy deck stays valid).
+      const { rendered, error } = this.tryRender(slug, markdown, themes, strict);
       const slideCount = rendered ? rendered.slides.filter((s) => s.kind !== 'dashboard').length : 0;
       const exerciseSlideCount = rendered ? rendered.slides.filter((s) => s.kind === 'exercise').length : 0;
       try {
@@ -745,14 +741,15 @@ export class DeckStore {
 
   // ---- internals ----
 
-  private render(slug: string, markdown: string, assetBase: string, version: string, themes: Themes): RenderedDeck {
-    return parseDeck({ slug, markdown, themes: themes.css, assetBase, version });
+  /** `strict` (writes) rejects a slide with several exercises; reading stays lenient so old content renders. */
+  private render(slug: string, markdown: string, assetBase: string, version: string, themes: Themes, strict = false): RenderedDeck {
+    return parseDeck({ slug, markdown, themes: themes.css, assetBase, version, ...(strict ? { maxExercisesPerSlide: 1 } : {}) });
   }
 
   /** The themes, re-read only when their hash changed (one small query per call). */
   private async loadThemes(db: SQLInstance): Promise<Themes> {
     const stamps = await db<{ name: string; h: string }[]>`SELECT name, SHA2(css, 256) AS h FROM deck_themes ORDER BY name`;
-    const stamp = sha256(...stamps.flatMap((s) => [s.name, s.h]));
+    const stamp = themesStamp(stamps);
     if (this.themes?.stamp === stamp) return this.themes;
     const rows = await db<{ css: string }[]>`SELECT css FROM deck_themes ORDER BY name`;
     this.themes = { stamp, css: rows.map((r) => r.css) };

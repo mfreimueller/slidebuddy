@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import type { SQLInstance } from '../../db/sql.js';
 import { assetContentType } from './assets.js';
 import { DECK_FILE, assignSlugs, deckFolderOf, frontMatterSlug, skippedDir } from './discover.js';
+import { splitExerciseSlides } from './split_exercises.js';
 import { deckBlobHash, deckContentHash, type DeckAssetInput, type DeckStore } from './store.js';
 
 // The import tool's logic (docs/spec-deck-editor.md §6): bulk-loads a folder of decks (a checkout of the
@@ -32,6 +33,8 @@ export interface ImportEntry {
   /** Folder of a deck. */
   folder?: string;
   message?: string;
+  /** Slides of a deck that were split into one exercise each (only on `new` and `updated`). */
+  slidesSplit?: number;
 }
 
 export interface ImportReport {
@@ -39,6 +42,8 @@ export interface ImportReport {
   themes: ImportEntry[];
   pins: ImportEntry[];
   counts: Record<ImportStatus, number>;
+  /** Slides split into one exercise each, in the decks that were written. */
+  slidesSplit: number;
 }
 
 export interface FoundDeck {
@@ -116,10 +121,11 @@ export function readFolder(dir: string, themesDir = 'themes'): Found {
 const assetMapOf = (assets: DeckAssetInput[]) => Object.fromEntries(assets.map((a) => [a.path, deckBlobHash(a.bytes)]));
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function tally(report: Omit<ImportReport, 'counts'>): ImportReport {
+function tally(report: Omit<ImportReport, 'counts' | 'slidesSplit'>): ImportReport {
   const counts: Record<ImportStatus, number> = { new: 0, updated: 0, unchanged: 0, skipped: 0, error: 0 };
   for (const e of [...report.decks, ...report.themes, ...report.pins]) counts[e.status]++;
-  return { ...report, counts };
+  const slidesSplit = report.decks.reduce((n, e) => n + (e.slidesSplit ?? 0), 0);
+  return { ...report, counts, slidesSplit };
 }
 
 interface ExistingDeck {
@@ -151,8 +157,17 @@ export async function importDecks(store: DeckStore, db: SQLInstance, opts: Impor
 
   for (const err of found.errors) decks.push({ name: err.folder, folder: err.folder, status: 'error', message: err.message });
 
-  for (const deck of found.decks) {
-    const entry = (status: ImportStatus, message?: string): ImportEntry => ({ name: deck.slug, folder: deck.folder, status, ...(message ? { message } : {}) });
+  for (const found_ of found.decks) {
+    // One exercise per slide: the git source may still have several; compare and store the split form.
+    const split = splitExerciseSlides(found_.markdown);
+    const deck: FoundDeck = split.slidesSplit > 0 ? { ...found_, markdown: split.markdown } : found_;
+    const entry = (status: ImportStatus, message?: string): ImportEntry => ({
+      name: deck.slug,
+      folder: deck.folder,
+      status,
+      ...(message ? { message } : {}),
+      ...(split.slidesSplit > 0 && (status === 'new' || status === 'updated') ? { slidesSplit: split.slidesSplit } : {}),
+    });
     try {
       const rows = await db<{ id: number; folder: string; markdown: string; importedHash: string | null; deletedAt: Date | null; updatedBy: number | null }[]>`
         SELECT id, folder, markdown, imported_hash AS importedHash, deleted_at AS deletedAt, updated_by AS updatedBy FROM decks WHERE slug = ${deck.slug}
@@ -288,7 +303,7 @@ export function formatReport(report: ImportReport, opts: { dryRun?: boolean } = 
     const shown = entries.filter((e) => showUnchanged || e.status !== 'unchanged');
     if (shown.length === 0) return;
     lines.push(`${title}:`);
-    for (const e of shown) lines.push(`  ${e.status.padEnd(9)} ${e.name}${e.folder ? `  (${e.folder || '.'})` : ''}${e.message ? `  - ${e.message}` : ''}`);
+    for (const e of shown) lines.push(`  ${e.status.padEnd(9)} ${e.name}${e.folder ? `  (${e.folder || '.'})` : ''}${e.message ? `  - ${e.message}` : ''}${e.slidesSplit ? `  (${e.slidesSplit} slide${e.slidesSplit === 1 ? '' : 's'} split)` : ''}`);
     lines.push('');
   };
   section('Themes', report.themes, false);
@@ -301,6 +316,7 @@ export function formatReport(report: ImportReport, opts: { dryRun?: boolean } = 
     if (label === 'pins' && g.length === 0) continue;
     lines.push(`${label.padEnd(8)}${(['new', 'updated', 'unchanged', 'skipped', 'error'] as ImportStatus[]).map((s) => String(c(g, s)).padStart(10)).join('')}`);
   }
+  if (report.slidesSplit > 0) lines.push('', `${report.slidesSplit} slide${report.slidesSplit === 1 ? '' : 's'} split into one exercise each.`);
   if (opts.dryRun) lines.push('', 'Dry run: nothing was written (render errors are only detected on a real import).');
   return lines.join('\n');
 }

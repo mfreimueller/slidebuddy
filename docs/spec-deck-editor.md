@@ -110,6 +110,11 @@ Changes to existing tables:
     (autosave must never lose typing), `parse_error` is set and returned
     (`{ revision, error: { message, slide } }`); presenting/reviewing uses the last snapshot that
     rendered (or refuses to start a presentation with `409 DECK_INVALID` if there is none).
+  - Saving is **strict about exercises** (docs/spec-student-followup.md §2): a slide with more than one
+    exercise fence is an error on that slide, `Slide n: only one exercise per slide (found k).`
+    (stored anyway like any other error). Reading stays lenient: snapshots and stored versions with several
+    exercises on a slide still render. Renaming, moving or duplicating a deck does not change its state: an
+    untouched legacy deck stays valid, a rejected one stays rejected (its last good version is served).
   - Response `{ revision, title, slideCount, exerciseSlideCount, error? }`.
   - Max markdown size 1 MB.
 - `POST /api/decks` `{ title, folder }` → creates a deck from a template (title slide + one bullet
@@ -132,7 +137,8 @@ change, shown in a dialog for copying) — no merge.
 
 ### 4.5 Preview and validation
 - `POST /api/decks/:slug/render` with `{ markdown, slide }` → `{ html, css, kind, exercises, errors: [{ slide, message }] }`
-  for one authoring slide, rendered by the same `parseDeck` (the editor debounces ~300 ms). This
+  for one authoring slide, rendered by the same `parseDeck` in the strict mode of §4.2 (a slide with several
+  exercises is blanked and listed in `errors`; the editor debounces ~300 ms). This
   guarantees the preview equals the projector and reuses the server's exercise validation.
 - Exercises in the preview: the teacher app shows the student phone view using the existing student
   components' look (re-implemented in the teacher app, as today's ExercisePreview).
@@ -163,7 +169,7 @@ Designs: Figma "Screens – Deck editor" E1–E6 (§9). German UI via the i18n d
   | `image` | `## Heading`, one image `![alt](path)` (optional `w:`/`h:` size), optional caption paragraph |
   | `twoColumns` | `## Heading`, `<div class="columns">` with two lists (theme class to add) |
   | `background` | only `![bg …](path)` |
-  | `exercise` | `## Heading` + 1–3 ```` ```exercise ```` fences (any of mc/text/parsons/open) |
+  | `exercise` | `## Heading` + exactly one ```` ```exercise ```` fence (mc/text/parsons/open) |
   | `markdown` | everything else |
 - Speaker notes (`<!-- … -->` that are not Marp directives) are kept on every type (notes field).
 - Inline formatting inside form fields: bold, italic, inline code, link — stored as Markdown inside
@@ -186,7 +192,7 @@ Designs: Figma "Screens – Deck editor" E1–E6 (§9). German UI via the i18n d
   - Undo/redo across the deck (Ctrl/Cmd+Z), at least 50 steps.
   - "Folientyp ändern" converts between compatible forms (heading + text carry over).
 - **E3 Neue Folie**: template dialog (8 templates), inserted after the current slide.
-- **E4/E6 Übungen**: per exercise slide a list of 1–3 exercises (collapsed/expanded), type chips,
+- **E4/E6 Übungen**: per exercise slide its one exercise (a slide with several, e.g. pasted Markdown, shows an error and a split button), type chips,
   forms for mc (correct answer radio, 2–8 options), text (accepted answers list, case sensitivity),
   parsons (lines in order, indent ← →, paste multi-line code into lines, red herrings 0–3, hint when a
   line is > 40 characters), open (prompt, input text/none, placeholder); validation messages
@@ -208,10 +214,20 @@ in `backend/` (TypeScript script using the same discovery rules as today's `disc
   - unchanged since the last import (`decks.markdown`/assets hash == `imported_hash`) and file
     content changed → update (new revision, `updated_by = NULL`, shows "importiert");
   - **edited in the app since the last import** → skipped with a warning, unless `--force`.
+- **One exercise per slide:** every deck is split with `splitExerciseSlides` (`backend/src/lib/decks/split_exercises.ts`)
+  before it is compared and stored, so a git source that still has several exercises on a slide imports as
+  one slide each, and re-importing the same folder reports `unchanged`. The report says how many slides were
+  split. Pins from git are stored as they were in git (not split).
 - Never deletes decks. Prints a summary table (new / updated / unchanged / skipped / errors) and
   exits non-zero on errors; `--dry-run` writes nothing.
 - `--pins-from-git`: for every `course_decks.pinned_commit`, reads the deck at that commit via
   `git show` from `<dir>` and stores it as a snapshot, then sets `pinned_snapshot_id`.
+- Migration `0010` (a code step, `backend/src/lib/decks/split_migration.ts`) applies the same split once to
+  every deck already in the database (`markdown` and `good_markdown`, each only if the result verifies:
+  renders, at most one exercise per slide, the same exercises in the same order) and moves the slide numbers
+  that are read against the current deck (`course_decks.unlocked_to` of rows without `pinned_snapshot_id`,
+  `review_codes.max_slide`); presentations without a snapshot are pinned to one of the old content first.
+  Each deck is one transaction, so a crash is repaired by the next start. Details: docs/spec-student-followup.md §2.
 - Documented in `docs/deployment.md` (first-time migration and "re-import after editing in git").
 
 ## 7. Out of scope (v1)

@@ -231,6 +231,16 @@ supervisorctl tail slidebuddy            # "slidebuddy-backend listening on :300
 
 Database migrations run automatically at every start.
 
+**Upgrading to one exercise per slide?** Migration `0010` runs on the first start of the new backend and rewrites every
+deck that has slides with several exercises into one slide per exercise (the deck gets a new revision; its
+`updated_at`/`updated_by` stay). A deck is only rewritten if the result still renders, has at most one exercise per slide and
+the same exercises in the same order; any other deck is left as it is and logged (`deck split: <slug> left as is (...)`).
+Slide numbers that are read against the current deck move with it: the unlock point of course decks that are not pinned to a snapshot
+and the last slide of review codes (an exercise or dashboard slide maps to the last of the slides it became). Presentations that
+started before snapshots existed are pinned to a snapshot of the old content first; existing snapshots are never changed. The step
+is safe to repeat if the start is interrupted. Course decks that still wait for `--pins-from-git` (see 3b) are counted as
+current-deck rows: run the pin import **before** this upgrade, or check the unlock point of those courses afterwards.
+
 ### 3b. Import the decks
 
 First deploy: **migrate, then import.** The migrations run when the service starts (above). Get a checkout of the
@@ -258,6 +268,11 @@ The tool lists every deck and theme that is `new`, `updated`, `skipped` or an `e
 (new / updated / unchanged / skipped / errors). It exits with a non-zero status if anything failed (invalid or
 duplicate slug, or a deck whose exercise blocks do not render: such a deck is stored anyway but keeps serving its
 last good version). It **never deletes** decks.
+
+**One exercise per slide.** The import splits a slide with several exercise blocks into one slide per exercise before it compares
+and stores a deck (the report says how many slides were split), so a repository that still has several blocks per slide imports
+cleanly and a second import of the same folder reports `unchanged`. New content must have one block per slide
+(`validate.mjs` checks this); pins from git are stored as they were.
 
 **Re-importing after editing in git:** commit and pull the changes in the checkout and run the import again. Only
 decks whose content changed are updated (a new revision, shown as "imported" in the app). A deck that was **edited

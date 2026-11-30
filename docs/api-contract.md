@@ -88,7 +88,10 @@ edit all decks. Errors use the usual `{ error, message }` body.
 | POST | `/:slug/assets` | multipart `file`, optional `path` | 201 `{ path, contentType, size }` |
 | DELETE | `/:slug/assets/<path>` | | 204 |
 
-**Save (`PUT source`).** `revision` is the revision the editor based its edit on.
+**Save (`PUT source`).** `revision` is the revision the editor based its edit on. A slide with more than one exercise fence is
+an error on that slide (`error: { slide, message: "Slide n: only one exercise per slide (found k)." }`; stored anyway, like every other
+render error; the last good version keeps being served). Content that was never rejected
+(snapshots, older stored versions) still renders with several exercises on a slide, and student and teacher clients must keep handling that.
 - A different current revision gives `409 REVISION_CONFLICT` with `{ revision, updatedBy, updatedAt }` of the current
   state; nothing is written.
 - Markdown is stored **even if it does not render** (autosave never loses typing). The response then carries
@@ -112,7 +115,7 @@ edit all decks. Errors use the usual `{ error, message }` body.
 **Render (`POST render`).** Renders the full `markdown` with the same `parseDeck` the projector uses (front matter, directives and
 exercise validation apply) and returns authoring slide `slide` (1-based; dashboard slides are not counted). `html` has root-relative
 asset URLs (`/api/decks/<slug>/assets/...`); `exercises` are complete, **solutions included**; `kind` is `slide` or `exercise`.
-A slide that fails validation is blanked and the rest still renders: `errors` lists every failing slide
+Strict like a save: a slide with more than one exercise is a failing slide. A slide that fails validation is blanked and the rest still renders: `errors` lists every failing slide
 (`slide` 1-based authoring number, `null` = deck-level problem such as a bad theme); if the requested slide is one of them its `html` is
 `''`. `slide` beyond the deck is `400 VALIDATION`. No database writes, so it is cheap enough to call while typing.
 

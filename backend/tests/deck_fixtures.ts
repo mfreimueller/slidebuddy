@@ -3,6 +3,8 @@ import path from 'node:path';
 import { assetContentType } from '../src/lib/decks/assets.js';
 import { DECK_FILE, assignSlugs, frontMatterSlug, skippedDir } from '../src/lib/decks/discover.js';
 import { parentFolder } from '../src/lib/decks/import.js';
+import { splitExerciseSlides } from '../src/lib/decks/split_exercises.js';
+import { getDb } from '../src/db/connection.js';
 import { getDeckStore, type DeckAssetInput } from '../src/lib/decks/store.js';
 
 // DB fixture loader for the tests: reads a deck folder (the layout of the decks repository) and writes
@@ -56,14 +58,27 @@ export async function loadDeckFolder(root: string, themesDir = 'themes'): Promis
   const slugs: string[] = [];
   for (const [i, a] of assignSlugs(sources.map((s) => ({ path: s.folder, fmSlug: frontMatterSlug(s.markdown) }))).entries()) {
     if (a.error) continue;
-    const { folder, markdown } = sources[i]!;
+    const { folder } = sources[i]!;
+    // Like the import tool: one exercise per slide.
+    const markdown = splitExerciseSlides(sources[i]!.markdown).markdown;
     await store.upsertDeckFromFiles({ slug: a.slug, folder: parentFolder(folder), markdown, assets: assetsOf(root, folder), source: 'import' });
     slugs.push(a.slug);
   }
   return slugs;
 }
 
-/** Stores one deck written inline. */
+/** Stores one deck written inline (a slide with several exercises is split like an import does; use seedLegacyDeck for old content). */
 export async function seedDeck(slug: string, markdown: string, assets: DeckAssetInput[] = [], folder = `decks/${slug}`) {
-  return getDeckStore().upsertDeckFromFiles({ slug, folder, markdown, assets, source: 'import' });
+  return getDeckStore().upsertDeckFromFiles({ slug, folder, markdown: splitExerciseSlides(markdown).markdown, assets, source: 'import' });
+}
+
+/**
+ * Stores a deck exactly as written, also with several exercises on a slide: the old content that
+ * snapshots and presentations from before "one exercise per slide" still have. Writes bypass the strict
+ * check (reading stays lenient), so this is how tests cover k > 1.
+ */
+export async function seedLegacyDeck(slug: string, markdown: string, assets: DeckAssetInput[] = [], folder = `decks/${slug}`) {
+  const res = await getDeckStore().upsertDeckFromFiles({ slug, folder, markdown: splitExerciseSlides(markdown).markdown, assets, source: 'import' });
+  await getDb()`UPDATE decks SET markdown = ${markdown}, good_markdown = ${markdown} WHERE slug = ${slug}`;
+  return res;
 }

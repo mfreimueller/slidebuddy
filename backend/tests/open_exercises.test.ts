@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DeckError, parseDeck } from '../src/lib/decks/parse.js';
-import { seedDeck } from './deck_fixtures.js';
+import { seedLegacyDeck } from './deck_fixtures.js';
 import type {
   OpenAnswersResponse,
   StudentSlideResponse,
@@ -124,7 +124,7 @@ let other: TestTeacher;
 let courseTeacher: TestTeacher;
 
 beforeAll(async () => {
-  await seedDeck('open', DECK_MD);
+  await seedLegacyDeck('open', DECK_MD); // slide 2 has two exercises: old content stays readable
   cleanup = await useCourseRoster();
   const db = t.current().db;
   teacher = await signedInTeacher(db, 'open-a@example.com', 'A');
