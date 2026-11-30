@@ -2,7 +2,14 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
+	import {
+		clearNameRequest,
+		loadNameRequest,
+		pollNameRequest,
+		saveNameRequest,
+		type StoredNameRequest
+	} from '#lib/nameRequest.js';
 	import { api, ApiError } from '#lib/api.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
@@ -36,7 +43,7 @@
 	let code = $state((page.url.searchParams.get('code') ?? '').toUpperCase());
 	let name = $state(rememberedName());
 	let remember = $state(true);
-	let step = $state<'code' | 'name' | 'email' | 'pin' | 'link' | 'notmine' | 'names'>('code');
+	let step = $state<'code' | 'name' | 'email' | 'pin' | 'link' | 'notmine' | 'names' | 'waiting'>('code');
 	let email = $state(loadSession()?.email ?? '');
 	let pin = $state('');
 	let requestId = $state('');
@@ -52,12 +59,16 @@
 	let picked = $state<NameSigninStudent | null>(null);
 	let namesBack = $state<'email' | 'pin'>('email');
 	const shownNames = $derived(filterNames(names, nameQuery));
+	// The request the teacher has to approve, and the poller waiting for the answer.
+	let request = $state<StoredNameRequest | null>(null);
+	let stopPoll: (() => void) | null = null;
 
 	function friendly(err: unknown): string {
 		if (err instanceof ApiError) {
 			// Two codes read differently depending on the step the student is on.
 			if (err.code === 'VALIDATION') return step === 'email' ? t.start.enterEmail : t.start.nameInvalid;
 			if (err.code === 'LINK_INVALID' && step === 'pin') return t.start.pinInvalid;
+			if (err.code === 'RATE_LIMITED' && step === 'names') return t.start.nameRateLimited;
 		}
 		return errorText(err);
 	}
@@ -141,12 +152,69 @@
 		}
 	}
 
+	function forgetWaiting() {
+		stopPoll?.();
+		stopPoll = null;
+		clearNameRequest();
+		request = null;
+	}
+
+	/** Back to the name list after a declined, expired or cancelled request; the code entry if the window closed. */
+	async function backToNames(message: string) {
+		forgetWaiting();
+		picked = null;
+		busy = true;
+		try {
+			names = (await fetchNameSigninList(code)).students;
+			nameSignin = true;
+			nameQuery = '';
+			step = 'names';
+			error = message;
+		} catch (err) {
+			if (err instanceof ApiError && err.code === 'NAME_SIGNIN_CLOSED') nameSignin = false;
+			step = 'code';
+			error = friendly(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	function watchRequest(immediate: boolean) {
+		if (!request) return;
+		stopPoll?.();
+		stopPoll = pollNameRequest(
+			request.requestToken,
+			(o) => {
+				stopPoll = null;
+				if (o.kind === 'approved') {
+					// The poller has stored the session already.
+					clearNameRequest();
+					request = null;
+					step = 'link';
+					void toCourse(o.session.courseId);
+				} else {
+					void backToNames(o.kind === 'declined' ? t.start.waitDeclined : t.start.waitExpired);
+				}
+			},
+			{ immediate }
+		);
+	}
+
 	async function confirmName() {
 		if (!picked) return;
 		error = null;
 		busy = true;
 		try {
-			await finishSignin(await signInByName(code, picked.id));
+			const res = await signInByName(code, picked.id);
+			if ('sessionToken' in res) {
+				// An older backend signs in at once.
+				await finishSignin(res);
+				return;
+			}
+			request = { requestToken: res.requestToken, confirmCode: res.confirmCode, name: res.name, code, title };
+			saveNameRequest(request);
+			step = 'waiting';
+			watchRequest(false);
 		} catch (err) {
 			picked = null;
 			if (err instanceof ApiError && err.code === 'NAME_SIGNIN_CLOSED') {
@@ -280,11 +348,25 @@
 		}
 	}
 
+	onDestroy(() => stopPoll?.());
+
 	onMount(() => {
 		const token = parseSigninHash(location.hash);
 		if (token) {
 			history.replaceState(null, '', location.pathname + location.search);
 			void verifyLink(token);
+			return;
+		}
+		// A reload while waiting for the teacher keeps waiting.
+		const pending = loadNameRequest();
+		if (pending) {
+			request = pending;
+			code = pending.code;
+			title = pending.title;
+			nameSignin = true;
+			namesBack = 'email';
+			step = 'waiting';
+			watchRequest(true);
 			return;
 		}
 		if (code) void lookupCode();
@@ -393,6 +475,17 @@
 					<Button variant="ghost" block onclick={() => ((step = namesBack), (error = null))}>{t.common.back}</Button>
 				</div>
 			{/if}
+		{:else if step === 'waiting' && request}
+			<div class="head">
+				<span class="chip"><Badge tone="neutral">{request.title ? `${request.title} · ` : ''}{formatCode(request.code)}</Badge></span>
+				<h1 class="t-h1">{t.start.waitHeading(request.name)}</h1>
+				<p class="t-body-l">{t.start.waitLead}</p>
+			</div>
+			<div class="form">
+				<p class="confirm-code">{request.confirmCode}</p>
+				<p class="t-body-m hint" role="status" aria-live="polite">{t.start.waitStatus}</p>
+				<Button variant="ghost" block onclick={() => backToNames(t.start.waitCancelled)}>{t.start.waitCancel}</Button>
+			</div>
 		{:else if step === 'notmine'}
 			<div class="head">
 				<h1 class="t-h1">{t.start.notMineHeading}</h1>
@@ -490,6 +583,19 @@
 	.name:focus-visible {
 		outline: 2px solid var(--color-text-action);
 		outline-offset: 2px;
+	}
+	.confirm-code {
+		margin: 0;
+		text-align: center;
+		font-family: var(--font-mono);
+		font-size: 4.5rem;
+		font-weight: 700;
+		line-height: 1.1;
+		letter-spacing: 0.1em;
+		color: var(--color-text-primary);
+		background: var(--color-bg-selected);
+		border-radius: var(--radius-md);
+		padding: var(--space-5) var(--space-4);
 	}
 	.err {
 		margin: 0;

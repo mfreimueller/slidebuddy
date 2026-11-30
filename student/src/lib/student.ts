@@ -74,8 +74,28 @@ export function fetchNameSigninList(code: string): Promise<NameSigninList> {
 	return api<NameSigninList>('/student/name-signin/list', { method: 'POST', body: { code } });
 }
 
-export function signInByName(code: string, studentId: string): Promise<StudentSessionResponse> {
-	return api<StudentSessionResponse>('/student/name-signin', { method: 'POST', body: { code, studentId } });
+/** The teacher has to approve a name sign-in: the request to wait for. */
+export interface NameSigninRequest {
+	requestToken: string;
+	/** Two digits the student tells the teacher, e.g. "07". */
+	confirmCode: string;
+	name: string;
+}
+export type NameSigninStatus =
+	| { status: 'pending' | 'declined' | 'expired' }
+	| { status: 'approved'; session: StudentSessionResponse };
+
+/**
+ * Asks to sign in as a roster name. An older backend signs in at once and answers with the session instead
+ * of a request; the caller checks for `sessionToken`.
+ */
+export function signInByName(code: string, studentId: string): Promise<NameSigninRequest | StudentSessionResponse> {
+	return api<NameSigninRequest | StudentSessionResponse>('/student/name-signin', { method: 'POST', body: { code, studentId } });
+}
+
+/** Approved comes back exactly once, so never run two of these at the same time. */
+export function fetchNameSigninStatus(requestToken: string): Promise<NameSigninStatus> {
+	return api<NameSigninStatus>('/student/name-signin/status', { method: 'POST', body: { requestToken } });
 }
 
 /** The course a course code leads to among the student's courses: by id, else by name (archived last). */
