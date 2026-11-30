@@ -123,8 +123,10 @@ export const de = {
 		reviewHeading: 'Nachlesen',
 		nothingToReview: 'Noch nichts zum Nachlesen. Foliensätze erscheinen hier, sobald deine Lehrkraft sie präsentiert hat.',
 		exercisesLiveOnly: 'Übungen gibt es nur live. Weitere Foliensätze erscheinen hier, sobald deine Lehrkraft sie präsentiert.',
-		allSlides: (n: number) => `Alle ${n} Folien`,
-		slideRange: (to: number, total: number) => `Folien 1–${to} von ${total}`
+		allSlides: (n: number) => (n === 1 ? '1 Folie' : `Alle ${n} Folien`),
+		slideRange: (to: number, total: number) => `Folien 1–${to} von ${total}`,
+		openRange: (open: number, total: number) => `${open} von ${total} Folien`,
+		noSlides: 'Noch keine Folien'
 	},
 	revoked: {
 		heading: (course: string | null) => (course ? `Kein Zugriff auf ${course}` : 'Kein Zugriff auf diesen Kurs'),
@@ -170,7 +172,7 @@ export const de = {
 		loadFailed: 'Das Nachlesen konnte nicht geladen werden',
 		backToCourse: 'Zurück zum Kurs',
 		backToStart: 'Zurück zum Start',
-		range: (n: number) => `Folien 1–${n} · Übungen ausgeblendet`,
+		range: (n: number) => `${n === 1 ? '1 Folie' : `${n} Folien`} · Übungen ausgeblendet`,
 		position: (pos: number, total: number) => `Folie ${pos} von ${total}`,
 		noSlides: 'In diesem Nachlesen gibt es keine Folien.',
 		savePdf: 'Als PDF speichern'

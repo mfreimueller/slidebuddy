@@ -34,6 +34,20 @@ describe('slideRangeText', () => {
 	it('shows the range otherwise', () => {
 		expect(slideRangeText(16, 28)).toBe('Folien 1–16 von 28');
 	});
+	it('counts only openable slides when the backend sends them', () => {
+		// 18 plain slides + 3 exercises + 3 dashboards, all unlocked
+		expect(slideRangeText(24, 24, 18, 18)).toBe('Alle 18 Folien');
+		expect(slideRangeText(14, 24, 12, 18)).toBe('12 von 18 Folien');
+		expect(slideRangeText(1, 1, 1, 1)).toBe('1 Folie');
+	});
+	it('says there are no slides yet when nothing openable is unlocked', () => {
+		expect(slideRangeText(2, 24, 0, 18)).toBe('Noch keine Folien');
+		expect(slideRangeText(2, 2, 0, 0)).toBe('Noch keine Folien');
+	});
+	it('falls back to the old text when only one of the open counts is missing', () => {
+		expect(slideRangeText(24, 24, 18)).toBe('Alle 24 Folien');
+		expect(slideRangeText(16, 28, undefined, 20)).toBe('Folien 1–16 von 28');
+	});
 });
 
 describe('cleanPin', () => {

@@ -113,14 +113,14 @@
 			<SlideRail current={pos + 1}>
 				{#snippet head()}
 					<h2 class="t-label-l mono">{r.title}</h2>
-					<p class="t-body-s muted">{t.reviewPage.range(r.maxSlide)}</p>
+					<p class="t-body-s muted">{t.reviewPage.range(total)}</p>
 				{/snippet}
 				{@render list()}
 			</SlideRail>
 
 			<section class="main">
 				<p class="banner">
-					<strong>{t.common.review}</strong><span>{t.reviewPage.range(review.maxSlide)}</span>
+					<strong>{t.common.review}</strong><span>{t.reviewPage.range(total)}</span>
 				</p>
 				<div class="titlebar">
 					<h1 class="t-label-l mono">{review.title}</h1>

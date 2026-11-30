@@ -103,7 +103,7 @@
 				<a class="card" href={deckHref(d.slug)}>
 					<span class="txt">
 						<span class="t-label-l">{d.title}</span>
-						<span class="t-body-s muted">{slideRangeText(d.unlockedTo, d.slideCount)}</span>
+						<span class="t-body-s muted">{slideRangeText(d.unlockedTo, d.slideCount, d.openSlides, d.totalOpenSlides)}</span>
 					</span>
 					<Icon name="arrow-right" />
 				</a>
