@@ -15,13 +15,3 @@ export function shuffled<T>(items: readonly T[], seed: number): T[] {
   }
   return out;
 }
-
-/** FNV-1a: a stable numeric seed from a string like "42:Xd71-jT4cyB_". */
-export function seedFrom(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}

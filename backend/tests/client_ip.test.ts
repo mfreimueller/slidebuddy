@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import { clientAddress } from '../src/lib/http.js';
 import { resetRateLimits } from '../src/lib/rate_limit.js';
+import { useTestDb } from './helpers.js';
+
+// The limiter test goes through the app, which reads presentations: give it a migrated database.
+useTestDb();
 
 describe('clientAddress', () => {
   const cases: [string, string | undefined, string[], string][] = [

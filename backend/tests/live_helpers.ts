@@ -4,6 +4,8 @@ import { getDeckStore } from '../src/lib/decks/store.js';
 import type { Exercise } from '../src/lib/exercises.js';
 import type { AnswerPayload, PublicExercise } from '../src/lib/grading.js';
 import type { SQLInstance } from '../src/db/sql.js';
+import { findPresentationById } from '../src/lib/presentations.js';
+import { publicDeckVersion, publicExerciseId } from '../src/lib/public_ids.js';
 import { FIXTURE_DECKS, loadDeckFolder } from './deck_fixtures.js';
 import { signedInTeacher, type TestTeacher } from './helpers.js';
 
@@ -54,6 +56,14 @@ export async function startPresentation(teacher: TestTeacher): Promise<{ id: num
   const res = await teacher.call('POST', '/api/teacher/presentations', { deck: PILOT });
   if (res.status !== 201) throw new Error(`create failed: ${res.status} ${await res.text()}`);
   return (await res.json()) as { id: number; liveCode: string };
+}
+
+/** What a student sees as the id of an exercise / as the deck version of a presentation. */
+export async function publicIdFor(db: SQLInstance, presentationId: number, internalId: string): Promise<string> {
+  return publicExerciseId((await findPresentationById(db, presentationId))!.secret, internalId);
+}
+export async function publicVersionFor(db: SQLInstance, presentationId: number, version: string): Promise<string> {
+  return publicDeckVersion((await findPresentationById(db, presentationId))!.secret, version);
 }
 
 export const newTeacher = (db: SQLInstance, email: string) => signedInTeacher(db, email, email);

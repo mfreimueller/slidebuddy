@@ -19,12 +19,13 @@ import { assertNotGuessing, codeNotFound } from '../lib/code_guess.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
 import { getDeckStore, presentationDeck } from '../lib/decks/store.js';
 import type { Exercise } from '../lib/exercises.js';
-import { answerSchema, exerciseSeed, grade, parsonsLines, publicView } from '../lib/grading.js';
+import { answerSchema, grade, parsonsLines, publicView } from '../lib/grading.js';
 import { clientIp, parseJson } from '../lib/http.js';
 import { listNameSignin, nameSigninUntil, signInByName } from '../lib/name_signin.js';
 import { hit } from '../lib/rate_limit.js';
 import { cleanName, heartbeat, initials, joinPresentation } from '../lib/participants.js';
 import { findByLiveCode, type Presentation } from '../lib/presentations.js';
+import { exerciseSeed, publicDeckVersion, publicExerciseId } from '../lib/public_ids.js';
 import { findActiveReviewCode } from '../lib/review_codes.js';
 import { getRoster } from '../lib/roster/index.js';
 import { courseIdByCode, deleteStudentSession, refreshRoster, requestStudentLogin, verifyStudentLogin } from '../lib/student_auth.js';
@@ -185,7 +186,8 @@ studentRoutes.get('/p/:code/state', async (c) => {
 
   // Answers do not bump rev, so the student's own answer count rides along in the ETag.
   // The deck version too: a sync during the lesson does not bump rev either.
-  const etag = `"${p.rev}-${await ownAnswerCount(db, p.id, participant.id)}-${deck.version.slice(0, 12)}"`;
+  const version = publicDeckVersion(p.secret, deck.version);
+  const etag = `"${p.rev}-${await ownAnswerCount(db, p.id, participant.id)}-${version.slice(0, 12)}"`;
   if (c.req.header('If-None-Match') === etag) return c.body(null, 304, { ETag: etag });
 
   const runs = await runsForPresentation(db, p.id);
@@ -193,7 +195,7 @@ studentRoutes.get('/p/:code/state', async (c) => {
   const open = runs.find((r) => r.phase === 'open');
   const body: StudentState = {
     rev: p.rev,
-    deckVersion: deck.version,
+    deckVersion: version,
     title: deck.title,
     slideCount: deck.slides.length,
     kinds,
@@ -210,7 +212,7 @@ studentRoutes.get('/p/:code/state', async (c) => {
 studentRoutes.get('/p/:code/deck-css', async (c) => {
   const p = await presentationFor(c);
   const deck = await deckOf(p);
-  // The client passes ?v=<deckVersion>, so a given URL never changes content.
+  // The client passes ?v=<deckVersion>, so a given URL never changes content. The server never reads it.
   return c.body(deck.css, 200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
 });
 
@@ -254,23 +256,26 @@ studentRoutes.get('/p/:code/slides/:i', async (c) => {
   if (slide.kind === 'exercise') {
     const run = runs.find((r) => r.slide === i) ?? null;
     const revealed = run?.phase === 'revealed';
-    body.exercises = slide.exercises.map((ex) => publicView(ex, exerciseSeed(p.id, ex.id)));
+    body.exercises = slide.exercises.map((ex) => publicView(ex, exerciseSeed(p.secret, ex.id), publicExerciseId(p.secret, ex.id)));
     body.run = run ? { phase: run.phase } : null;
     if (run) {
       // The verdict stays hidden until the teacher reveals it.
       const own = await ownAnswers(db, run.id, participant.id);
       const openIds = new Set(slide.exercises.filter((ex) => ex.type === 'open').map((ex) => ex.id));
+      const publicIds = new Map(slide.exercises.map((ex) => [ex.id, publicExerciseId(p.secret, ex.id)]));
       body.mine = {};
       for (const [exerciseId, a] of own) {
+        const key = publicIds.get(exerciseId);
+        if (!key) continue; // an answer of an older version of the slide
         // Open answers are never graded: no score or correct flag, not even once revealed.
-        body.mine[exerciseId] =
+        body.mine[key] =
           revealed && !openIds.has(exerciseId) ? { payload: a.payload, score: a.score, correct: a.correct } : { payload: a.payload };
       }
       if (revealed) {
         body.solutions = Object.fromEntries(
           slide.exercises.flatMap((ex) => {
-            const solution = solutionOf(ex, exerciseSeed(p.id, ex.id));
-            return solution ? [[ex.id, solution]] : [];
+            const solution = solutionOf(ex, exerciseSeed(p.secret, ex.id));
+            return solution ? [[publicExerciseId(p.secret, ex.id), solution]] : [];
           })
         );
       }
@@ -288,7 +293,8 @@ studentRoutes.post('/p/:code/answers', async (c) => {
   if (!open || open.slide !== body.slide) throw new AppError(409, 'NOT_OPEN', 'This exercise is not open for answers.');
 
   const deck = await deckOf(p);
-  const exercises = new Map((deck.slides[body.slide - 1]?.exercises ?? []).map((ex) => [ex.id, ex]));
+  // Students only know the public ids; an internal id is as unknown to them as any other string.
+  const exercises = new Map((deck.slides[body.slide - 1]?.exercises ?? []).map((ex) => [publicExerciseId(p.secret, ex.id), ex]));
   const seen = new Set<string>();
   const graded = body.answers.map((a) => {
     const ex = exercises.get(a.exerciseId);
@@ -296,7 +302,7 @@ studentRoutes.post('/p/:code/answers', async (c) => {
     if (seen.has(a.exerciseId)) throw new AppError(400, 'VALIDATION', 'exerciseId: answered twice.');
     seen.add(a.exerciseId);
     if (ex.type !== a.payload.type) throw new AppError(400, 'VALIDATION', 'payload: does not match the exercise type.');
-    return { exerciseId: a.exerciseId, payload: a.payload, score: grade(ex, a.payload, exerciseSeed(p.id, ex.id)) };
+    return { exerciseId: ex.id, payload: a.payload, score: grade(ex, a.payload, exerciseSeed(p.secret, ex.id)) };
   });
   const submittedAt = await upsertAnswers(db, open.id, participant.id, graded);
   return c.json({ submittedAt: submittedAt.toISOString() } satisfies SubmitAnswersResponse);

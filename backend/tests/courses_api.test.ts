@@ -143,8 +143,8 @@ describe('GET /api/courses/:id', () => {
     const db = t.current().db;
     // Fill the namespace as far as feasible: a live code must be reported taken.
     const now = new Date();
-    await db`INSERT INTO presentations (teacher_id, deck_slug, live_code, current_slide, max_reached, rev, status, started_at, last_activity_at)
-             VALUES (${teacher.id}, 'd', 'ABCDEF', 1, 1, 1, 'live', ${now}, ${now})`;
+    await db`INSERT INTO presentations (teacher_id, deck_slug, live_code, current_slide, max_reached, rev, status, secret, started_at, last_activity_at)
+             VALUES (${teacher.id}, 'd', 'ABCDEF', 1, 1, 1, 'live', ${'0'.repeat(64)}, ${now}, ${now})`;
     expect(await codeTaken(db, 'ABCDEF')).toBe(true);
     for (let i = 0; i < 20; i++) {
       const { code } = await (await teacher.call('POST', `/api/courses/${ID_A}/code`)).json();

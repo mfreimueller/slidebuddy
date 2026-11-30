@@ -15,6 +15,8 @@ import {
   correctPayload,
   joinAs,
   newTeacher,
+  publicIdFor,
+  publicVersionFor,
   startPresentation,
   studentFor,
   usePilotDeck,
@@ -46,6 +48,8 @@ interface Live {
   state: () => Promise<TeacherPresentationState>;
   post: (path: string, body?: unknown) => Promise<Response>;
   visible: () => Promise<number[]>;
+  /** The id a student sees for an exercise. */
+  pub: (internalId: string) => Promise<string>;
 }
 
 async function live(name = 'Anna Huber'): Promise<Live> {
@@ -65,6 +69,7 @@ async function live(name = 'Anna Huber'): Promise<Live> {
       return (await res.json()) as TeacherPresentationState;
     },
     state: async () => (await teacher.call('GET', base)).json() as Promise<TeacherPresentationState>,
+    pub: (internalId) => publicIdFor(t.current().db, id, internalId),
     visible: async () => ((await (await student.get('/state')).json()) as StudentState).visible,
   };
 }
@@ -219,12 +224,12 @@ describe('exercise runs (spec criterion 4)', () => {
     const open = (await slideRes.json()) as StudentSlideResponse;
     expect(open.kind).toBe('exercise');
     expect(open.run).toEqual({ phase: 'open' });
-    expect(open.exercises!.map((e) => e.id)).toEqual(exercises.map((e) => e.id));
+    expect(open.exercises!.map((e) => e.id)).toEqual(await Promise.all(exercises.map((e) => l.pub(e.id))));
     expect(open.solutions).toBeUndefined();
 
     // Only one exercise may be answered wrongly; the rest correctly, so the aggregate has both.
     const payloads = exercises.map((ex, k) => ({
-      exerciseId: ex.id,
+      exerciseId: open.exercises![k]!.id,
       payload: k === 0 ? wrongPayload(ex) : correctPayload(ex, open.exercises![k]!),
     }));
 
@@ -237,7 +242,7 @@ describe('exercise runs (spec criterion 4)', () => {
     expect(foreign.status).toBe(400);
     const otherType = exercises[0]!.type === 'mc' ? { type: 'text', answer: 'x' } : { type: 'mc', choice: 0 };
     expect(
-      (await l.student.call('POST', '/answers', { slide, answers: [{ exerciseId: exercises[0]!.id, payload: otherType }] })).status
+      (await l.student.call('POST', '/answers', { slide, answers: [{ exerciseId: payloads[0]!.exerciseId, payload: otherType }] })).status
     ).toBe(400);
     expect(
       (await l.student.call('POST', '/answers', { slide, answers: [payloads[0], payloads[0]] })).status
@@ -282,10 +287,10 @@ describe('exercise runs (spec criterion 4)', () => {
     expect(allKeys(teacherRevealed.runs)).toContain('correct');
     const revealed = (await (await l.student.get(`/slides/${slide}`)).json()) as StudentSlideResponse;
     expect(revealed.run).toEqual({ phase: 'revealed' });
-    expect(Object.keys(revealed.solutions!).sort()).toEqual(exercises.map((e) => e.id).sort());
+    expect(Object.keys(revealed.solutions!).sort()).toEqual(open.exercises!.map((e) => e.id).sort());
     const mine = revealed.mine!;
-    expect(mine[exercises[0]!.id]).toMatchObject({ correct: false, score: expect.any(Number) });
-    for (const ex of exercises.slice(1)) expect(mine[ex.id]).toMatchObject({ correct: true, score: 1 });
+    expect(mine[payloads[0]!.exerciseId]).toMatchObject({ correct: false, score: expect.any(Number) });
+    for (const p of payloads.slice(1)) expect(mine[p.exerciseId]).toMatchObject({ correct: true, score: 1 });
   });
 
   it('never sends solution keys to a student before the reveal', async () => {
@@ -306,7 +311,9 @@ describe('exercise runs (spec criterion 4)', () => {
     await scan('open');
     await l.student.call('POST', '/answers', {
       slide,
-      answers: deck.slides[slide - 1]!.exercises.map((ex) => ({ exerciseId: ex.id, payload: wrongPayload(ex) })),
+      answers: await Promise.all(
+        deck.slides[slide - 1]!.exercises.map(async (ex) => ({ exerciseId: await l.pub(ex.id), payload: wrongPayload(ex) }))
+      ),
     });
     await scan('open, answered');
     await l.post('/exercise/close', { slide });
@@ -339,7 +346,7 @@ describe('exercise runs (spec criterion 4)', () => {
     const ex = deck.slides[slide - 1]!.exercises;
     for (const s of [l.student, two]) {
       const pub = ((await (await s.get(`/slides/${slide}`)).json()) as StudentSlideResponse).exercises!;
-      const answers = ex.map((e, k) => ({ exerciseId: e.id, payload: correctPayload(e, pub[k]!) }));
+      const answers = ex.map((e, k) => ({ exerciseId: pub[k]!.id, payload: correctPayload(e, pub[k]!) }));
       expect((await s.call('POST', '/answers', { slide, answers })).status).toBe(200);
       // Re-submitting replaces rather than adds.
       expect((await s.call('POST', '/answers', { slide, answers })).status).toBe(200);
@@ -401,7 +408,7 @@ describe('student access control', () => {
 
   it('serves the deck css cacheable', async () => {
     const l = await live();
-    const res = await l.student.get(`/deck-css?v=${deck.version}`);
+    const res = await l.student.get(`/deck-css?v=${await publicVersionFor(t.current().db, l.id, deck.version)}`);
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toContain('text/css');
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=86400');

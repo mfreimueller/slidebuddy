@@ -3,12 +3,12 @@ import { exerciseSchema, withIds, type Exercise, type ParsonsExercise } from '..
 import {
   aggregate,
   answerSchema,
-  exerciseSeed,
   grade,
   isCorrect,
   parsonsLines,
   publicView,
 } from '../src/lib/grading.js';
+import { exerciseSeed } from '../src/lib/public_ids.js';
 
 const [mc, text, parsons] = withIds([
   exerciseSchema.parse({
@@ -39,7 +39,8 @@ const [mc, text, parsons] = withIds([
   }),
 ]) as [Exercise, Exercise, ParsonsExercise];
 
-const seed = exerciseSeed(42, parsons.id);
+const SECRET = 'a'.repeat(64);
+const seed = exerciseSeed(SECRET, parsons.id);
 
 /** The order that reproduces the solution, expressed in public line ids. */
 function solutionOrder(): string[] {
@@ -49,22 +50,22 @@ function solutionOrder(): string[] {
 
 describe('publicView', () => {
   it('never leaks mc correctIndex or text accepted answers', () => {
-    const mcView = publicView(mc, seed);
+    const mcView = publicView(mc, seed, 'pub');
     expect(mcView).not.toHaveProperty('correctIndex');
-    const textView = publicView(text, seed);
+    const textView = publicView(text, seed, 'pub');
     expect(textView).not.toHaveProperty('accepted');
     expect(textView).not.toHaveProperty('caseSensitive');
   });
 
   it('shuffles parsons lines deterministically and hides the solution', () => {
-    const a = publicView(parsons, seed);
-    const b = publicView(parsons, exerciseSeed(42, parsons.id));
+    const a = publicView(parsons, seed, 'pub');
+    const b = publicView(parsons, exerciseSeed(SECRET, parsons.id), 'pub');
     expect(a).toEqual(b);
     expect(a.type === 'parsons' && a.lines).toHaveLength(6);
     expect(a).not.toHaveProperty('solution');
     expect(a).not.toHaveProperty('redHerrings');
     // Different session → different order (probabilistically; fixed seeds make it deterministic).
-    const other = parsonsLines(parsons, exerciseSeed(43, parsons.id));
+    const other = parsonsLines(parsons, exerciseSeed('b'.repeat(64), parsons.id));
     expect(other.map((l) => l.code)).not.toEqual(parsonsLines(parsons, seed).map((l) => l.code));
   });
 });

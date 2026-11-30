@@ -31,8 +31,8 @@ describe('migration 0006', () => {
     await db`INSERT INTO teachers (email, display_name, created_at) VALUES ('m@example.com', 'M', ${now})`;
     const tid = (await db<{ id: number }[]>`SELECT id FROM teachers WHERE email = 'm@example.com'`)[0]!.id;
     for (const slug of ['a', 'b']) {
-      await db`INSERT INTO presentations (teacher_id, deck_slug, live_code, status, started_at, last_activity_at)
-               VALUES (${tid}, ${slug}, NULL, 'ended', ${now}, ${now})`;
+      await db`INSERT INTO presentations (teacher_id, deck_slug, live_code, status, secret, started_at, last_activity_at)
+               VALUES (${tid}, ${slug}, NULL, 'ended', ${slug.repeat(64).slice(0, 64)}, ${now}, ${now})`;
     }
     const pid = (await db<{ id: number }[]>`SELECT id FROM presentations WHERE deck_slug = 'a'`)[0]!.id;
     for (const n of ['x', 'y']) {
@@ -113,6 +113,47 @@ describe('runMigrations', () => {
       expect(Number(counts[0]!.t)).toBe(1);
       const versions = await db<{ version: number }[]>`SELECT version FROM schema_migrations ORDER BY version`;
       expect(versions.map((r) => r.version)).toEqual(MIGRATIONS.map((m) => m.version));
+    } finally {
+      await dropTestDb({ db, dbName });
+    }
+  });
+
+  it('0012 gives every existing presentation its own secret and requires one from then on', async () => {
+    const adminUrl = config().testAdminUrl;
+    const dbName = `slidebuddy_test_${randomUUID().replace(/-/g, '')}`;
+    const admin = SQL(adminUrl);
+    await admin.unsafe(`CREATE DATABASE \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    await admin.close();
+    const url = new URL(adminUrl);
+    url.pathname = `/${dbName}`;
+    const db = SQL(url.toString());
+    try {
+      await db.unsafe(`CREATE TABLE schema_migrations (version INT PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+      for (const m of MIGRATIONS.filter((m) => m.version <= 11)) {
+        for (const stmt of m.statements) await db.unsafe(stmt);
+        await db`INSERT INTO schema_migrations (version) VALUES (${m.version})`;
+      }
+      const now = new Date();
+      await db`INSERT INTO teachers (email, display_name, created_at) VALUES ('m@example.com', 'M', ${now})`;
+      for (const [slug, code] of [['a', 'AAAAAA'], ['b', 'BBBBBB'], ['c', 'CCCCCC']] as const) {
+        await db`INSERT INTO presentations (teacher_id, deck_slug, live_code, started_at, last_activity_at) VALUES (1, ${slug}, ${code}, ${now}, ${now})`;
+      }
+
+      await runMigrations(db);
+
+      const secrets = (await db<{ secret: string }[]>`SELECT secret FROM presentations ORDER BY id`).map((r) => r.secret);
+      expect(secrets).toHaveLength(3);
+      for (const s of secrets) expect(s).toMatch(/^[0-9a-f]{64}$/);
+      expect(new Set(secrets).size).toBe(3);
+      const col = await db<{ nullable: string; def: string | null }[]>`
+        SELECT IS_NULLABLE AS nullable, COLUMN_DEFAULT AS def FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = ${dbName} AND TABLE_NAME = 'presentations' AND COLUMN_NAME = 'secret'
+      `;
+      expect(col[0]!.nullable).toBe('NO');
+      expect(col[0]!.def).toBeNull();
+      await expect(
+        db`INSERT INTO presentations (teacher_id, deck_slug, live_code, started_at, last_activity_at) VALUES (1, 'd', 'DDDDDD', ${now}, ${now})`
+      ).rejects.toBeDefined();
     } finally {
       await dropTestDb({ db, dbName });
     }

@@ -21,7 +21,7 @@ import {
   type TestStudentSession,
 } from './course_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
-import { PILOT, studentFor, usePilotDeck, wrongPayload } from './live_helpers.js';
+import { PILOT, publicIdFor, studentFor, usePilotDeck, wrongPayload } from './live_helpers.js';
 import type { RenderedDeck } from '../src/lib/decks/parse.js';
 
 // Pilot deck: slide 11 is an exercise slide.
@@ -164,7 +164,7 @@ describe('POST /api/student/courses/:id/live/join', () => {
     const slide = (await (await first.live.get('/slides/11')).json()) as StudentSlideResponse;
     const ex = deck.slides[10]!.exercises[0]!;
     expect(slide.exercises).toHaveLength(deck.slides[10]!.exercises.length);
-    const sent = await first.live.call('POST', '/answers', { slide: 11, answers: [{ exerciseId: ex.id, payload: wrongPayload(ex) }] });
+    const sent = await first.live.call('POST', '/answers', { slide: 11, answers: [{ exerciseId: await publicIdFor(t.current().db, id, ex.id), payload: wrongPayload(ex) }] });
     expect(sent.status).toBe(200);
 
     // Second device
@@ -177,7 +177,7 @@ describe('POST /api/student/courses/:id/live/join', () => {
     // Old token is dead, new one sees the own answer
     expect((await first.live.get('/state')).status).toBe(410);
     const mine = (await (await again.live.get('/slides/11')).json()) as StudentSlideResponse;
-    expect(mine.mine?.[ex.id]?.payload).toEqual(wrongPayload(ex));
+    expect(mine.mine?.[await publicIdFor(t.current().db, id, ex.id)]?.payload).toEqual(wrongPayload(ex));
     const answers = await t.current().db<{ n: number }[]>`SELECT COUNT(*) AS n FROM answers`;
     expect(Number(answers[0]!.n)).toBe(1);
   });
@@ -245,7 +245,7 @@ describe('ending a course presentation (criteria 5 and 7)', () => {
     await teacher.call('POST', `/api/teacher/presentations/${id}/goto`, { slide: 11 });
     await teacher.call('POST', `/api/teacher/presentations/${id}/exercise/start`, { slide: 11 });
     const ex = deck.slides[10]!.exercises[0]!;
-    await j.live.call('POST', '/answers', { slide: 11, answers: [{ exerciseId: ex.id, payload: wrongPayload(ex) }] });
+    await j.live.call('POST', '/answers', { slide: 11, answers: [{ exerciseId: await publicIdFor(t.current().db, id, ex.id), payload: wrongPayload(ex) }] });
     await teacher.call('POST', `/api/teacher/presentations/${id}/goto`, { slide: 14 });
     await teacher.call('POST', `/api/teacher/presentations/${id}/goto`, { slide: 5 });
 

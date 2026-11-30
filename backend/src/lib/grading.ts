@@ -5,7 +5,7 @@ import {
   type Exercise,
   type ParsonsExercise,
 } from './exercises.js';
-import { seedFrom, shuffled } from './shuffle.js';
+import { shuffled } from './shuffle.js';
 
 // The grading registry. Adding an exercise type means: a schema in exercises.ts,
 // an answer schema + grade + aggregate + publicView case here, and UI renderers.
@@ -41,34 +41,29 @@ export type PublicExercise =
   | { id: string; type: 'parsons'; title: string; description: string; lines: PublicLine[] }
   | { id: string; type: 'open'; title: string; prompt: string; input: 'text' | 'none'; placeholder?: string };
 
-/** Stable per presentation + exercise, so every poll (and every student) sees the same line order. */
-export function exerciseSeed(presentationId: number, exerciseId: string): number {
-  return seedFrom(`${presentationId}:${exerciseId}`);
-}
-
 /** Solution lines and red herrings mixed; public ids are positions in the shuffled array. */
 export function parsonsLines(exercise: ParsonsExercise, seed: number): PublicLine[] {
   const combined = [...exercise.solution, ...exercise.redHerrings];
   return shuffled(combined, seed).map((l, i) => ({ id: String(i), code: l.code, indent: l.indent }));
 }
 
-/** What the student may see: never correctIndex, accepted answers or the solution order. */
-export function publicView(exercise: Exercise, seed: number): PublicExercise {
+/** What the student may see: never correctIndex, accepted answers or the solution order. `id` is the public one. */
+export function publicView(exercise: Exercise, seed: number, id: string): PublicExercise {
   switch (exercise.type) {
     case 'mc':
-      return { id: exercise.id, type: 'mc', title: exercise.title, question: exercise.question, options: exercise.options };
+      return { id, type: 'mc', title: exercise.title, question: exercise.question, options: exercise.options };
     case 'text':
-      return { id: exercise.id, type: 'text', title: exercise.title, prompt: exercise.prompt };
+      return { id, type: 'text', title: exercise.title, prompt: exercise.prompt };
     case 'parsons':
       return {
-        id: exercise.id,
+        id,
         type: 'parsons',
         title: exercise.title,
         description: exercise.description,
         lines: parsonsLines(exercise, seed),
       };
     case 'open': {
-      const view: PublicExercise = { id: exercise.id, type: 'open', title: exercise.title, prompt: exercise.prompt, input: exercise.input };
+      const view: PublicExercise = { id, type: 'open', title: exercise.title, prompt: exercise.prompt, input: exercise.input };
       if (exercise.placeholder !== undefined) view.placeholder = exercise.placeholder;
       return view;
     }

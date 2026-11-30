@@ -9,6 +9,7 @@ import { MIGRATION_0008_DECKS } from './0008_decks.js';
 import { MIGRATION_0009_DECK_GOOD_VERSION } from './0009_deck_good_version.js';
 import { MIGRATION_0010_ONE_EXERCISE_PER_SLIDE } from './0010_one_exercise_per_slide.js';
 import { MIGRATION_0011_DECK_VERSIONS_AND_AGENT_TOKENS } from './0011_deck_versions_and_agent_tokens.js';
+import { MIGRATION_0012_PRESENTATION_SECRET } from './0012_presentation_secret.js';
 import type { SQLInstance } from '../sql.js';
 
 export interface Migration {
@@ -34,4 +35,5 @@ export const MIGRATIONS: Migration[] = [
   MIGRATION_0009_DECK_GOOD_VERSION,
   MIGRATION_0010_ONE_EXERCISE_PER_SLIDE,
   MIGRATION_0011_DECK_VERSIONS_AND_AGENT_TOKENS,
+  MIGRATION_0012_PRESENTATION_SECRET,
 ];

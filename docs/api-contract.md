@@ -29,6 +29,8 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 | GET | `/student/p/:code/slides/:index?v=<deckVersion>` | participant token | `StudentSlideResponse` |
 | POST | `/student/p/:code/answers` | participant token | `SubmitAnswersResponse` |
 
+Exercise ids, Parsons line order and the deck version are per presentation for students: `PublicExercise.id`, the keys of `mine` and `solutions`, the `exerciseId` of submitted answers and `StudentState.deckVersion` (also in the state ETag and `?v=`) are keyed with the presentation's secret (`lib/public_ids.ts`). An internal exercise id is refused with 400 as `exerciseId`. The teacher API, the `answers` table and open answers keep the internal ids and `deck.version`; the secret is never part of a response.
+
 The live code of a course presentation is no anonymous way in: `POST /student/join` answers `400 USE_COURSE` and `POST /student/lookup` answers `404 CODE_NOT_FOUND` (counted as a wrong guess). Signed-in students join through `POST /student/courses/:id/live/join`.
 
 Request bodies are limited to 64 KB on every `/api/*` route (`413 PAYLOAD_TOO_LARGE`, also for chunked bodies); deck source/render accept 2 MB and asset upload 16 MB, only for signed-in teachers or agents. Rate limits key on the right-most `X-Forwarded-For` entry that is not a trusted proxy (`TRUSTED_PROXIES`, see deployment.md); IPv6 by its /64.

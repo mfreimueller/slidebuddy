@@ -17,7 +17,7 @@ import {
   useCourseRoster,
 } from './course_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
-import { allKeys, joinAs, studentFor, type TestStudent } from './live_helpers.js';
+import { allKeys, joinAs, publicIdFor, studentFor, type TestStudent } from './live_helpers.js';
 
 const fence = (o: unknown) => '```exercise\n' + JSON.stringify(o) + '\n```';
 const textEx = { type: 'open', title: 'Research', prompt: 'Find out when to use Lombok.', placeholder: 'Your findings' };
@@ -88,15 +88,15 @@ describe('open grading', () => {
   });
 
   it('publicView shows prompt, input and placeholder only', () => {
-    expect(publicView(openText, 1)).toEqual({
-      id: openText.id,
+    expect(publicView(openText, 1, 'pub')).toEqual({
+      id: 'pub',
       type: 'open',
       title: 'Research',
       prompt: textEx.prompt,
       input: 'text',
       placeholder: 'Your findings',
     });
-    expect(publicView(openNone, 1)).not.toHaveProperty('placeholder');
+    expect(publicView(openNone, 1, 'pub')).not.toHaveProperty('placeholder');
   });
 
   it('aggregate holds texts and counts, never names', () => {
@@ -237,12 +237,14 @@ describe('open exercises over HTTP', () => {
     expect(body.exercises).toHaveLength(1);
     expect(body.exercises[0]).toMatchObject({
       slide: 2,
-      exerciseId: open!.id,
+      exerciseId: expect.any(String),
       title: 'Research',
       prompt: textEx.prompt,
       input: 'text',
       missing: ['Cara Czerny'],
     });
+    // The teacher API keeps the internal id; the student's id for it is the keyed one.
+    expect(await publicIdFor(t.current().db, p.id, body.exercises[0]!.exerciseId)).toBe(open!.id);
     expect(body.exercises[0]!.answers.map((a) => [a.name, a.text])).toEqual([
       ['Ben Bauer', 'B1'],
       ['Anna Huber', 'A1'],

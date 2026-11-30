@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { raw, sql, type SQLInstance, type TransactionSQL } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { codeTaken, generateAccessCode } from './access_code.js';
@@ -22,6 +23,8 @@ export interface Presentation {
   /** Monotonic ETag of the student-facing state. Bumped on goto, run state change and end. */
   rev: number;
   status: 'live' | 'ended';
+  /** Keys the exercise ids, shuffles and deck versions students see. Never part of a response or a log. */
+  secret: string;
   startedAt: string;
   lastActivityAt: string;
   endedAt: string | null;
@@ -38,6 +41,7 @@ interface PresentationRow {
   maxReached: number;
   rev: number;
   status: 'live' | 'ended';
+  secret: string;
   startedAt: Date;
   lastActivityAt: Date;
   endedAt: Date | null;
@@ -45,7 +49,7 @@ interface PresentationRow {
 
 const SELECT = `
   SELECT id, teacher_id AS teacherId, deck_slug AS deckSlug, deck_snapshot_id AS deckSnapshotId, live_code AS liveCode,
-         course_id AS courseId, current_slide AS currentSlide, max_reached AS maxReached, rev, status,
+         course_id AS courseId, current_slide AS currentSlide, max_reached AS maxReached, rev, status, secret,
          started_at AS startedAt, last_activity_at AS lastActivityAt,
          ended_at AS endedAt
   FROM presentations
@@ -63,6 +67,7 @@ function toPresentation(r: PresentationRow): Presentation {
     maxReached: Number(r.maxReached),
     rev: Number(r.rev),
     status: r.status,
+    secret: r.secret,
     startedAt: r.startedAt.toISOString(),
     lastActivityAt: r.lastActivityAt.toISOString(),
     endedAt: r.endedAt ? r.endedAt.toISOString() : null,
@@ -85,14 +90,15 @@ export async function createPresentation(
 ): Promise<Presentation> {
   // DATETIME has second precision; truncate so the returned value equals what a later read gives.
   const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+  const secret = randomBytes(32).toString('hex');
   // Codes are unique across live and review codes; on a collision just draw again.
   for (let attempt = 0; attempt < 10; attempt++) {
     const liveCode = generateAccessCode();
     if (await codeTaken(db, liveCode)) continue;
     try {
       const res = await db`
-        INSERT INTO presentations (teacher_id, deck_slug, deck_snapshot_id, course_id, live_code, current_slide, max_reached, rev, status, started_at, last_activity_at)
-        VALUES (${teacherId}, ${deckSlug}, ${deckSnapshotId}, ${courseId}, ${liveCode}, 1, 1, 1, 'live', ${now}, ${now})
+        INSERT INTO presentations (teacher_id, deck_slug, deck_snapshot_id, course_id, live_code, current_slide, max_reached, rev, status, secret, started_at, last_activity_at)
+        VALUES (${teacherId}, ${deckSlug}, ${deckSnapshotId}, ${courseId}, ${liveCode}, 1, 1, 1, 'live', ${secret}, ${now}, ${now})
       `;
       return {
         id: res.lastInsertRowid,
@@ -105,6 +111,7 @@ export async function createPresentation(
         maxReached: 1,
         rev: 1,
         status: 'live',
+        secret,
         startedAt: now.toISOString(),
         lastActivityAt: now.toISOString(),
         endedAt: null,

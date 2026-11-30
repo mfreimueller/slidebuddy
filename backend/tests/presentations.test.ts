@@ -149,8 +149,8 @@ describe('course presentations', () => {
     expect(await codeTaken(db, code)).toBe(false);
     expect(await findByLiveCode(db, code)).toBeNull();
     const now = new Date();
-    await db`INSERT INTO presentations (teacher_id, deck_slug, live_code, started_at, last_activity_at)
-             VALUES (${teacherId}, 'reuse', ${code}, ${now}, ${now})`;
+    await db`INSERT INTO presentations (teacher_id, deck_slug, live_code, secret, started_at, last_activity_at)
+             VALUES (${teacherId}, 'reuse', ${code}, ${'0'.repeat(64)}, ${now}, ${now})`;
     expect((await findByLiveCode(db, code))?.deckSlug).toBe('reuse');
   });
 

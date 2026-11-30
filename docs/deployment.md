@@ -424,6 +424,10 @@ scripts/deploy-teacher.sh
 
 The student app is mirrored and deployed by GitHub Actions when you push to `main` (step 5).
 
+Do not deploy during a running presentation. The update adds a secret to every running presentation, which changes
+the exercise ids, the line order of Parsons exercises and the deck version students see: students with the page open
+would answer with ids the server no longer knows (400) until they reload.
+
 New or changed slides edited in git: pull the checkout and run the import again (step 3b; no restart needed). A deck
 with an invalid exercise block shows its error in the deck list and keeps its last good version.
 

@@ -6,7 +6,7 @@ import { getDeckStore } from '../src/lib/decks/store.js';
 import { resetRateLimits } from '../src/lib/rate_limit.js';
 import { useTestDb, type TestTeacher } from './helpers.js';
 import { raw } from '../src/db/sql.js';
-import { PILOT, joinAs, newTeacher, startPresentation, usePilotDeck, wrongPayload } from './live_helpers.js';
+import { PILOT, joinAs, newTeacher, publicIdFor, startPresentation, usePilotDeck, wrongPayload } from './live_helpers.js';
 
 const t = useTestDb();
 let deck: RenderedDeck;
@@ -127,7 +127,7 @@ describe('end presentation (spec criterion 6)', () => {
     const ex = deck.slides[slide - 1]!.exercises[0]!;
     const answered = await student.call('POST', '/answers', {
       slide,
-      answers: [{ exerciseId: ex.id, payload: wrongPayload(ex) }],
+      answers: [{ exerciseId: await publicIdFor(t.current().db, id, ex.id), payload: wrongPayload(ex) }],
     });
     expect(answered.status).toBe(200);
     const db = t.current().db;
