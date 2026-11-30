@@ -61,6 +61,7 @@ describe('runMigrations', () => {
       'teachers', 'login_tokens', 'teacher_sessions',
       'presentations', 'participants', 'exercise_runs', 'answers', 'review_codes',
       'course_codes', 'course_decks', 'course_blocks', 'student_login_requests', 'student_sessions', 'school_years', 'name_signin_claims',
+      'deck_versions', 'agent_tokens',
     ]) {
       expect(names).toContain(name);
     }

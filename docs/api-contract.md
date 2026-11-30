@@ -77,8 +77,8 @@ edit all decks. Errors use the usual `{ error, message }` body.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), source ('import'\|'app'), courses (number of courses of non-archived school years that have the deck assigned)` |
-| GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, error?: {message, slide} }` (`error` = the stored markdown does not render) |
+| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), updatedVia ('teacher'\|'agent'), source ('import'\|'app'), courses (number of courses of non-archived school years that have the deck assigned)` |
+| GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, updatedVia, error?: {message, slide} }` (`error` = the stored markdown does not render) |
 | PUT | `/:slug/source` | `{ markdown, revision }` | `{ revision, title, slideCount, exerciseSlideCount, error?: { message, slide } }` |
 | POST | `/` | `{ title, folder? }` | 201 `DeckSummary` |
 | PATCH | `/:slug` | `{ title?, folder? }` | `DeckSummary` |
@@ -87,18 +87,32 @@ edit all decks. Errors use the usual `{ error, message }` body.
 | POST | `/:slug/render` | `{ markdown, slide }` | `{ html, css, kind, exercises, errors: [{ slide, message }] }` |
 | POST | `/:slug/assets` | multipart `file`, optional `path` | 201 `{ path, contentType, size }` |
 | DELETE | `/:slug/assets/<path>` | | 204 |
+| GET | `/:slug/versions` | | `[{ id, revision, title, slideCount, savedAt, savedBy (name or null), savedVia ('teacher'\|'agent') }]`, newest first |
+| GET | `/:slug/versions/:id` | | the same plus `markdown` |
+| POST | `/:slug/versions/:id/restore` | `{ revision }` | same as a save |
 
 **Save (`PUT source`).** `revision` is the revision the editor based its edit on. A slide with more than one exercise fence is
 an error on that slide (`error: { slide, message: "Slide n: only one exercise per slide (found k)." }`; stored anyway, like every other
 render error; the last good version keeps being served). Content that was never rejected
 (snapshots, older stored versions) still renders with several exercises on a slide, and student and teacher clients must keep handling that.
-- A different current revision gives `409 REVISION_CONFLICT` with `{ revision, updatedBy, updatedAt }` of the current
+- A different current revision gives `409 REVISION_CONFLICT` with `{ revision, updatedBy, updatedAt, updatedVia }` of the current
   state; nothing is written.
 - Markdown is stored **even if it does not render** (autosave never loses typing). The response then carries
   `error: { message, slide }` (`slide` = 1-based authoring slide, `null` for a deck-level problem); title and counts stay
   those of the last good version, the list shows `error`, and the deck keeps being served at its last good version.
 - Identical markdown does not bump the revision. A successful save sets `updated_by` to the teacher.
 - Over 1 MB (UTF-8 bytes): `413 PAYLOAD_TOO_LARGE`. Unknown/deleted deck: 404 `DECK_NOT_FOUND`.
+
+**History (`versions`, spec `docs/spec-agent-access.md` §3).** Every write sets `updatedVia` (`'teacher'` for the app and imports).
+Before a write replaces the markdown, the old state (markdown, title, counts, error, asset map, who and when) is stored as a
+version when the new write is by an agent, the old content was written by an agent, or the write is a restore; teacher saves over
+teacher content store nothing. This holds for saves, renames (title change), imports that update a deck, and restores. The newest 50
+versions per deck are kept. A folder-only move changes no markdown and leaves `updatedVia` as it is.
+- `GET versions[/:id]`: 404 `DECK_NOT_FOUND` for an unknown or deleted deck, 404 `VERSION_NOT_FOUND` for an unknown id or one of another deck.
+- `POST restore` writes a **new** revision (so a restore can be undone) attributed to the restoring teacher with `updatedVia: 'teacher'`.
+  A stale `revision` gives `409 REVISION_CONFLICT` (data as for a save). Image paths of the version that the deck no longer has
+  are mapped again (blobs are never deleted); existing paths are untouched. The markdown is rendered as strictly as a save only if the
+  version had a `parse_error`. A version whose markdown equals the current one creates no revision (the response has the current one).
 
 **Create / patch / delete / duplicate.**
 - `POST /` builds the deck from a template (front matter with `theme: spengergasse`, a `lead` title slide and one bullet slide

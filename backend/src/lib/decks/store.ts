@@ -15,6 +15,10 @@ export const MAX_ASSET_BYTES = 15 * 1024 * 1024; // MEDIUMBLOB holds 16 MB
 const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
 export type DeckSource = 'import' | 'app';
+/** Who wrote a deck's content: a teacher in the app (or an import) or a teacher's agent (docs/spec-agent-access.md). */
+export type DeckVia = 'teacher' | 'agent';
+/** Versions kept per deck. */
+const MAX_VERSIONS = 50;
 
 export interface DeckSummary {
   slug: string;
@@ -32,6 +36,7 @@ export interface DeckSummary {
   updatedAt: string;
   /** Display name of the teacher who saved last; null for an import. */
   updatedBy: string | null;
+  updatedVia: DeckVia;
   source: DeckSource;
   /** Courses of non-archived school years that have the deck assigned (filled by `list` and the route). */
   courses: number;
@@ -87,14 +92,63 @@ interface DeckRow {
   goodRevision: number | null;
   updatedAt: Date;
   updatedBy: string | null;
+  updatedVia: DeckVia;
   source: DeckSource;
+}
+
+/** The row of a deck as `keepVersion` needs it (FOR UPDATE reads select these columns). */
+interface StoredState {
+  id: number;
+  revision: number;
+  title: string;
+  markdown: string;
+  slideCount: number;
+  exerciseSlideCount: number;
+  parseError: string | null;
+  updatedAt: Date;
+  updatedById: number | null;
+  updatedVia: DeckVia;
+}
+
+export interface DeckVersionInfo {
+  id: number;
+  revision: number;
+  title: string;
+  slideCount: number;
+  savedAt: string;
+  /** Display name of the teacher who wrote this content; null for an import. */
+  savedBy: string | null;
+  savedVia: DeckVia;
+}
+
+interface VersionRow {
+  id: number;
+  revision: number;
+  title: string;
+  markdown: string;
+  slideCount: number;
+  savedAt: Date;
+  savedBy: string | null;
+  savedVia: DeckVia;
+}
+
+const VERSION_SQL = `
+  SELECT v.id, v.revision, v.title, v.markdown, v.slide_count AS slideCount, v.saved_at AS savedAt, t.display_name AS savedBy, v.saved_via AS savedVia
+  FROM deck_versions v LEFT JOIN teachers t ON t.id = v.saved_by
+`;
+
+// The list never needs the markdown.
+const VERSION_LIST_SQL = VERSION_SQL.replace('v.markdown, ', "'' AS markdown, ");
+
+function toVersionInfo(r: VersionRow): DeckVersionInfo {
+  return { id: Number(r.id), revision: Number(r.revision), title: r.title, slideCount: Number(r.slideCount), savedAt: new Date(r.savedAt).toISOString(), savedBy: r.savedBy, savedVia: r.savedVia };
 }
 
 const SUMMARY_SQL = `
   SELECT d.id, d.slug, d.folder, d.title, d.markdown, d.revision, d.slide_count AS slideCount,
          d.exercise_slide_count AS exerciseSlideCount, d.parse_error AS parseError,
          d.good_markdown AS goodMarkdown, d.good_revision AS goodRevision,
-         d.updated_at AS updatedAt, t.display_name AS updatedBy, d.source
+         d.updated_at AS updatedAt, t.display_name AS updatedBy, d.updated_via AS updatedVia, d.source
   FROM decks d LEFT JOIN teachers t ON t.id = d.updated_by
 `;
 // The summary never needs the markdown; list() selects this one.
@@ -113,6 +167,7 @@ function toSummary(r: DeckRow): DeckSummary {
     ...(r.parseError ? { error: r.parseError } : {}),
     updatedAt: new Date(r.updatedAt).toISOString(),
     updatedBy: r.updatedBy,
+    updatedVia: r.updatedVia,
     source: r.source,
     courses: 0,
   };
@@ -359,8 +414,9 @@ export class DeckStore {
     const by = input.updatedBy ?? null;
 
     const result = await db.begin(async (tx): Promise<UpsertDeckResult> => {
-      const rows = await tx<{ id: number; folder: string; markdown: string; revision: number; deletedAt: Date | null; title: string; slideCount: number; exerciseSlideCount: number }[]>`
-        SELECT id, folder, markdown, revision, deleted_at AS deletedAt, title, slide_count AS slideCount, exercise_slide_count AS exerciseSlideCount
+      const rows = await tx<(StoredState & { folder: string; deletedAt: Date | null })[]>`
+        SELECT id, folder, markdown, revision, deleted_at AS deletedAt, title, slide_count AS slideCount, exercise_slide_count AS exerciseSlideCount,
+               parse_error AS parseError, updated_at AS updatedAt, updated_by AS updatedById, updated_via AS updatedVia
         FROM decks WHERE slug = ${slug} FOR UPDATE
       `;
       const prev = rows[0];
@@ -388,11 +444,12 @@ export class DeckStore {
       if (same) return { id: prev.id, slug, revision: Number(prev.revision), created: false, changed: false, ...(error ? { error } : {}) };
 
       const revision = Number(prev.revision) + 1;
+      await this.keepVersion(tx, prev, 'teacher', false, now);
       await tx`
         UPDATE decks SET folder = ${folder}, title = ${title.slice(0, 200)}, markdown = ${markdown}, revision = ${revision},
                slide_count = ${slideCount}, exercise_slide_count = ${exerciseSlideCount}, parse_error = ${error},
                good_markdown = IF(${rendered !== null}, ${markdown}, good_markdown), good_revision = IF(${rendered !== null}, ${revision}, good_revision),
-               updated_at = ${now}, updated_by = ${by}, deleted_at = NULL, imported_hash = COALESCE(${importedHash}, imported_hash)
+               updated_at = ${now}, updated_by = ${by}, updated_via = 'teacher', deleted_at = NULL, imported_hash = COALESCE(${importedHash}, imported_hash)
         WHERE id = ${prev.id}
       `;
       await replaceAssets(tx, prev.id, files, assetMap, now);
@@ -482,6 +539,7 @@ export class DeckStore {
       assets: assets.map((a) => ({ path: a.path, contentType: a.contentType, size: Number(a.size) })),
       updatedAt: new Date(row.updatedAt).toISOString(),
       updatedBy: row.updatedBy,
+      updatedVia: row.updatedVia,
       ...(row.parseError ? { error: { message: row.parseError, slide: null } } : {}),
     };
   }
@@ -491,16 +549,17 @@ export class DeckStore {
    * REVISION_CONFLICT. Markdown that does not render is stored anyway (the error is returned and
    * kept in `parse_error`); identical markdown writes nothing.
    */
-  async saveSource(slug: string, markdown: string, revision: number, teacherId: number): Promise<SaveSourceResult> {
+  async saveSource(slug: string, markdown: string, revision: number, teacherId: number, via: DeckVia): Promise<SaveSourceResult> {
     if (Buffer.byteLength(markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
     const db = this.db();
     const themes = await this.loadThemes(db);
     const { rendered, error } = this.tryRender(slug, markdown, themes, true);
     const now = new Date(Math.floor(Date.now() / 1000) * 1000);
     return db.begin(async (tx): Promise<SaveSourceResult> => {
-      const rows = await tx<(DeckRow & { updatedByName: string | null })[]>`
+      const rows = await tx<(StoredState & { updatedByName: string | null })[]>`
         SELECT d.id, d.markdown, d.revision, d.title, d.slide_count AS slideCount, d.exercise_slide_count AS exerciseSlideCount,
-               d.updated_at AS updatedAt, t.display_name AS updatedByName
+               d.parse_error AS parseError, d.updated_at AS updatedAt, d.updated_by AS updatedById, d.updated_via AS updatedVia,
+               t.display_name AS updatedByName
         FROM decks d LEFT JOIN teachers t ON t.id = d.updated_by
         WHERE d.slug = ${slug} AND d.deleted_at IS NULL FOR UPDATE
       `;
@@ -511,6 +570,7 @@ export class DeckStore {
           revision: Number(prev.revision),
           updatedBy: prev.updatedByName,
           updatedAt: new Date(prev.updatedAt).toISOString(),
+          updatedVia: prev.updatedVia,
         });
       }
       // On an error the summary keeps describing the last good version.
@@ -527,21 +587,129 @@ export class DeckStore {
         `;
         return result(revision);
       }
+      await this.keepVersion(tx, prev, via, false, now);
       await tx`
         UPDATE decks SET markdown = ${markdown}, revision = ${revision + 1}, title = ${title.slice(0, 200)},
                slide_count = ${slideCount}, exercise_slide_count = ${exerciseSlideCount}, parse_error = ${error?.message ?? null},
                good_markdown = IF(${rendered !== null}, ${markdown}, good_markdown), good_revision = IF(${rendered !== null}, ${revision + 1}, good_revision),
-               updated_at = ${now}, updated_by = ${teacherId}
+               updated_at = ${now}, updated_by = ${teacherId}, updated_via = ${via}
         WHERE id = ${prev.id}
       `;
       return result(revision + 1);
     });
   }
 
+  // ---- History (docs/spec-agent-access.md §3) ----
+
+  /** The versions of a deck, newest first; null for an unknown or deleted deck. */
+  async listVersions(slug: string): Promise<DeckVersionInfo[] | null> {
+    const deck = await this.liveDeckId(slug);
+    if (deck === null) return null;
+    const rows = await this.db()<VersionRow[]>`${rawSql(VERSION_LIST_SQL)} WHERE v.deck_id = ${deck} ORDER BY v.revision DESC`;
+    return rows.map((r) => toVersionInfo(r));
+  }
+
+  /** One version with its markdown; null when the deck is unknown or deleted or the version belongs to another deck. */
+  async getVersion(slug: string, versionId: number): Promise<(DeckVersionInfo & { markdown: string }) | null> {
+    const deck = await this.liveDeckId(slug);
+    if (deck === null || !Number.isInteger(versionId) || versionId < 1) return null;
+    const rows = await this.db()<VersionRow[]>`${rawSql(VERSION_SQL)} WHERE v.deck_id = ${deck} AND v.id = ${versionId}`;
+    return rows[0] ? { ...toVersionInfo(rows[0]), markdown: rows[0].markdown } : null;
+  }
+
+  /**
+   * Makes a stored version the current content again, as a new revision on top of `revision` (so a restore can
+   * be undone too). Images of the version that the deck no longer has are mapped again; existing paths stay as
+   * they are. Markdown equal to the current one writes no revision (images are still re-mapped). 404 for an
+   * unknown deck or version, 409 REVISION_CONFLICT for a stale revision.
+   */
+  async restoreVersion(slug: string, versionId: number, revision: number, teacherId: number): Promise<SaveSourceResult> {
+    const db = this.db();
+    const themes = await this.loadThemes(db);
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+    return db.begin(async (tx): Promise<SaveSourceResult> => {
+      const rows = SLUG_PATTERN.test(slug)
+        ? await tx<(StoredState & { updatedByName: string | null })[]>`
+            SELECT d.id, d.markdown, d.revision, d.title, d.slide_count AS slideCount, d.exercise_slide_count AS exerciseSlideCount,
+                   d.parse_error AS parseError, d.updated_at AS updatedAt, d.updated_by AS updatedById, d.updated_via AS updatedVia,
+                   t.display_name AS updatedByName
+            FROM decks d LEFT JOIN teachers t ON t.id = d.updated_by
+            WHERE d.slug = ${slug} AND d.deleted_at IS NULL FOR UPDATE
+          `
+        : [];
+      const prev = rows[0];
+      if (!prev) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+      const versions = Number.isInteger(versionId) && versionId > 0
+        ? await tx<{ markdown: string; assets: unknown; parseError: string | null }[]>`
+            SELECT markdown, assets, parse_error AS parseError FROM deck_versions WHERE id = ${versionId} AND deck_id = ${prev.id}
+          `
+        : [];
+      const version = versions[0];
+      if (!version) throw new AppError(404, 'VERSION_NOT_FOUND', 'No such version.');
+      if (Number(prev.revision) !== revision) {
+        throw new AppError(409, 'REVISION_CONFLICT', 'The deck was changed by someone else.', {
+          revision: Number(prev.revision),
+          updatedBy: prev.updatedByName,
+          updatedAt: new Date(prev.updatedAt).toISOString(),
+          updatedVia: prev.updatedVia,
+        });
+      }
+      const markdown = version.markdown;
+      // Restoring is not an edit: a version that was stored rejected stays rejected, a legacy one stays valid.
+      const { rendered, error } = this.tryRender(slug, markdown, themes, version.parseError !== null);
+      const title = rendered ? rendered.title : prev.title;
+      const slideCount = rendered ? rendered.slides.filter((s) => s.kind !== 'dashboard').length : Number(prev.slideCount);
+      const exerciseSlideCount = rendered ? rendered.slides.filter((s) => s.kind === 'exercise').length : Number(prev.exerciseSlideCount);
+      const result = (rev: number): SaveSourceResult => ({ revision: rev, title, slideCount, exerciseSlideCount, ...(error ? { error } : {}) });
+      const changed = prev.markdown !== markdown;
+      if (changed) await this.keepVersion(tx, prev, 'teacher', true, now);
+      // Missing images only: the blobs are never deleted, so the mapping can always be restored.
+      const wanted = (typeof version.assets === 'string' ? JSON.parse(version.assets) : version.assets) as Record<string, string>;
+      for (const [p, sha] of Object.entries(wanted)) {
+        await tx`INSERT IGNORE INTO deck_assets (deck_id, path, sha256) VALUES (${prev.id}, ${p}, ${sha})`;
+      }
+      if (!changed) return result(revision);
+      await tx`
+        UPDATE decks SET markdown = ${markdown}, revision = ${revision + 1}, title = ${title.slice(0, 200)},
+               slide_count = ${slideCount}, exercise_slide_count = ${exerciseSlideCount}, parse_error = ${error?.message ?? null},
+               good_markdown = IF(${rendered !== null}, ${markdown}, good_markdown), good_revision = IF(${rendered !== null}, ${revision + 1}, good_revision),
+               updated_at = ${now}, updated_by = ${teacherId}, updated_via = 'teacher'
+        WHERE id = ${prev.id}
+      `;
+      return result(revision + 1);
+    });
+  }
+
+  private async liveDeckId(slug: string): Promise<number | null> {
+    if (!SLUG_PATTERN.test(slug)) return null;
+    const rows = await this.db()<{ id: number }[]>`SELECT id FROM decks WHERE slug = ${slug} AND deleted_at IS NULL`;
+    return rows[0] ? Number(rows[0].id) : null;
+  }
+
+  /**
+   * Called inside the transaction that replaces a deck's markdown, with the deck row locked and not yet
+   * changed: stores the OLD state as a version when the new write is by an agent, the old content was written by
+   * an agent, or the write is a restore. Teacher saves over teacher content store nothing. A revision that is
+   * already stored stays as it is. Only the newest MAX_VERSIONS are kept.
+   */
+  private async keepVersion(tx: TransactionSQL, old: StoredState, newVia: DeckVia, restore: boolean, now: Date): Promise<void> {
+    if (newVia !== 'agent' && old.updatedVia !== 'agent' && !restore) return;
+    const assets: Record<string, string> = {};
+    for (const a of await tx<{ path: string; sha256: string }[]>`SELECT path, sha256 FROM deck_assets WHERE deck_id = ${old.id}`) assets[a.path] = a.sha256;
+    await tx`
+      INSERT INTO deck_versions (deck_id, revision, title, markdown, assets, slide_count, exercise_slide_count, parse_error, saved_at, saved_by, saved_via, created_at)
+      VALUES (${old.id}, ${old.revision}, ${old.title}, ${old.markdown}, ${JSON.stringify(assets)}, ${Number(old.slideCount)}, ${Number(old.exerciseSlideCount)},
+              ${old.parseError}, ${old.updatedAt}, ${old.updatedById}, ${old.updatedVia}, ${now})
+      ON DUPLICATE KEY UPDATE id = id
+    `;
+    const cut = await tx<{ revision: number }[]>`SELECT revision FROM deck_versions WHERE deck_id = ${old.id} ORDER BY revision DESC LIMIT 1 OFFSET ${MAX_VERSIONS - 1}`;
+    if (cut[0]) await tx`DELETE FROM deck_versions WHERE deck_id = ${old.id} AND revision < ${Number(cut[0].revision)}`;
+  }
+
   /** Creates a deck from the template (title slide and one bullet slide) with a fresh, unique slug. */
-  async createDeck(input: { title: string; folder: string; teacherId: number }): Promise<DeckSummary> {
+  async createDeck(input: { title: string; folder: string; teacherId: number; via: DeckVia }): Promise<DeckSummary> {
     const markdown = deckTemplate(input.title);
-    return this.insertNewDeck(slugFor(input.folder, input.title), input.folder, input.title, markdown, input.teacherId, null);
+    return this.insertNewDeck(slugFor(input.folder, input.title), input.folder, input.title, markdown, input.teacherId, input.via, null);
   }
 
   /** Copies the deck (markdown and asset mapping; blobs are shared) as "Kopie von …". Null for an unknown deck. */
@@ -552,18 +720,20 @@ export class DeckStore {
     const src = rows[0];
     if (!src) return null;
     const title = `${COPY_PREFIX}${src.title}`.slice(0, 200);
-    return this.insertNewDeck(`${slug}-kopie`, src.folder, title, withTitle(src.markdown, title), teacherId, src.id, src.parseError !== null);
+    return this.insertNewDeck(`${slug}-kopie`, src.folder, title, withTitle(src.markdown, title), teacherId, 'teacher', src.id, src.parseError !== null);
   }
 
   /** Renames and/or moves a deck. A new title is written into the front matter (a revision); the slug never changes. Null for an unknown deck. */
-  async updateDeckMeta(slug: string, patch: { title?: string; folder?: string }, teacherId: number): Promise<DeckSummary | null> {
+  async updateDeckMeta(slug: string, patch: { title?: string; folder?: string }, teacherId: number, via: DeckVia): Promise<DeckSummary | null> {
     if (!SLUG_PATTERN.test(slug)) return null;
     const db = this.db();
     const themes = await this.loadThemes(db);
     const now = new Date(Math.floor(Date.now() / 1000) * 1000);
     const found = await db.begin(async (tx) => {
-      const rows = await tx<{ id: number; folder: string; title: string; markdown: string; revision: number; parseError: string | null }[]>`
-        SELECT id, folder, title, markdown, revision, parse_error AS parseError FROM decks WHERE slug = ${slug} AND deleted_at IS NULL FOR UPDATE
+      const rows = await tx<(StoredState & { folder: string })[]>`
+        SELECT id, folder, title, markdown, revision, slide_count AS slideCount, exercise_slide_count AS exerciseSlideCount, parse_error AS parseError,
+               updated_at AS updatedAt, updated_by AS updatedById, updated_via AS updatedVia
+        FROM decks WHERE slug = ${slug} AND deleted_at IS NULL FOR UPDATE
       `;
       const prev = rows[0];
       if (!prev) return false;
@@ -572,16 +742,18 @@ export class DeckStore {
         const markdown = withTitle(prev.markdown, patch.title);
         // Renaming is not an edit: a legacy deck stays valid, a rejected one stays rejected.
         const { rendered, error } = this.tryRender(slug, markdown, themes, prev.parseError !== null);
+        await this.keepVersion(tx, prev, via, false, now);
         await tx`
           UPDATE decks SET folder = ${folder}, title = ${(rendered ? rendered.title : patch.title).slice(0, 200)}, markdown = ${markdown},
                  revision = ${Number(prev.revision) + 1}, parse_error = ${error?.message ?? null},
                  good_markdown = IF(${rendered !== null}, ${markdown}, good_markdown), good_revision = IF(${rendered !== null}, ${Number(prev.revision) + 1}, good_revision),
                  slide_count = IF(${rendered !== null}, ${rendered ? rendered.slides.filter((s) => s.kind !== 'dashboard').length : 0}, slide_count),
                  exercise_slide_count = IF(${rendered !== null}, ${rendered ? rendered.slides.filter((s) => s.kind === 'exercise').length : 0}, exercise_slide_count),
-                 updated_at = ${now}, updated_by = ${teacherId}
+                 updated_at = ${now}, updated_by = ${teacherId}, updated_via = ${via}
           WHERE id = ${prev.id}
         `;
       } else if (folder !== prev.folder) {
+        // No markdown changes, so updated_via stays: the content is still the agent's.
         await tx`UPDATE decks SET folder = ${folder}, updated_at = ${now}, updated_by = ${teacherId} WHERE id = ${prev.id}`;
       }
       return true;
@@ -708,7 +880,7 @@ export class DeckStore {
   }
 
   /** Inserts a new app deck under the first free slug (`base`, `base-2`, ...; deleted decks keep theirs); copies the assets of `copyAssetsFrom`. */
-  private async insertNewDeck(base: string, folder: string, title: string, markdown: string, teacherId: number, copyAssetsFrom: number | null, strict = true): Promise<DeckSummary> {
+  private async insertNewDeck(base: string, folder: string, title: string, markdown: string, teacherId: number, via: DeckVia, copyAssetsFrom: number | null, strict = true): Promise<DeckSummary> {
     const db = this.db();
     const themes = await this.loadThemes(db);
     const now = new Date(Math.floor(Date.now() / 1000) * 1000);
@@ -722,9 +894,9 @@ export class DeckStore {
         await db.begin(async (tx) => {
           const res = await tx`
             INSERT INTO decks (slug, folder, title, markdown, revision, slide_count, exercise_slide_count, parse_error,
-                               good_markdown, good_revision, created_at, created_by, updated_at, updated_by, source)
+                               good_markdown, good_revision, created_at, created_by, updated_at, updated_by, updated_via, source)
             VALUES (${slug}, ${folder}, ${(rendered ? rendered.title : title).slice(0, 200)}, ${markdown}, 1, ${slideCount}, ${exerciseSlideCount},
-                    ${error?.message ?? null}, ${rendered ? markdown : null}, ${rendered ? 1 : null}, ${now}, ${teacherId}, ${now}, ${teacherId}, 'app')
+                    ${error?.message ?? null}, ${rendered ? markdown : null}, ${rendered ? 1 : null}, ${now}, ${teacherId}, ${now}, ${teacherId}, ${via}, 'app')
           `;
           if (copyAssetsFrom !== null) {
             await tx`INSERT INTO deck_assets (deck_id, path, sha256) SELECT ${res.lastInsertRowid}, path, sha256 FROM deck_assets WHERE deck_id = ${copyAssetsFrom}`;
@@ -808,6 +980,7 @@ export interface DeckSourceInfo {
   assets: DeckAssetInfo[];
   updatedAt: string;
   updatedBy: string | null;
+  updatedVia: DeckVia;
   /** Set when the stored markdown does not render (the slide number is only known right after a save). */
   error?: { message: string; slide: number | null };
 }

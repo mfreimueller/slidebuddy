@@ -5,10 +5,10 @@ import type { Exercise } from './exercises.js';
 import type { SlideKind } from './decks/parse.js';
 import type { ParticipantView } from './participants.js';
 import type { RunPhase } from './answers.js';
-import type { DeckAssetInfo, DeckSourceInfo, DeckSummary, SaveSourceResult } from './decks/store.js';
+import type { DeckAssetInfo, DeckSourceInfo, DeckSummary, DeckVersionInfo, DeckVia, SaveSourceResult } from './decks/store.js';
 import type { SlideError, SlidePreview } from './decks/preview.js';
 
-export type { DeckAssetInfo, DeckSourceInfo, DeckSummary, SaveSourceResult, SlideError };
+export type { DeckAssetInfo, DeckSourceInfo, DeckSummary, DeckVersionInfo, DeckVia, SaveSourceResult, SlideError };
 export type { SlideKind, PublicExercise, AnswerPayload, Exercise, ParticipantView, RunPhase };
 
 /** Error body of every failing request (AppError); some errors add extra fields. */
@@ -371,7 +371,19 @@ export interface RevisionConflictBody extends ApiError {
   revision: number;
   updatedBy: string | null;
   updatedAt: string;
+  updatedVia: DeckVia;
 }
+/** GET /api/teacher/decks/:slug/versions: newest first. */
+export type DeckVersionsResponse = DeckVersionInfo[];
+/** GET /api/teacher/decks/:slug/versions/:id */
+export type DeckVersionResponse = DeckVersionInfo & { markdown: string };
+/** POST /api/teacher/decks/:slug/versions/:id/restore body. */
+export interface RestoreDeckVersionRequest {
+  /** The deck's current revision. */
+  revision: number;
+}
+/** POST /api/teacher/decks/:slug/versions/:id/restore: like a save (a new revision). */
+export type RestoreDeckVersionResponse = SaveSourceResult;
 /** POST /api/teacher/decks body. */
 export interface CreateDeckRequest {
   title: string;

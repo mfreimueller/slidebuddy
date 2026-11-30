@@ -55,12 +55,35 @@ teacherDeckRoutes.put('/:slug/source', async (c) => {
   limitBody(c, 2 * MAX_MARKDOWN_BYTES);
   const body = await parseJson(c, z.object({ markdown: z.string(), revision: z.number().int().min(0) }));
   if (Buffer.byteLength(body.markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
-  return c.json(await getDeckStore().saveSource(c.req.param('slug'), body.markdown, body.revision, c.get('teacher').id));
+  return c.json(await getDeckStore().saveSource(c.req.param('slug'), body.markdown, body.revision, c.get('teacher').id, 'teacher'));
+});
+
+// ---- History (docs/spec-agent-access.md §3.4) ----
+
+/** The numeric id of a version in the path; anything else is no version. */
+function versionId(c: Context): number {
+  const raw = c.req.param('versionId') ?? '';
+  if (!/^[1-9][0-9]{0,9}$/.test(raw)) throw new AppError(404, 'VERSION_NOT_FOUND', 'No such version.');
+  return Number(raw);
+}
+
+teacherDeckRoutes.get('/:slug/versions', async (c) => c.json(deckOr404(await getDeckStore().listVersions(c.req.param('slug')))));
+
+teacherDeckRoutes.get('/:slug/versions/:versionId', async (c) => {
+  const version = await getDeckStore().getVersion(c.req.param('slug'), versionId(c));
+  if (!version) throw new AppError(404, 'VERSION_NOT_FOUND', 'No such deck or version.');
+  return c.json(version);
+});
+
+teacherDeckRoutes.post('/:slug/versions/:versionId/restore', async (c) => {
+  const id = versionId(c);
+  const body = await parseJson(c, z.object({ revision: z.number().int().min(0) }));
+  return c.json(await getDeckStore().restoreVersion(c.req.param('slug'), id, body.revision, c.get('teacher').id));
 });
 
 teacherDeckRoutes.post('/', async (c) => {
   const body = await parseJson(c, z.object({ title: titleSchema, folder: folderSchema.default('') }));
-  const deck = await getDeckStore().createDeck({ ...body, teacherId: c.get('teacher').id });
+  const deck = await getDeckStore().createDeck({ ...body, teacherId: c.get('teacher').id, via: 'teacher' });
   return c.json(deck, 201);
 });
 
@@ -68,7 +91,7 @@ teacherDeckRoutes.patch('/:slug', async (c) => {
   const body = await parseJson(c, z.object({ title: titleSchema.optional(), folder: folderSchema.optional() }));
   if (body.title === undefined && body.folder === undefined) throw new AppError(400, 'VALIDATION', 'body: give a title and/or a folder.');
   const store = getDeckStore();
-  const deck = deckOr404(await store.updateDeckMeta(c.req.param('slug'), body, c.get('teacher').id));
+  const deck = deckOr404(await store.updateDeckMeta(c.req.param('slug'), body, c.get('teacher').id, 'teacher'));
   const isLive = liveCoursePredicate();
   return c.json({ ...deck, courses: (await store.courseIdsOf(deck.slug)).filter(isLive).length });
 });

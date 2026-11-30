@@ -142,13 +142,13 @@ describe('last good version survives a restart', () => {
     await seedDeck('restart', BAD);
     expect((await goodRow())[0]).toEqual({ goodMarkdown: GOOD, goodRevision: 1 });
     const edited = GOOD.replace('Good deck', 'Edited');
-    const saved = await store().saveSource('restart', edited, 2, teacher.id);
+    const saved = await store().saveSource('restart', edited, 2, teacher.id, 'teacher');
     expect(saved.revision).toBe(3);
     expect((await goodRow())[0]).toEqual({ goodMarkdown: edited, goodRevision: 3 });
-    expect((await store().saveSource('restart', BAD, 3, teacher.id)).error).toBeDefined();
+    expect((await store().saveSource('restart', BAD, 3, teacher.id, 'teacher')).error).toBeDefined();
     expect((await goodRow())[0]).toEqual({ goodMarkdown: edited, goodRevision: 3 });
     // Created and duplicated decks start with a good version.
-    const created = await store().createDeck({ title: 'Fresh', folder: 'F', teacherId: teacher.id });
+    const created = await store().createDeck({ title: 'Fresh', folder: 'F', teacherId: teacher.id, via: 'teacher' });
     const [c] = await t.current().db<{ g: string | null }[]>`SELECT good_markdown AS g FROM decks WHERE slug = ${created.slug}`;
     expect(c?.g).toContain('# Fresh');
     const dup = await store().duplicateDeck(created.slug, teacher.id);
@@ -156,7 +156,7 @@ describe('last good version survives a restart', () => {
     expect(d).toMatchObject({ r: 1 });
     expect(d?.g).toContain('Kopie von Fresh');
     // A title rewrite that renders moves the good version along.
-    await store().updateDeckMeta(created.slug, { title: 'Renamed' }, teacher.id);
+    await store().updateDeckMeta(created.slug, { title: 'Renamed' }, teacher.id, 'teacher');
     const [m] = await t.current().db<{ g: string | null; r: number | null }[]>`SELECT good_markdown AS g, good_revision AS r FROM decks WHERE slug = ${created.slug}`;
     expect(m).toMatchObject({ r: 2 });
     expect(m?.g).toContain('Renamed');
