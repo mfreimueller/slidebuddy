@@ -17,6 +17,9 @@ export type Exercise =
 	/** Never graded: students write free text (`input: 'text'`) or only tap Done (`'none'`). */
 	| { id: string; type: 'open'; title: string; prompt: string; input: 'text' | 'none'; placeholder?: string };
 
+/** Who wrote the current content of a deck: the teacher app (or an import), or a teacher's agent. */
+export type DeckVia = 'teacher' | 'agent';
+
 export interface DeckSummary {
 	slug: string;
 	/** Display folder of the deck, e.g. POS/3xHIF (parent path of the deck folder) (same as `folder`). */
@@ -33,6 +36,7 @@ export interface DeckSummary {
 	updatedAt: string;
 	/** Display name of the teacher who saved last; null for an import. */
 	updatedBy: string | null;
+	updatedVia: DeckVia;
 	source: 'import' | 'app';
 	/** Courses of non-archived school years that have the deck assigned. */
 	courses: number;
@@ -60,6 +64,7 @@ export interface DeckSourceResponse {
 	assets: DeckAssetInfo[];
 	updatedAt: string;
 	updatedBy: string | null;
+	updatedVia: DeckVia;
 	error?: DeckParseError;
 }
 
@@ -77,7 +82,23 @@ export interface RevisionConflictData {
 	revision: number;
 	updatedBy: string | null;
 	updatedAt: string;
+	updatedVia: DeckVia;
 }
+
+/** GET /teacher/decks/:slug/versions: newest first. */
+export interface DeckVersionInfo {
+	id: number;
+	revision: number;
+	title: string;
+	slideCount: number;
+	savedAt: string;
+	/** Display name of the teacher who wrote this content; null for an import. */
+	savedBy: string | null;
+	savedVia: DeckVia;
+}
+
+/** GET /teacher/decks/:slug/versions/:id */
+export type DeckVersion = DeckVersionInfo & { markdown: string };
 
 /** POST /teacher/decks/:slug/render */
 export interface RenderSlideResponse {

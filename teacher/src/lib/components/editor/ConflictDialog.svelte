@@ -17,7 +17,11 @@
 
 	// The dialog cannot be dismissed: the only way out is "Reload".
 	let open = $derived(session.saveState === 'conflict');
-	const name = $derived(session.conflict?.updatedBy ?? t.editor.conflict.someone);
+	const text = $derived(
+		session.conflict?.updatedVia === 'agent'
+			? t.editor.conflict.agentText(session.conflict.updatedBy)
+			: t.editor.conflict.text(session.conflict?.updatedBy ?? t.editor.conflict.someone)
+	);
 
 	async function reload() {
 		busy = true;
@@ -43,7 +47,7 @@
 </script>
 
 <Dialog {open} dismissible={false} title={t.editor.conflict.title} width={640}>
-	<p class="t-body-m"><strong>{t.editor.conflict.text(name)}</strong></p>
+	<p class="t-body-m"><strong>{text}</strong></p>
 	<p class="t-body-m">{t.editor.conflict.explain}</p>
 	<div class="unsaved">
 		<label class="t-label-s" for="{uid}-md">{t.editor.conflict.unsaved}</label>

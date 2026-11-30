@@ -17,6 +17,7 @@ const deck = (
   revision: 1,
   updatedAt: "2026-01-01T00:00:00Z",
   updatedBy: null,
+  updatedVia: "teacher",
   source: "import",
   courses: 0,
 });

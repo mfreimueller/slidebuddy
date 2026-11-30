@@ -5,6 +5,7 @@
 	import Button from '#lib/components/Button.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import DeckFormDialog from '#lib/components/decks/DeckFormDialog.svelte';
+	import DeckHistoryDialog from '#lib/components/decks/DeckHistoryDialog.svelte';
 	import DeckRow from '#lib/components/decks/DeckRow.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -24,6 +25,8 @@
 	let formOpen = $state(false);
 	let formMode = $state<'new' | 'rename' | 'folder'>('new');
 	let formDeck = $state<DeckSummary | null>(null);
+	let historyOpen = $state(false);
+	let historyDeck = $state<DeckSummary | null>(null);
 	let deleteOpen = $state(false);
 	let deleteDeck = $state<DeckSummary | null>(null);
 	let deleting = $state(false);
@@ -151,6 +154,10 @@
 							onduplicate={() => duplicate(deck)}
 							onrename={() => openForm('rename', deck)}
 							onfolder={() => openForm('folder', deck)}
+							onhistory={() => {
+								historyDeck = deck;
+								historyOpen = true;
+							}}
 							ondownload={(kind) => save(downloadDeck(deck.slug, kind))}
 							ondelete={() => {
 								deleteDeck = deck;
@@ -171,6 +178,7 @@
 {/if}
 
 <DeckFormDialog bind:open={formOpen} mode={formMode} deck={formDeck} defaultFolder={formMode === 'new' && folder ? folder : ''} ondone={load} />
+<DeckHistoryDialog bind:open={historyOpen} deck={historyDeck ? (listing?.decks.find((d) => d.slug === historyDeck?.slug) ?? historyDeck) : null} ondone={load} />
 <ConfirmDialog
 	bind:open={deleteOpen}
 	title={t.decks.deleteTitle}

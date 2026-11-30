@@ -15,10 +15,11 @@
 		onduplicate: () => void;
 		onrename: () => void;
 		onfolder: () => void;
+		onhistory: () => void;
 		ondownload: (kind: 'md' | 'zip') => void;
 		ondelete: () => void;
 	}
-	let { deck, live, starting, onpresent, onduplicate, onrename, onfolder, ondownload, ondelete }: Props = $props();
+	let { deck, live, starting, onpresent, onduplicate, onrename, onfolder, onhistory, ondownload, ondelete }: Props = $props();
 
 	let menuOpen = $state(false);
 	let menuPos = $state({ x: 0, y: 0 });
@@ -26,6 +27,7 @@
 		{ label: t.decks.duplicate, onselect: onduplicate },
 		{ label: t.decks.rename, onselect: onrename },
 		{ label: t.decks.changeFolder, onselect: onfolder },
+		{ label: t.decks.versions.menu, onselect: onhistory },
 		{ label: t.decks.downloadMd, onselect: () => ondownload('md') },
 		{ label: t.decks.downloadZip, onselect: () => ondownload('zip') },
 		{ label: t.decks.delete, danger: true, onselect: ondelete }
@@ -41,7 +43,9 @@
 	const edited = $derived(
 		deck.source === 'import' && deck.updatedBy === null
 			? t.decks.imported(relativeTime(deck.updatedAt))
-			: t.decks.editedBy(relativeTime(deck.updatedAt), deck.updatedBy)
+			: deck.updatedVia === 'agent'
+				? t.decks.editedByAgent(relativeTime(deck.updatedAt), deck.updatedBy)
+				: t.decks.editedBy(relativeTime(deck.updatedAt), deck.updatedBy)
 	);
 	const unloadable = $derived(!!deck.error && deck.slideCount === 0);
 </script>
