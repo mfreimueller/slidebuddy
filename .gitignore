@@ -11,3 +11,6 @@ coverage
 .idea
 .deploy.env
 .claude/worktrees
+
+# SlideBuddy CLI working copies (state, base, previews)
+.slidebuddy/

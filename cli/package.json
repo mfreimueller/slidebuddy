@@ -1,0 +1,10 @@
+{
+  "name": "slidebuddy-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Edit SlideBuddy decks as local files (agent access, docs/spec-agent-access.md section 4).",
+  "bin": { "slidebuddy": "slidebuddy.mjs" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.mjs" }
+}

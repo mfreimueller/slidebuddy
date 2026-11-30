@@ -30,7 +30,7 @@ Order: 1 → 2 → then 3 and 4 in parallel → 5 → 6. Deploy 1-3 together; cr
 - Accept: every row of §4.3 tested against a fake HTTP server, including path traversal, https rule, changed image,
   suffixed upload, retry after a failed PUT, merge with and without conflict, `--allow-shift`; a live run against
   the local backend.
-- Verify: `node --test cli/`
+- Verify: `cd cli && npm test`
 
 ## 5. Skill — spec §5
 - Files: `.claude/skills/manage-decks/SKILL.md`, pointer in `create-deck-exercises/SKILL.md`.

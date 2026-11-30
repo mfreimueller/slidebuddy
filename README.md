@@ -47,6 +47,27 @@ students are pulled in.
 | `teacher/` | Teacher SPA (decks, control panel, presenter view, review codes) | Uberspace or similar (`<your domain>`) |
 | `student/` | Student SPA (join, gated slide viewer, exercises, review + PDF) | GitHub Pages (`<owner>.github.io/slidebuddy`) |
 
+## CLI for agents (`cli/`)
+
+`slidebuddy` pulls a deck into a folder, lets you (or Claude Code) edit it as plain files and pushes it back
+(spec: [`docs/spec-agent-access.md`](docs/spec-agent-access.md) §4). Node >= 20, no dependencies.
+
+```bash
+node cli/slidebuddy.mjs help                 # or: cd cli && npm link, or alias slidebuddy='node /path/to/cli/slidebuddy.mjs'
+# on the server: npm run agent-token create you@school.edu "laptop"   (prints the token once)
+echo "$TOKEN" | slidebuddy login https://your.domain    # the token is read from stdin, never an argument
+slidebuddy list
+slidebuddy pull my-deck && cd my-deck                   # or: slidebuddy new --title "New deck"
+# edit deck.md and images/, then
+slidebuddy check && slidebuddy preview --all            # PNGs in .slidebuddy/preview/ (needs Chrome, CHROME_PATH)
+slidebuddy push                                         # server changed? pull --merge, resolve markers, push again
+```
+
+The config (`~/.config/slidebuddy/config.json`, mode 0600) holds the token; `SLIDEBUDDY_URL` / `SLIDEBUDDY_TOKEN`
+override it. Agents cannot delete, rename or assign decks; every version they replace is kept in the deck history.
+**Working copies contain the exercise solutions**: keep them out of public repositories (`.slidebuddy/` is ignored).
+Tests: `node --test cli/test/*.test.mjs` (`node --test cli/` does not find them on Node 22).
+
 ## Local development
 
 ```bash
