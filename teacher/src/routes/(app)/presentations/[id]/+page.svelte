@@ -241,6 +241,12 @@
 				</section>
 			{/if}
 
+			{#if ps.course}
+				<section class="card">
+					<NameSigninToggle courseId={ps.course.id} plain />
+				</section>
+			{/if}
+
 			<section class="card">
 				<h2 class="t-h3">{t.control.connected}</h2>
 				<p class="t-body-s muted">{t.control.onlineJoined(online, people.length)}</p>

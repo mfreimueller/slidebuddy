@@ -5,6 +5,7 @@
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import type { CourseDetailResponse, NameSigninResponse } from '#lib/types.js';
 	import Button from '../Button.svelte';
+	import NameSigninRequests from './NameSigninRequests.svelte';
 
 	interface Props {
 		courseId: string;
@@ -12,8 +13,12 @@
 		until?: string | null;
 		/** Archived courses cannot open it; the toggle is hidden. Loaded with `until` when undefined. */
 		archived?: boolean;
+		/** No separator line above, for use inside a card of its own. */
+		plain?: boolean;
+		/** Called after a request was approved (the students list may have changed). */
+		onapproved?: () => void;
 	}
-	let { courseId, until = $bindable(), archived = $bindable(false) }: Props = $props();
+	let { courseId, until = $bindable(), archived = $bindable(false), plain = false, onapproved }: Props = $props();
 
 	let now = $state(Date.now());
 	let busy = $state(false);
@@ -64,7 +69,7 @@
 </script>
 
 {#if !archived && until !== undefined}
-	<div class="box">
+	<div class="box" class:plain>
 		{#if open && until}
 			<p class="t-label-m">
 				{t.nameSignin.openUntil(clockTime(until))}
@@ -76,6 +81,7 @@
 		{/if}
 		<p class="t-body-s muted">{t.nameSignin.hint}</p>
 		{#if error}<p class="t-body-s err" role="alert">{error}</p>{/if}
+		{#if open}<NameSigninRequests {courseId} {onapproved} />{/if}
 	</div>
 {/if}
 
@@ -87,6 +93,10 @@
 		gap: var(--space-2);
 		padding-top: var(--space-3);
 		border-top: var(--border-width-thin) solid var(--color-border-default);
+	}
+	.box.plain {
+		padding-top: 0;
+		border-top: 0;
 	}
 	.left {
 		font-variant-numeric: tabular-nums;

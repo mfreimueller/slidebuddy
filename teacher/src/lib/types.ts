@@ -343,3 +343,17 @@ export interface CopyCourseDecksResponse {
 export interface NameSigninResponse {
 	until: string;
 }
+
+export interface NameSigninRequest {
+	id: number;
+	name: string;
+	email: string;
+	/** Two digits the student sees on their screen. */
+	confirmCode: string;
+	createdAt: string;
+}
+
+export interface NameSigninRequestsResponse {
+	until: string | null;
+	requests: NameSigninRequest[];
+}

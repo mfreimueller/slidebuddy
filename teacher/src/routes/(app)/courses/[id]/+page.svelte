@@ -93,6 +93,7 @@
 				bind:code={course.code}
 				bind:nameSigninUntil={course.nameSigninUntil}
 				{archived}
+				onapproved={load}
 			/>
 	</div>
 {:else}

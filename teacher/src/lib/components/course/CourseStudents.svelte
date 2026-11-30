@@ -19,11 +19,28 @@
 
 	let confirming = $state<CourseStudentState | null>(null);
 	let confirmOpen = $state(false);
+	let signingOut = $state<CourseStudentState | null>(null);
+	let signOutOpen = $state(false);
 	let busy = $state<string | null>(null);
 	let error = $state<string | null>(null);
 
 	const url = (s: CourseStudentState, action: 'revoke' | 'restore') =>
 		`/courses/${encodeURIComponent(courseId)}/students/${encodeURIComponent(s.email)}/${action}`;
+
+	async function signOut(s: CourseStudentState) {
+		busy = s.email;
+		error = null;
+		try {
+			await api(`/courses/${encodeURIComponent(courseId)}/students/${encodeURIComponent(s.email)}/sign-out`, { method: 'POST', body: {} });
+			signOutOpen = false;
+			await onchange();
+		} catch (e) {
+			signOutOpen = false;
+			error = errorText(e, t.students.signOutFailed);
+		} finally {
+			busy = null;
+		}
+	}
 
 	async function run(s: CourseStudentState, action: 'revoke' | 'restore') {
 		busy = s.email;
@@ -72,6 +89,17 @@
 							{#if access === 'revoked'}
 								<Button variant="secondary" loading={busy === s.email} onclick={() => run(s, 'restore')}>{t.students.restore}</Button>
 							{:else}
+								{#if access === 'signed-in'}
+									<Button
+										variant="ghost"
+										onclick={() => {
+											signingOut = s;
+											signOutOpen = true;
+										}}
+									>
+										{t.students.signOut}
+									</Button>
+								{/if}
 								<Button
 									variant="ghost"
 									onclick={() => {
@@ -89,6 +117,20 @@
 		</table>
 	</div>
 {/if}
+
+<Dialog bind:open={signOutOpen} title={t.students.signOutTitle} width={460}>
+	{#if signingOut}
+		<p class="t-body-m">
+			<strong>{signingOut.name}</strong> {t.students.signOutAfter}
+		</p>
+		<div class="dialog-actions">
+			<Button variant="ghost" onclick={() => (signOutOpen = false)}>{t.common.cancel}</Button>
+			<Button variant="danger" loading={busy === signingOut.email} onclick={() => signingOut && signOut(signingOut)}>
+				{t.students.signOutConfirm}
+			</Button>
+		</div>
+	{/if}
+</Dialog>
 
 <Dialog bind:open={confirmOpen} title={t.students.revokeTitle} width={460}>
 	{#if confirming}
@@ -146,6 +188,7 @@
 		margin-left: var(--space-2);
 	}
 	.act {
+		white-space: nowrap;
 		text-align: right;
 	}
 	.empty {
