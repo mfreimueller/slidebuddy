@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "lint": "tsc --noEmit",
     "teacher:add": "tsx --env-file-if-exists=.env src/scripts/add_teacher.ts",
+    "agent-token": "tsx --env-file-if-exists=.env src/scripts/agent_token.ts",
     "decks:import": "tsx --env-file-if-exists=.env src/scripts/import_decks.ts"
   },
   "dependencies": {

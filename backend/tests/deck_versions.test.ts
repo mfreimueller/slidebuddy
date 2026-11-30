@@ -131,15 +131,45 @@ describe('when a version is kept', () => {
     expect((await store().createDeck({ title: 'By teacher', folder: 'F', teacherId: tc.id, via: 'teacher' })).updatedVia).toBe('teacher');
   });
 
-  it('keeps the newest 50 versions per deck', async () => {
+  it('keeps the newest 50 versions per deck and the newest teacher-written one', async () => {
     const tc = await teacher();
     await seedDeck('k-prune', deckMd('# 0'));
+    await seedDeck('k-other', deckMd('# 0'));
+    await save('k-other', deckMd('# 1'), tc, 'agent');
     for (let i = 1; i <= 55; i++) await save('k-prune', deckMd(`# ${i}`), tc, 'agent');
     const list = await versions('k-prune');
-    expect(list).toHaveLength(50);
+    expect(list).toHaveLength(51);
     expect(list[0]!.revision).toBe(55);
     expect(list[49]!.revision).toBe(6);
+    expect(list[50]).toMatchObject({ revision: 1, savedVia: 'teacher' });
+    // Another deck is not affected.
+    expect((await versions('k-other')).map((v) => v.revision)).toEqual([1]);
+    // The protected version restores byte-identically.
+    const res = await store().restoreVersion('k-prune', list[50]!.id, await rev('k-prune'), tc.id);
+    expect((await store().getSource('k-prune'))!.markdown).toBe(deckMd('# 0'));
+    expect(res.revision).toBe(57);
   }, 30_000);
+
+  it('protects a newer teacher version instead of the older one, and adds no row when it is among the newest 50', async () => {
+    const tc = await teacher();
+    await seedDeck('k-prot', deckMd('# 0'));
+    await save('k-prot', deckMd('# a1'), tc, 'agent'); // rev 2, keeps 1 (teacher)
+    await save('k-prot', deckMd('# t'), tc, 'teacher'); // rev 3, keeps 2 (agent)
+    for (let i = 0; i < 55; i++) await save('k-prot', deckMd(`# b${i}`), tc, 'agent'); // keeps 3 (teacher), then agent states
+    const list = await versions('k-prot');
+    expect(list).toHaveLength(51);
+    expect(list.filter((v) => v.savedVia === 'teacher').map((v) => v.revision)).toEqual([3]);
+    expect(list[50]!.revision).toBe(3);
+    expect((await store().getVersion('k-prot', list[50]!.id))!.markdown).toBe(deckMd('# t'));
+
+    await seedDeck('k-inside', deckMd('# 0'));
+    for (let i = 1; i <= 55; i++) await save('k-inside', deckMd(`# ${i}`), tc, 'agent');
+    await save('k-inside', deckMd('# t'), tc, 'teacher'); // keeps the agent state; the teacher state is rev 57
+    for (let i = 0; i < 3; i++) await save('k-inside', deckMd(`# c${i}`), tc, 'agent');
+    const inside = await versions('k-inside');
+    expect(inside).toHaveLength(50);
+    expect(inside.some((v) => v.savedVia === 'teacher')).toBe(true);
+  }, 60_000);
 });
 
 describe('restore', () => {

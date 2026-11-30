@@ -547,7 +547,8 @@ export class DeckStore {
   /**
    * Saves the editor's markdown on top of `revision`. A different current revision is a 409
    * REVISION_CONFLICT. Markdown that does not render is stored anyway (the error is returned and
-   * kept in `parse_error`); identical markdown writes nothing.
+   * kept in `parse_error`); identical markdown writes nothing. An agent's markdown that does not render is
+   * a 422 DECK_INVALID (after the 404 and the 409 checks) and nothing is stored.
    */
   async saveSource(slug: string, markdown: string, revision: number, teacherId: number, via: DeckVia): Promise<SaveSourceResult> {
     if (Buffer.byteLength(markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
@@ -572,6 +573,10 @@ export class DeckStore {
           updatedAt: new Date(prev.updatedAt).toISOString(),
           updatedVia: prev.updatedVia,
         });
+      }
+      // An agent has its local file, so broken markdown is refused (also when it equals the stored one).
+      if (via === 'agent' && error) {
+        throw new AppError(422, 'DECK_INVALID', 'The deck does not render, nothing was saved.', { problem: { message: error.message, slide: error.slide } });
       }
       // On an error the summary keeps describing the last good version.
       const title = rendered ? rendered.title : prev.title;
@@ -690,7 +695,7 @@ export class DeckStore {
    * Called inside the transaction that replaces a deck's markdown, with the deck row locked and not yet
    * changed: stores the OLD state as a version when the new write is by an agent, the old content was written by
    * an agent, or the write is a restore. Teacher saves over teacher content store nothing. A revision that is
-   * already stored stays as it is. Only the newest MAX_VERSIONS are kept.
+   * already stored stays as it is. Only the newest MAX_VERSIONS are kept, plus the newest teacher-written one.
    */
   private async keepVersion(tx: TransactionSQL, old: StoredState, newVia: DeckVia, restore: boolean, now: Date): Promise<void> {
     if (newVia !== 'agent' && old.updatedVia !== 'agent' && !restore) return;
@@ -703,7 +708,10 @@ export class DeckStore {
       ON DUPLICATE KEY UPDATE id = id
     `;
     const cut = await tx<{ revision: number }[]>`SELECT revision FROM deck_versions WHERE deck_id = ${old.id} ORDER BY revision DESC LIMIT 1 OFFSET ${MAX_VERSIONS - 1}`;
-    if (cut[0]) await tx`DELETE FROM deck_versions WHERE deck_id = ${old.id} AND revision < ${Number(cut[0].revision)}`;
+    if (!cut[0]) return;
+    // The newest teacher-written version always stays, however many agent versions came after it.
+    const teacher = await tx<{ revision: number | null }[]>`SELECT MAX(revision) AS revision FROM deck_versions WHERE deck_id = ${old.id} AND saved_via = 'teacher'`;
+    await tx`DELETE FROM deck_versions WHERE deck_id = ${old.id} AND revision < ${Number(cut[0].revision)} AND revision <> ${Number(teacher[0]?.revision ?? 0)}`;
   }
 
   /** Creates a deck from the template (title slide and one bullet slide) with a fresh, unique slug. */

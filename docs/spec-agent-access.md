@@ -73,15 +73,19 @@ Inside the transaction that replaces a deck's markdown, the **old** state is sto
 
 Teacher autosaves over teacher content store nothing (they happen every second). The rule lives in one helper used
 by every path that replaces markdown: `saveSource`, `updateDeckMeta`, `upsertDeckFromFiles` and restore. Storing an
-already stored revision is a no-op. The newest 50 versions per deck are kept.
+already stored revision is a no-op. The newest 50 versions per deck are kept, plus
+the newest teacher-written one (`saved_via = 'teacher'`) if it is older, so there are at most 51 and the last
+human state is never pruned away by a run of agent saves.
 
 Every write sets `updated_via`; imports and teacher writes set `'teacher'`. `insertNewDeck` takes it too.
 
 ### 3.3 Agent saves are stricter
 
 For `via = 'agent'`, `PUT /:slug/source` with markdown that does not render in strict mode is refused with
-`422 DECK_INVALID` and `{ error: { message, slide } }`, and **nothing is stored**. Storing broken markdown exists
-so that autosave never loses typing; an agent has its local file. The revision check runs first (409 wins).
+`422 DECK_INVALID` and `{ error: 'DECK_INVALID', message, problem: { message, slide } }` (`error` is the code, as for
+every error body), and **nothing is stored**, also when the markdown equals the stored one. Storing broken markdown
+exists so that autosave never loses typing; an agent has its local file. Order: 404, then the revision check (409
+wins), then 422.
 
 ### 3.4 API (teacher session only)
 

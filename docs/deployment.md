@@ -321,6 +321,21 @@ cd ~/slidebuddy/backend
 node --env-file=.env dist/scripts/add_teacher.js you@school.example "Your Name"
 ```
 
+### Agent tokens (optional)
+
+A teacher's Claude Code can create and edit decks through the `slidebuddy` CLI with an agent token
+(docs/spec-agent-access.md). Deploy the version with the deck history (migration 0011, "Verlauf") **before** creating the first
+token, so everything an agent replaces can be restored.
+
+```bash
+cd ~/slidebuddy/backend
+node --env-file=.env dist/scripts/agent_token.js create you@school.example "Laptop" --days 180   # 1 to 365; prints the token once
+node --env-file=.env dist/scripts/agent_token.js list                                           # id, teacher, name, created, expires, last used, revoked
+node --env-file=.env dist/scripts/agent_token.js revoke 3                                       # takes effect on the next request
+```
+
+Only the hash is stored, so a lost token cannot be shown again: revoke it and create a new one.
+
 ## 4. Teacher app
 
 From your machine (with `DEPLOY_STUDENT_URL` set, see "Deploying with the scripts"):

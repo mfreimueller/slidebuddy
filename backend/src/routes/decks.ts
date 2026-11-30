@@ -7,11 +7,12 @@ import { allDecksZip, deckZip, safeFileName } from '../lib/decks/download.js';
 import { getDeckStore, MAX_ASSET_BYTES } from '../lib/decks/store.js';
 import { parseJson } from '../lib/http.js';
 import { getRoster } from '../lib/roster/index.js';
-import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
+import { deckAuth, type DeckVariables } from '../middleware/deck_auth.js';
 
-// Visible to every signed-in teacher (one school team).
-export const teacherDeckRoutes = new Hono<{ Variables: TeacherVariables }>();
-teacherDeckRoutes.use('*', teacherAuth);
+// Visible to every signed-in teacher (one school team). The only router that accepts agent tokens, and only on
+// the routes allowed in deckAuth (docs/spec-agent-access.md §2.2).
+export const teacherDeckRoutes = new Hono<{ Variables: DeckVariables }>();
+teacherDeckRoutes.use('*', deckAuth);
 
 /** Whether a course counts as in use: the roster knows it and its school year is not archived. */
 function liveCoursePredicate(): (courseId: string) => boolean {
@@ -55,7 +56,7 @@ teacherDeckRoutes.put('/:slug/source', async (c) => {
   limitBody(c, 2 * MAX_MARKDOWN_BYTES);
   const body = await parseJson(c, z.object({ markdown: z.string(), revision: z.number().int().min(0) }));
   if (Buffer.byteLength(body.markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
-  return c.json(await getDeckStore().saveSource(c.req.param('slug'), body.markdown, body.revision, c.get('teacher').id, 'teacher'));
+  return c.json(await getDeckStore().saveSource(c.req.param('slug'), body.markdown, body.revision, c.get('teacher').id, c.get('via')));
 });
 
 // ---- History (docs/spec-agent-access.md §3.4) ----
@@ -83,7 +84,7 @@ teacherDeckRoutes.post('/:slug/versions/:versionId/restore', async (c) => {
 
 teacherDeckRoutes.post('/', async (c) => {
   const body = await parseJson(c, z.object({ title: titleSchema, folder: folderSchema.default('') }));
-  const deck = await getDeckStore().createDeck({ ...body, teacherId: c.get('teacher').id, via: 'teacher' });
+  const deck = await getDeckStore().createDeck({ ...body, teacherId: c.get('teacher').id, via: c.get('via') });
   return c.json(deck, 201);
 });
 

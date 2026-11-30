@@ -102,12 +102,21 @@ render error; the last good version keeps being served). Content that was never 
   those of the last good version, the list shows `error`, and the deck keeps being served at its last good version.
 - Identical markdown does not bump the revision. A successful save sets `updated_by` to the teacher.
 - Over 1 MB (UTF-8 bytes): `413 PAYLOAD_TOO_LARGE`. Unknown/deleted deck: 404 `DECK_NOT_FOUND`.
+- **Agent saves** (token `sbp_…`, below) are strict: markdown that does not render gives
+  `422 DECK_INVALID` with `{ error, message, problem: { message, slide } }` and nothing is stored (also for identical
+  markdown). Order of checks: 404, 409, 422.
+
+**Agent tokens (spec `docs/spec-agent-access.md` §2).** `Authorization: Bearer sbp_…`, created on the server with
+`npm run agent-token` (only the hash is stored). Accepted by `/api/teacher/decks` only; everywhere else they get `401`.
+Default deny: an agent may call `GET /`, `GET /:slug/source`, `POST /`, `POST /:slug/render`, `POST /:slug/assets` and
+`PUT /:slug/source`, nothing else (`403 AGENT_FORBIDDEN`, also for HEAD, trailing slashes and encoded paths). An unknown,
+expired or revoked token is `401 UNAUTHORIZED`. Writes by an agent set `updatedVia: 'agent'`.
 
 **History (`versions`, spec `docs/spec-agent-access.md` §3).** Every write sets `updatedVia` (`'teacher'` for the app and imports).
 Before a write replaces the markdown, the old state (markdown, title, counts, error, asset map, who and when) is stored as a
 version when the new write is by an agent, the old content was written by an agent, or the write is a restore; teacher saves over
 teacher content store nothing. This holds for saves, renames (title change), imports that update a deck, and restores. The newest 50
-versions per deck are kept. A folder-only move changes no markdown and leaves `updatedVia` as it is.
+versions per deck are kept, plus the newest teacher-written one if it is older (at most 51). A folder-only move changes no markdown and leaves `updatedVia` as it is.
 - `GET versions[/:id]`: 404 `DECK_NOT_FOUND` for an unknown or deleted deck, 404 `VERSION_NOT_FOUND` for an unknown id or one of another deck.
 - `POST restore` writes a **new** revision (so a restore can be undone) attributed to the restoring teacher with `updatedVia: 'teacher'`.
   A stale `revision` gives `409 REVISION_CONFLICT` (data as for a save). Image paths of the version that the deck no longer has

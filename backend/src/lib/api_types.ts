@@ -373,6 +373,10 @@ export interface RevisionConflictBody extends ApiError {
   updatedAt: string;
   updatedVia: DeckVia;
 }
+/** 422 DECK_INVALID body of an agent's PUT source: the markdown does not render, nothing was stored. */
+export interface DeckInvalidBody extends ApiError {
+  problem: { message: string; slide: number | null };
+}
 /** GET /api/teacher/decks/:slug/versions: newest first. */
 export type DeckVersionsResponse = DeckVersionInfo[];
 /** GET /api/teacher/decks/:slug/versions/:id */
