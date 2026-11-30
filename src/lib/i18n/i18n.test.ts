@@ -111,6 +111,19 @@ describe('errorText', () => {
 		expect(m.errorText(err)).toBe(en.errors.NOT_LIVE);
 	});
 
+	it('translates the join, sign-in mail and answer limits', async () => {
+		vi.stubGlobal('localStorage', memoryStorage());
+		const m = await loadModule();
+		for (const code of ['JOIN_LOCKED', 'PRESENTATION_FULL', 'MAIL_LIMIT'] as const) {
+			expect(m.errorText(new m.ApiError(403, code, 'x'))).toBe(de.errors[code]);
+			m.setLocale('en');
+			expect(m.errorText(new m.ApiError(403, code, 'x'))).toBe(en.errors[code]);
+			m.setLocale('de');
+		}
+		expect(de.exercise.tooFast).not.toBe('');
+		expect(en.exercise.tooFast).not.toBe('');
+	});
+
 	it('falls back to the server message for an unknown code', async () => {
 		vi.stubGlobal('localStorage', memoryStorage());
 		const m = await loadModule();
