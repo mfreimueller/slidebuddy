@@ -96,3 +96,12 @@ export function parseId(raw: string | undefined): number {
   if (!Number.isInteger(n) || n <= 0) throw new AppError(404, 'NOT_FOUND', 'Not found.');
   return n;
 }
+
+/**
+ * Headers for uploaded files, which are served from the API origin: never sniffed, and an SVG opened directly runs in a
+ * sandbox (no scripts, no same-origin access). As an <img> it is inert anyway.
+ */
+export const safeHeaders = (contentType: string): Record<string, string> => ({
+  'X-Content-Type-Options': 'nosniff',
+  ...(contentType === 'image/svg+xml' ? { 'Content-Security-Policy': 'sandbox' } : {}),
+});

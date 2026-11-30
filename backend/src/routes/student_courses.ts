@@ -13,6 +13,7 @@ import { listCourseDecks, type CourseDeckRow } from '../lib/course_decks.js';
 import { isArchived } from '../lib/courses.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
 import { getDeckStore } from '../lib/decks/store.js';
+import { safeHeaders } from '../lib/http.js';
 import { initials, joinAsStudent } from '../lib/participants.js';
 import { findLiveForCourse } from '../lib/presentations.js';
 import { getRoster, type Course } from '../lib/roster/index.js';
@@ -208,6 +209,6 @@ studentCourseRoutes.get('/courses/:id/decks/:slug/assets/*', async (c) => {
     : await getDeckStore().readAsset(row.deckSlug, rel);
   if (!asset) return c.notFound();
   return new Response(new Uint8Array(asset.body), {
-    headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'private, max-age=3600' },
+    headers: { 'Content-Type': asset.contentType, 'Cache-Control': 'private, max-age=3600', ...safeHeaders(asset.contentType) },
   });
 });

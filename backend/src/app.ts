@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { AppError } from './errors.js';
 import { corsMiddleware } from './middleware/cors.js';
+import { securityHeaders } from './middleware/security_headers.js';
 import { courseRoutes } from './routes/courses.js';
 import { health } from './routes/health.js';
 import { limitBody } from './lib/http.js';
@@ -13,6 +14,7 @@ import { teacherAuthRoutes } from './routes/teacher_auth.js';
 
 export const app = new Hono();
 
+app.use('*', securityHeaders);
 app.use('/api/*', corsMiddleware);
 // Everything is small JSON except the deck routes, which set their own larger limits after deckAuth.
 const smallBody = limitBody(64 * 1024);

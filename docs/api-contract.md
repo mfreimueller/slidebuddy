@@ -155,8 +155,20 @@ Strict like a save: a slide with more than one exercise is a failing slide. A sl
 type (`400 ASSET_TYPE_MISMATCH`) and no dot-files or `..`. A taken path never gets overwritten: the response `path` has a
 `-2`, `-3`, ... suffix. Use the returned `path` in the markdown (`![](images/x.png)`).
 `DELETE .../assets/<path>` is `409 ASSET_IN_USE` while the markdown still mentions the path; 404 for an unknown deck or asset.
-Assets are served at `/api/decks/<slug>/assets/<path>` with `X-Content-Type-Options: nosniff`; SVG additionally with
+Assets are served at `/api/decks/<slug>/assets/<path>` (and the course route) with `X-Content-Type-Options: nosniff`; SVG additionally with
 `Content-Security-Policy: sandbox` (scripts in an SVG cannot run, also when opened directly).
+
+## HTML in slides and response headers
+
+Raw HTML in a deck is filtered by an allowlist when the deck is rendered (so before any slide leaves the API, for teachers,
+presentations, reviews and snapshots alike; saving is unchanged and never fails because of HTML). Allowed: text, table,
+layout and media elements and plain inline SVG shapes; `class`, `id`, `style` (plain declarations only), `title`, `lang`, `dir`,
+`role`, a few `aria-*`; `href` with http(s), `mailto`, relative or `#` (no `target`/`rel`); `src`/`poster`/`srcset` with http(s),
+relative and (images only) `data:image/png|jpeg|gif|webp|avif|bmp;base64`. Everything else is shown as text (elements) or left
+out (attributes, comments). `deck-css` has no `</` and only Google Fonts `@import`s. `npm run decks:check-html` lists what a
+deck loses.
+
+Every API response carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
 
 ## Versioning
 

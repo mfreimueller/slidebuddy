@@ -352,9 +352,39 @@ and publishes into the document root of `<domain>`: `/var/www/virtual/<user>/<do
 otherwise `~/html`. Afterwards `ls -a` there shows `index.html`, `_app/`, `.htaccess`.
 
 `build/.htaccess` (from `teacher/static/.htaccess`) sends unknown paths to `index.html`, so reloading
-`/decks` or `/presentations/3/present` works.
+`/decks` or `/presentations/3/present` works. It also sets the two headers below.
 
 Open `https://<domain>`, request a sign-in link, click it in the mail → "Decks" lists your decks.
+
+### Security headers
+
+- **API.** Every response of the backend carries `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`
+  (errors and preflights too); uploaded images additionally get `Content-Security-Policy: sandbox` for SVG. Nothing to configure.
+- **Content-Security-Policy of both apps** is a `<meta http-equiv>` tag that SvelteKit writes into every HTML file at build
+  time (`kit.csp` in `teacher/vite.config.ts` and `student/vite.config.ts`, hash mode: the inline start script gets its hash;
+  `404.html` of the student app has it too). The API origin in `connect-src`/`img-src` is the origin of `VITE_API_URL` of
+  that build (nothing is added for the default `/api`). The result for the teacher app:
+
+  ```
+  default-src 'self'; frame-src 'none'; connect-src 'self'; font-src 'self' data: https://fonts.gstatic.com;
+  img-src 'self' data: blob: https:; media-src 'self' blob: https:; object-src 'none';
+  script-src 'self' 'sha256-<hash of the inline start script>'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+  base-uri 'none'; form-action 'self'
+  ```
+
+  and for the student app on GitHub Pages `connect-src 'self' https://<domain>` and `img-src … https://<domain>`/`media-src …` in
+  addition. `'unsafe-inline'` for styles is needed because slides arrive as HTML with `style` attributes and the app adds the
+  deck CSS as a `<style>`; scripts never get it. `https:` for images lets a deck show a picture from any https host, and the
+  Google Fonts entries are for the Spengergasse theme (`@import url(https://fonts.googleapis.com/...)`). A theme that loads
+  something else needs its host added there. To check a deployed site in a browser: open the console, there must be no
+  "Refused to ..." line while you click through the app.
+- **`frame-ancestors`** cannot be set by a `<meta>` tag, so the teacher app gets it as a header: `teacher/static/.htaccess`
+  sets `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` (Apache `mod_headers`, which Uberspace
+  has; it is part of the normal teacher deploy). Check: `curl -sI https://<domain>/ | grep -i -E 'frame|content-security'`.
+  If you prefer Uberspace's own mechanism, `uberspace web header set / X-Frame-Options DENY` should do the same for the
+  whole web root, but that command is from memory: **verify it against the Uberspace 7 manual** (`uberspace web header
+  --help`) before relying on it, and do not set the header twice. GitHub Pages (student app) cannot send headers, so the
+  student app can be framed; it holds no secrets beyond a student's own session, which is why only the teacher app is covered.
 
 ## 5. Student app on GitHub Pages (public mirror)
 
@@ -427,6 +457,22 @@ The student app is mirrored and deployed by GitHub Actions when you push to `mai
 Do not deploy during a running presentation. The update adds a secret to every running presentation, which changes
 the exercise ids, the line order of Parsons exercises and the deck version students see: students with the page open
 would answer with ids the server no longer knows (400) until they reload.
+
+**Before deploying the version with the HTML allowlist** (docs/spec-security-hardening.md §6), list what it would drop or
+change in the decks and snapshots you already have. The command is read-only, runs no migrations and only reads columns that
+exist since migration 0008, so it works against the old schema, with the old or the new code:
+
+```bash
+cd ~/slidebuddy/backend
+node --env-file=.env dist/scripts/check_deck_html.js          # development: npm run decks:check-html
+```
+
+It prints, per deck (and per snapshot that a presentation or a course still points at), slide number and every element or
+attribute that is dropped or changed, for example `slide 3: attribute <a target> dropped or changed: "_blank"`. It always exits
+0 (1 only when the database cannot be read); a deck that does not render for another reason is listed as such. Decks written
+with `<div class="highlight-box">`, columns, images, tables, text elements and plain inline SVG lose nothing. What is
+dropped is shown as text (an element) or simply missing (an attribute), never an error. Fix the decks that matter in the editor
+or through the CLI, or accept the loss; there is nothing to migrate.
 
 New or changed slides edited in git: pull the checkout and run the import again (step 3b; no restart needed). A deck
 with an invalid exercise block shows its error in the deck list and keeps its last good version.

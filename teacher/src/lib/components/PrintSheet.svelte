@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { deckStyleElement } from '#lib/deckStyle.js';
 	import Button from './Button.svelte';
 
 	interface Props {
@@ -46,7 +47,7 @@
 
 <svelte:head>
 	<title>{title} · PDF</title>
-	{@html `<style id="deck-css">${css.replace(/<\/style/gi, '')}</style>`}
+	{@html deckStyleElement(css)}
 	{@html '<style>@page { size: 1280px 720px; margin: 0 }</style>'}
 </svelte:head>
 

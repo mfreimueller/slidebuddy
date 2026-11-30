@@ -5,7 +5,7 @@ import type { DeckPrintResponse, RenderSlideResponse } from '../lib/api_types.js
 import { isArchived } from '../lib/courses.js';
 import { allDecksZip, deckZip, safeFileName } from '../lib/decks/download.js';
 import { getDeckStore, MAX_ASSET_BYTES } from '../lib/decks/store.js';
-import { limitBody, parseJson } from '../lib/http.js';
+import { limitBody, parseJson, safeHeaders } from '../lib/http.js';
 import { getRoster } from '../lib/roster/index.js';
 import { deckAuth, type DeckVariables } from '../middleware/deck_auth.js';
 
@@ -192,15 +192,6 @@ function assetPath(c: Context, marker: string): string | null {
     return null;
   }
 }
-
-/**
- * Uploaded files are served from the API origin: never sniffed, and an SVG opened directly runs in a
- * sandbox (no scripts, no same-origin access). As an <img> it is inert anyway.
- */
-const safeHeaders = (contentType: string): Record<string, string> => ({
-  'X-Content-Type-Options': 'nosniff',
-  ...(contentType === 'image/svg+xml' ? { 'Content-Security-Policy': 'sandbox' } : {}),
-});
 
 // Public: images are not secret, only slide HTML is gated.
 export const deckAssetRoutes = new Hono();

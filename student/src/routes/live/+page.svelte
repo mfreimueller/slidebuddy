@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { withApiOriginCss } from '#lib/assets.js';
+	import { deckStyleElement } from '#lib/deckStyle.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -88,7 +89,7 @@
 <svelte:head>
 	<title>{st?.title ?? t.live.pageTitle} · SlideBuddy</title>
 	{#if viewer?.css}
-		{@html `<style id="deck-css">${withApiOriginCss(viewer.css).replace(/<\/style/gi, '')}</style>`}
+		{@html deckStyleElement(withApiOriginCss(viewer.css))}
 	{/if}
 </svelte:head>
 

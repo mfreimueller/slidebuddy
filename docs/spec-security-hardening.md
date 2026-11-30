@@ -97,6 +97,12 @@ for the count. The students tab gets **Sign out everywhere** per signed-in stude
   global `class`, `id`, `style`, `title`, `lang`, `dir`, `role`, `aria-*`, `data-*`; no `on*`, `script`, `iframe`,
   `object`, `embed`, `form`, `base`, `meta`, `link`. `href`/`src` accept http(s), mailto, relative and (src only) `data:image/*`
   without SVG. `<style>` handling by Marpit stays.
+  As built (`backend/src/lib/decks/html_policy.ts`): Marp's allowlist cannot express `data-*`, so those are dropped (which also
+  stops a deck forging the `data-exercise` mount point); `target` and `rel` are dropped; `style` keeps plain declarations only
+  (no `url()` except http(s), relative or `data:image` non-SVG, no escapes, comments, `expression`, `image-set`, `position:
+  fixed|sticky`), also for the `style` attributes Marp writes from directives. The deck CSS (`css` of a rendered deck) has no `</`
+  and only Google Fonts `@import`s; Marpit scopes it below the slide, so it cannot restyle the app. What stays possible: colours,
+  layout and animation inside the slide, `position:absolute` within it, https images (also from CSS) and google font imports.
 - `npm run decks:check-html`: read-only, lists every deck, slide and element/attribute the allowlist would drop.
   To run on the server **before** deploying.
 - Both apps set a CSP via SvelteKit's `kit.csp` (hash mode, meta tag): `script-src 'self'`, `object-src 'none'`,

@@ -182,6 +182,7 @@ describe('review of a course deck (criterion 4)', () => {
     const res = await anna.get(`${deckUrl}/assets/meme.jpg`);
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('image/jpeg');
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect((await anna.get(`${deckUrl}/assets/deck.md`)).status).toBe(404);
     expect((await anna.get(`${deckUrl}/assets/..%2Fx.png`)).status).toBe(404);
     expect((await app.request(`${deckUrl}/assets/meme.jpg`)).status).toBe(401);
