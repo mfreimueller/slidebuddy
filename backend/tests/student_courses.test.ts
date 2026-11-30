@@ -14,6 +14,8 @@ import {
   type TestStudentSession,
 } from './course_fixtures.js';
 import { signedInTeacher, useTestDb } from './helpers.js';
+import { getDeckStore } from '../src/lib/decks/store.js';
+import { seedDeck } from './deck_fixtures.js';
 import { PILOT, usePilotDeck } from './live_helpers.js';
 
 // Pilot deck (21 slides): 11 and 16 are exercises, 12 and 17 dashboards, the rest plain slides.
@@ -84,9 +86,41 @@ describe('GET /api/student/courses/:id', () => {
     await assignDeck(db, COURSE_A, PILOT, 2, 15);
     const body = (await (await anna.get(A)).json()) as StudentCourseResponse;
     expect(body).toMatchObject({ id: COURSE_A, name: 'POS 3EHIF', subject: 'POS', schoolYearId: '2099/00', archived: false, live: null });
-    expect(body.decks).toEqual([{ slug: PILOT, title: expect.any(String), unlockedTo: 15, slideCount: 25 }]);
+    expect(body.decks).toEqual([{ slug: PILOT, title: expect.any(String), unlockedTo: 15, slideCount: 25, openSlides: 11, totalOpenSlides: expect.any(Number) }]);
     await db`UPDATE course_decks SET unlocked_to = 0`;
     expect(((await (await anna.get(A)).json()) as StudentCourseResponse).decks).toEqual([]);
+  });
+
+  it('counts only slides that can be opened, with exercises before and after the unlock point', async () => {
+    const db = t.current().db;
+    const deck = (await getDeckStore().getDeck(PILOT))!;
+    const plain = deck.slides.filter((s) => s.kind === 'slide').map((s) => s.index);
+    const firstExercise = deck.slides.find((s) => s.kind === 'exercise')!.index;
+    expect(plain.length).toBeLessThan(deck.slides.length);
+    await assignDeck(db, COURSE_A, PILOT, 1, 1);
+    const open = async (unlockedTo: number) => {
+      await db`UPDATE course_decks SET unlocked_to = ${unlockedTo}`;
+      const [d] = ((await (await anna.get(A)).json()) as StudentCourseResponse).decks;
+      return d!;
+    };
+    // Unlocked right before, on and after the first exercise: the exercise and its dashboard never count.
+    for (const n of [firstExercise - 1, firstExercise, firstExercise + 1, deck.slides.length]) {
+      const d = await open(n);
+      expect(d).toMatchObject({ unlockedTo: n, slideCount: deck.slides.length, openSlides: plain.filter((i) => i <= n).length, totalOpenSlides: plain.length });
+    }
+    expect((await open(deck.slides.length)).openSlides).toBe(plain.length);
+  });
+
+  it('has nothing to open when only an exercise is unlocked', async () => {
+    const db = t.current().db;
+    const mc = { type: 'mc', title: 'Pick', question: 'Q?', options: ['a', 'b'], correctIndex: 1 };
+    const md = ['---\nmarp: true\ntitle: Ex first\n---\n\n```exercise\n' + JSON.stringify(mc) + '\n```', '# Plain', '# Last'].join('\n\n---\n\n');
+    await seedDeck('ex-first', md); // 1 exercise, 2 its dashboard, 3 and 4 plain
+    await assignDeck(db, COURSE_A, 'ex-first', 1, 2);
+    const deckOf = async () => ((await (await anna.get(A)).json()) as StudentCourseResponse).decks[0]!;
+    expect(await deckOf()).toMatchObject({ unlockedTo: 2, slideCount: 4, openSlides: 0, totalOpenSlides: 2 });
+    await db`UPDATE course_decks SET unlocked_to = 3`;
+    expect(await deckOf()).toMatchObject({ openSlides: 1, totalOpenSlides: 2 });
   });
 
   it('answers 404 for a foreign or unknown course and 403 REVOKED for a blocked student', async () => {

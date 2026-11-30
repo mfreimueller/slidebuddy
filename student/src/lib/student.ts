@@ -32,7 +32,15 @@ export interface StudentCourse {
 	schoolYearId: string;
 	archived: boolean;
 	live: { slug: string; title: string } | null;
-	decks: { slug: string; title: string; unlockedTo: number; slideCount: number }[];
+	decks: {
+		slug: string;
+		title: string;
+		unlockedTo: number;
+		slideCount: number;
+		/** Openable slides now / with everything unlocked; missing on an older backend. */
+		openSlides?: number;
+		totalOpenSlides?: number;
+	}[];
 }
 export interface StudentSessionResponse extends StudentSession {
 	courseId: string;
@@ -142,10 +150,18 @@ export function cleanPin(input: string): string {
 	return input.replace(/\D/g, '').slice(0, 6);
 }
 
-/** "Alle 24 Folien" or "Folien 1–16 von 28". */
-export function slideRangeText(unlockedTo: number, slideCount: number): string {
-	if (unlockedTo >= slideCount) return t.course.allSlides(slideCount);
-	return t.course.slideRange(unlockedTo, slideCount);
+/**
+ * "Alle 18 Folien", "12 von 18 Folien" or "Noch keine Folien", counting only slides that can be opened.
+ * Without the open counts (older backend) it falls back to "Alle 24 Folien" / "Folien 1–16 von 28".
+ */
+export function slideRangeText(unlockedTo: number, slideCount: number, openSlides?: number, totalOpenSlides?: number): string {
+	if (openSlides === undefined || totalOpenSlides === undefined) {
+		if (unlockedTo >= slideCount) return t.course.allSlides(slideCount);
+		return t.course.slideRange(unlockedTo, slideCount);
+	}
+	if (openSlides < 1) return t.course.noSlides;
+	if (openSlides >= totalOpenSlides) return t.course.allSlides(totalOpenSlides);
+	return t.course.openRange(openSlides, totalOpenSlides);
 }
 
 /** The "2026/27 · 5 Foliensätze zum Nachlesen" line of the course list. */

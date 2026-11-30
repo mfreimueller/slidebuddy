@@ -160,7 +160,16 @@ export interface StudentCourseResponse {
   schoolYearId: string;
   archived: boolean;
   live: { slug: string; title: string } | null;
-  decks: { slug: string; title: string; unlockedTo: number; slideCount: number }[];
+  decks: {
+    slug: string;
+    title: string;
+    unlockedTo: number;
+    slideCount: number;
+    /** Slides the student can open now (exercises and dashboards do not count). */
+    openSlides: number;
+    /** Slides the student could open with everything unlocked. */
+    totalOpenSlides: number;
+  }[];
 }
 
 /** POST /api/student/name-signin/list. `id` is opaque (never the email). */

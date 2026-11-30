@@ -251,8 +251,15 @@ Course home `GET /api/student/courses/:id` →
 ```ts
 { id, name, archived,
   live: { slug, title } | null,              // a course presentation is running
-  decks: [{ slug, title, unlockedTo, slideCount }] }   // only decks with unlockedTo >= 1, in position order
+  decks: [{ slug, title, unlockedTo, slideCount, openSlides, totalOpenSlides }] }   // only decks with unlockedTo >= 1, in position order
 ```
+
+`unlockedTo` and `slideCount` count rendered slides (exercises and dashboards included). `openSlides` is the
+number of slides the student can open now and `totalOpenSlides` the number with everything unlocked, both
+from `visibleSlides` in review mode on the deck review serves (the pinned snapshot for an archived course).
+The student app shows "Alle 18 Folien" / "12 von 18 Folien" from them and falls back to `unlockedTo` and
+`slideCount` when a backend does not send them. The review response lists the visible slides, so the review
+page counts those, not `maxSlide`.
 
 - **Join live**: `POST /api/student/courses/:id/live/join` → `{ code, token, name, initials }`, then the
   app uses the existing `/api/student/p/:code/*` live API unchanged. The participant row carries

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
-import type { CourseDetailResponse, ReviewResponse } from '../src/lib/api_types.js';
+import type { CourseDetailResponse, ReviewResponse, StudentCourseResponse } from '../src/lib/api_types.js';
 import { listCourseDecks } from '../src/lib/course_decks.js';
 import { getDeckStore } from '../src/lib/decks/store.js';
 import { ensureArchived } from '../src/lib/school_years.js';
@@ -119,6 +119,14 @@ describe('pinned deck in student review', () => {
     expect(await store().getSnapshot(0)).toBeNull();
     expect((await store().getSnapshot(pin))?.title).toBe('Old');
     expect(await store().getSnapshot(pin)).toBe(await store().getSnapshot(pin)); // cached
+  });
+
+  it('counts the open slides of the deck that is served, pinned or current', async () => {
+    await seedDeck('d1', deckMd('New') + '\n---\n\n# New three\n'); // 3 slides now, the pin has 2
+    const course = async (id: string) =>
+      ((await (await anna.get(`/api/student/courses/${id}`)).json()) as StudentCourseResponse).decks[0]!;
+    expect(await course(COURSE_OLD)).toMatchObject({ slideCount: 2, openSlides: 2, totalOpenSlides: 2 });
+    expect(await course(COURSE_A)).toMatchObject({ slideCount: 3, openSlides: 2, totalOpenSlides: 3 });
   });
 
   it('serves the current deck for a pin when the year is not archived', async () => {

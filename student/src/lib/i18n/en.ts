@@ -123,8 +123,10 @@ export const en: Messages = {
 		reviewHeading: 'Review',
 		nothingToReview: 'Nothing to review yet. Decks appear here as your teacher presents them.',
 		exercisesLiveOnly: 'Exercises are only shown live. More decks appear here as your teacher presents them.',
-		allSlides: (n) => `All ${n} slides`,
-		slideRange: (to, total) => `Slides 1–${to} of ${total}`
+		allSlides: (n) => (n === 1 ? '1 slide' : `All ${n} slides`),
+		slideRange: (to, total) => `Slides 1–${to} of ${total}`,
+		openRange: (open, total) => `${open} of ${total} slides`,
+		noSlides: 'No slides yet'
 	},
 	revoked: {
 		heading: (course) => (course ? `No access to ${course}` : 'No access to this course'),
@@ -170,7 +172,7 @@ export const en: Messages = {
 		loadFailed: 'Couldn’t load the review',
 		backToCourse: 'Back to the course',
 		backToStart: 'Back to start',
-		range: (n) => `Slides 1–${n} · exercises hidden`,
+		range: (n) => `${n === 1 ? '1 slide' : `${n} slides`} · exercises hidden`,
 		position: (pos, total) => `Slide ${pos} of ${total}`,
 		noSlides: 'There are no slides to show in this review.',
 		savePdf: 'Save as PDF'

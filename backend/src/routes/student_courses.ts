@@ -92,8 +92,19 @@ studentCourseRoutes.get('/courses/:id', async (c) => {
   const rows = (await listCourseDecks(db, course.id)).filter((d) => d.unlockedTo >= 1);
   const decks: StudentCourseResponse['decks'] = [];
   for (const r of rows) {
-    const deck = await store.getDeck(r.deckSlug);
-    if (deck) decks.push({ slug: r.deckSlug, title: deck.title, unlockedTo: r.unlockedTo, slideCount: deck.slides.length });
+    // The deck review really serves (the pinned snapshot of an archived course), so the counts match what opens.
+    const served = await servedDeck(course, r);
+    if (!served) continue;
+    const kinds = served.deck.slides.map((s) => s.kind);
+    decks.push({
+      slug: r.deckSlug,
+      title: served.deck.title,
+      unlockedTo: r.unlockedTo,
+      slideCount: kinds.length,
+      // Openable slides only: no exercises, no dashboards (unlockedTo and slideCount keep counting them).
+      openSlides: visibleSlides(kinds, reviewContext(r)).length,
+      totalOpenSlides: visibleSlides(kinds, { mode: 'review', maxSlide: kinds.length }).length,
+    });
   }
   const liveDeck = running ? await store.getDeck(running.deckSlug) : null;
   const body: StudentCourseResponse = {
@@ -132,18 +143,24 @@ interface Reviewable {
   pinnedSnapshotId: number | null;
 }
 
+/** The deck review serves for an assigned deck, or null when it is gone. */
+async function servedDeck(course: Course, row: CourseDeckRow): Promise<Omit<Reviewable, 'row'> | null> {
+  // Archived year: serve the deck as it was when the year was archived; fall back to the current version if that is gone.
+  const store = getDeckStore();
+  const pinned = row.pinnedSnapshotId && yearArchived(course) ? await store.getSnapshot(row.pinnedSnapshotId) : null;
+  const deck = pinned ?? (await store.getDeck(row.deckSlug));
+  return deck ? { deck, pinnedSnapshotId: pinned ? row.pinnedSnapshotId : null } : null;
+}
+
 async function reviewable(c: Context<{ Variables: StudentSessionVariables }>): Promise<Reviewable> {
   const course = await accessFor(c);
   const slug = c.req.param('slug') ?? '';
   const row = (await listCourseDecks(getDb(), course.id)).find((d) => d.deckSlug === slug);
   // Not assigned and not unlocked look the same.
   if (!row || row.unlockedTo < 1) throw new AppError(404, 'NOT_FOUND', 'Not found.');
-  // Archived year: serve the deck as it was when the year was archived; fall back to the current version if that is gone.
-  const store = getDeckStore();
-  const pinned = row.pinnedSnapshotId && yearArchived(course) ? await store.getSnapshot(row.pinnedSnapshotId) : null;
-  const deck = pinned ?? (await store.getDeck(row.deckSlug));
-  if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'This deck is no longer available.');
-  return { row, deck, pinnedSnapshotId: pinned ? row.pinnedSnapshotId : null };
+  const served = await servedDeck(course, row);
+  if (!served) throw new AppError(404, 'DECK_NOT_FOUND', 'This deck is no longer available.');
+  return { row, ...served };
 }
 
 const reviewContext = (row: CourseDeckRow) => ({ mode: 'review', maxSlide: row.unlockedTo }) as const;
