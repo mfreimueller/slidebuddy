@@ -153,6 +153,11 @@ export const en: Messages = {
 		lockedSlide: (n) => `Slide ${n}, locked`,
 		comingUp: 'Coming up',
 		onProjector: 'On the projector now',
+		noticeTitle: (n) => `Slide ${n} is here`,
+		noticeBody: (n) => `You are on slide ${n}.`,
+		noticeGo: (n) => `Go to slide ${n}`,
+		noticeView: 'View',
+		noticeDismiss: 'Dismiss notice',
 		slideLoadFailed: 'Could not load this slide.'
 	},
 	reviewPage: {
@@ -218,7 +223,13 @@ export const en: Messages = {
 		answerOptions: 'Answer options',
 		correctAnswer: 'Correct answer',
 		wrongAnswer: 'Your answer, not correct',
-		linesInPlace: (right, total) => `${right} of ${total} lines in the right place. The correct order:`,
+		linesInPlace: (right, total) => `${right} of ${total} lines in the right place`,
+		yourSolution: 'Your solution',
+		correctSolution: 'Correct solution',
+		solutionView: 'Solution view',
+		lineRight: 'In the right place',
+		lineWrong: 'Not in the right place',
+		lineExtra: 'not needed',
 		useOrder: 'Use this order',
 		dragHint: 'Drag the lines, or keep the order as shown.'
 	}

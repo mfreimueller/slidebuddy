@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mcTwoColumns } from '#lib/exercise.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Icon from './Icon.svelte';
 
@@ -14,9 +15,11 @@
 	}
 	let { options, value, onchange, readonly = false, correctIndex }: Props = $props();
 	const revealed = $derived(correctIndex !== undefined);
+	// Short single-line options sit in two columns on wide screens.
+	const twoCols = $derived(mcTwoColumns(options));
 </script>
 
-<div class="options" role="radiogroup" aria-label={t.exercise.answerOptions}>
+<div class="options" class:two={twoCols} role="radiogroup" aria-label={t.exercise.answerOptions}>
 	{#each options as option, i (i)}
 		{@const isCorrect = revealed && i === correctIndex}
 		{@const isWrongPick = revealed && value === i && i !== correctIndex}
@@ -47,15 +50,15 @@
 	.options {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--space-2);
 	}
 	.option {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
 		width: 100%;
-		min-height: 60px;
-		padding: var(--space-3) var(--space-4);
+		min-height: 52px;
+		padding: var(--space-2) var(--space-4);
 		border: var(--border-width-default) solid var(--color-border-strong);
 		border-radius: var(--radius-lg);
 		background: var(--color-bg-surface);
@@ -111,8 +114,18 @@
 		border-color: var(--color-border-default);
 		color: var(--color-text-muted);
 	}
+	.option:focus-visible {
+		outline: 2px solid var(--color-border-selected);
+		outline-offset: 2px;
+	}
 	.mark {
 		display: grid;
+	}
+	@media (min-width: 900px) {
+		.options.two {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.good {
 		color: var(--color-text-correct);

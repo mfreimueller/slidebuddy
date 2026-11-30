@@ -11,7 +11,7 @@
 	import ParsonsTask from './ParsonsTask.svelte';
 	import TextTask from './TextTask.svelte';
 	import Verdict from './Verdict.svelte';
-	import type { AnswerPayload, PublicExercise, StudentSlideResponse, SubmitAnswersResponse } from '#lib/types.js';
+	import type { AnswerPayload, OwnAnswer, PublicExercise, StudentSlideResponse, SubmitAnswersResponse } from '#lib/types.js';
 
 	interface Props {
 		slide: StudentSlideResponse;
@@ -90,6 +90,9 @@
 		}
 	}
 
+	// One exercise per slide: no counter, the slide heading becomes a small line above.
+	const single = $derived(exercises.length === 1);
+
 	const typeLabel = (ex: PublicExercise) =>
 		ex.type === 'open'
 			? ex.input === 'none'
@@ -98,7 +101,19 @@
 			: { mc: t.exercise.typeMc, text: t.exercise.typeText, parsons: t.exercise.typeParsons }[ex.type];
 </script>
 
-<div class="exercise">
+{#snippet verdict(ex: PublicExercise, own: OwnAnswer | undefined)}
+	{#if ex.type === 'open'}
+		{#if revealed && !own}<span class="none">{t.exercise.noAnswer}</span>{/if}
+	{:else if revealed}
+		{#if own && own.score !== undefined}
+			<Verdict score={own.score} correct={own.correct === true} />
+		{:else}
+			<span class="none">{t.exercise.noAnswer}</span>
+		{/if}
+	{/if}
+{/snippet}
+
+<div class="exercise" class:single>
 	{#each parts as part, n (n)}
 		{#if part.kind === 'html'}
 			<div class="prose">{@html part.html}</div>
@@ -108,20 +123,15 @@
 				{@const own = mine[ex.id]}
 				{@const sol = slide.solutions?.[ex.id]}
 				<section class="block" aria-label={ex.title}>
-					<p class="t-eyebrow eyebrow">{t.exercise.eyebrow(part.k + 1, exercises.length, typeLabel(ex))}</p>
+					<div class="eyebrowrow">
+						<p class="t-eyebrow eyebrow">{single ? typeLabel(ex) : t.exercise.eyebrow(part.k + 1, exercises.length, typeLabel(ex))}</p>
+						{#if single}{@render verdict(ex, own)}{/if}
+					</div>
 					<div class="heading">
 						<h3 class="t-h3" class:prompt={ex.type === 'open'}>
 							{ex.type === 'mc' ? ex.question : ex.type === 'text' || ex.type === 'open' ? ex.prompt : ex.description || ex.title}
 						</h3>
-						{#if ex.type === 'open'}
-							{#if revealed && !own}<span class="none">{t.exercise.noAnswer}</span>{/if}
-						{:else if revealed}
-							{#if own && own.score !== undefined}
-								<Verdict score={own.score} correct={own.correct === true} />
-							{:else}
-								<span class="none">{t.exercise.noAnswer}</span>
-							{/if}
-						{/if}
+						{#if !single}{@render verdict(ex, own)}{/if}
 					</div>
 					{#if ex.type === 'mc'}
 						{@const d = shown(ex.id)}
@@ -166,9 +176,9 @@
 		{/if}
 	{/each}
 
-	<div class="footer">
+	<div class="footer" class:bar={open}>
 		{#if open}
-			<p class="count">{t.exercise.answered(answered, exercises.length)}</p>
+			{#if !single}<p class="count">{t.exercise.answered(answered, exercises.length)}</p>{/if}
 			<div class="status" aria-live="polite">
 				{#if status === 'unsaved'}
 					<p class="unsaved">{t.exercise.unsaved}</p>
@@ -227,6 +237,22 @@
 	.eyebrow {
 		color: var(--color-text-muted);
 	}
+	.eyebrowrow {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+	/* One exercise: the slide heading is only a small line above the task. */
+	.single .prose :global(h1),
+	.single .prose :global(h2) {
+		font: 600 14px/20px var(--font-sans);
+		letter-spacing: 0;
+		color: var(--color-text-muted);
+	}
+	.single {
+		gap: var(--space-4);
+	}
 	.heading {
 		display: flex;
 		align-items: flex-start;
@@ -245,6 +271,18 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
+	}
+	/* On a phone the submit bar stays at the bottom while the run is open, above the new-slide notice. */
+	@media (max-width: 899px) {
+		.footer.bar {
+			position: sticky;
+			bottom: var(--notice-h, 0px);
+			z-index: 5;
+			margin-inline: calc(var(--space-5) * -1);
+			padding: var(--space-3) var(--space-5) max(var(--space-3), env(safe-area-inset-bottom));
+			border-top: var(--border-width-thin) solid var(--color-border-default);
+			background: var(--color-bg-page);
+		}
 	}
 	.count,
 	.status p {

@@ -1,5 +1,6 @@
 // Live viewer state: polls the presentation state, caches slides, decides what to show.
 import { api, apiRaw, ApiError } from './api.js';
+import { follow } from './follow.js';
 import { errorText, t } from './i18n/index.svelte.js';
 import type { AnswerPayload, StudentSlideResponse, StudentState, SubmitAnswersResponse } from './types.js';
 
@@ -25,6 +26,9 @@ export class LiveViewer {
 	/** Bumped on every cache write so derived values re-evaluate. */
 	private tick = $state(0);
 	loadingSlide = $state(false);
+	/** A newer slide unlocked while the student stayed where they were; cleared when they reach it. */
+	private noticeRaised = $state(false);
+	private noticeDismissed = $state(false);
 	slideError = $state<string | null>(null);
 
 	private cache = new Map<string, StudentSlideResponse>();
@@ -92,9 +96,19 @@ export class LiveViewer {
 		if (first) this.current = newest;
 		// An exercise started: pull the student onto it, once per run.
 		const running = next.running?.slide ?? null;
-		if (running !== null && running !== this.lastRunning && next.visible.includes(running)) this.current = running;
+		const pulled = running !== null && running !== this.lastRunning && next.visible.includes(running);
+		if (pulled) this.current = running;
 		this.lastRunning = running;
+		if (prev) {
+			const res = follow({ prevNewest: Math.max(0, ...prev.visible), newest, current: this.current, running, pulled });
+			this.current = res.current;
+			if (res.notice === 'raise') {
+				this.noticeRaised = true;
+				this.noticeDismissed = false;
+			}
+		}
 		if (!next.visible.includes(this.current)) this.current = newest;
+		if (this.current === newest) this.noticeRaised = false;
 
 		this.tick++;
 		void this.ensureSlide(this.current);
@@ -178,9 +192,27 @@ export class LiveViewer {
 		}
 	}
 
+	/** The newest slide the notice points to, or null while there is nothing to point at. */
+	get notice(): { newest: number; current: number } | null {
+		const newest = Math.max(0, ...(this.state?.visible ?? []));
+		if (!this.noticeRaised || this.noticeDismissed || this.current === newest || this.current === 0) return null;
+		return { newest, current: this.current };
+	}
+
+	dismiss() {
+		this.noticeDismissed = true;
+	}
+
+	/** Button of the notice: go to the newest slide. */
+	goToNewest() {
+		const newest = Math.max(0, ...(this.state?.visible ?? []));
+		if (newest) this.goTo(newest);
+	}
+
 	goTo(i: number) {
 		if (!this.state?.visible.includes(i)) return;
 		this.current = i;
+		if (i === Math.max(0, ...this.state.visible)) this.noticeRaised = false;
 		void this.ensureSlide(i);
 	}
 

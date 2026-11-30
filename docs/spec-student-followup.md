@@ -75,7 +75,8 @@ On every state update after the first, when `newest` **rises** (`newest > prevNe
 
 - Compact lines (min-height 36px, gap 6px, indent kept). Own lines are green with a check if the
   same position of the solution has the same code and indent, else orange with an x (icon has a text
-  alternative). Solution lines are neutral.
+  alternative). Red herrings left after the solution's length are neutral ("nicht gebraucht"). Own lines
+  are the submitted answer, never a later draft. Solution lines are neutral.
 - Desktop (>= 900px): "Deine Lösung" and "Richtige Lösung" side by side, equal columns.
 - Narrower: a two-segment toggle (accessible tablist or radiogroup) showing one at a time, own first.
 - "x von y Zeilen am richtigen Platz" stays above. No own answer: only the solution, no toggle.

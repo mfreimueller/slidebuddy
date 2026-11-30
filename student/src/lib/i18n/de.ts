@@ -153,7 +153,12 @@ export const de = {
 		lockedSlide: (n: number) => `Folie ${n}, gesperrt`,
 		comingUp: 'Kommt gleich',
 		onProjector: 'Läuft gerade am Beamer',
-		slideLoadFailed: 'Diese Folie konnte nicht geladen werden.'
+		slideLoadFailed: 'Diese Folie konnte nicht geladen werden.',
+		noticeTitle: (n: number) => `Folie ${n} ist da`,
+		noticeBody: (n: number) => `Du bist auf Folie ${n}.`,
+		noticeGo: (n: number) => `Zu Folie ${n}`,
+		noticeView: 'Ansehen',
+		noticeDismiss: 'Hinweis schließen'
 	},
 	reviewPage: {
 		pageTitle: 'Nachlesen',
@@ -218,7 +223,13 @@ export const de = {
 		answerOptions: 'Antwortmöglichkeiten',
 		correctAnswer: 'Richtige Antwort',
 		wrongAnswer: 'Deine Antwort, nicht richtig',
-		linesInPlace: (right: number, total: number) => `${right} von ${total} Zeilen an der richtigen Stelle. Die richtige Reihenfolge:`,
+		linesInPlace: (right: number, total: number) => `${right} von ${total} Zeilen am richtigen Platz`,
+		yourSolution: 'Deine Lösung',
+		correctSolution: 'Richtige Lösung',
+		solutionView: 'Ansicht der Lösung',
+		lineRight: 'Am richtigen Platz',
+		lineWrong: 'Nicht am richtigen Platz',
+		lineExtra: 'nicht gebraucht',
 		useOrder: 'Diese Reihenfolge übernehmen',
 		dragHint: 'Zieh die Zeilen oder behalte die Reihenfolge, wie sie ist.'
 	}
