@@ -3,7 +3,8 @@ import { AppError } from './errors.js';
 import { corsMiddleware } from './middleware/cors.js';
 import { courseRoutes } from './routes/courses.js';
 import { health } from './routes/health.js';
-import { deckAssetRoutes, teacherDeckRoutes } from './routes/decks.js';
+import { limitBody } from './lib/http.js';
+import { DECK_BODY_ROUTE, deckAssetRoutes, teacherDeckRoutes } from './routes/decks.js';
 import { teacherPresentationRoutes } from './routes/presentations.js';
 import { reviewRoutes, teacherReviewCodeRoutes } from './routes/review.js';
 import { studentRoutes } from './routes/student.js';
@@ -13,6 +14,9 @@ import { teacherAuthRoutes } from './routes/teacher_auth.js';
 export const app = new Hono();
 
 app.use('/api/*', corsMiddleware);
+// Everything is small JSON except the deck routes, which set their own larger limits after deckAuth.
+const smallBody = limitBody(64 * 1024);
+app.use('/api/*', (c, next) => (DECK_BODY_ROUTE.test(c.req.path) ? next() : smallBody(c, next)));
 
 app.route('/api/health', health);
 app.route('/api/teacher', teacherAuthRoutes);

@@ -190,7 +190,7 @@ describe('last good version survives a restart', () => {
     expect(end.status).toBe(200);
     const { reviewCode } = (await end.json()) as { reviewCode: { code: string } | null };
     expect(reviewCode).not.toBeNull();
-    const review = await app.request(`/api/review/${reviewCode!.code}`, { headers: { 'X-Forwarded-For': '10.9.0.1' } });
+    const review = await app.request(`/api/review/${reviewCode!.code}`, { headers: { 'X-Forwarded-For': '198.51.100.10' } });
     expect(review.status).toBe(200);
     expect(((await review.json()) as { title: string }).title).toBe('Good deck');
   });

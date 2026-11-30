@@ -23,7 +23,7 @@ beforeAll(async () => {
 
 beforeEach(() => resetRateLimits());
 
-const review = (code: string, ip = '10.1.0.1') => app.request(`/api/review/${code}`, { headers: { 'X-Forwarded-For': ip } });
+const review = (code: string, ip = '198.51.100.1') => app.request(`/api/review/${code}`, { headers: { 'X-Forwarded-For': ip } });
 
 async function endAt(slide: number, body: unknown) {
   const { id, liveCode } = await startPresentation(teacher);
@@ -185,9 +185,9 @@ describe('review codes', () => {
   });
 
   it('rate-limits wrong review codes like the lookup', async () => {
-    for (let i = 0; i < 300; i++) await review('ZZZZZZ', '10.9.9.9');
-    expect((await review('ZZZZZZ', '10.9.9.9')).status).toBe(429);
-    expect((await review('ZZZZZZ', '10.9.9.8')).status).toBe(404);
+    for (let i = 0; i < 300; i++) await review('ZZZZZZ', '198.51.100.9');
+    expect((await review('ZZZZZZ', '198.51.100.9')).status).toBe(429);
+    expect((await review('ZZZZZZ', '198.51.100.8')).status).toBe(404);
   });
 });
 

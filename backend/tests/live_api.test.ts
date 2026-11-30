@@ -445,7 +445,7 @@ describe('lookup and join', () => {
   });
 
   it('answers 404 CODE_NOT_FOUND and rate-limits only failures', async () => {
-    const lookup = (code: string, ip = '10.0.0.1') =>
+    const lookup = (code: string, ip = '203.0.113.1') =>
       app.request('/api/student/lookup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
@@ -459,7 +459,7 @@ describe('lookup and join', () => {
     expect((await lookup('ZZZZZZ')).status).toBe(429);
     // Even the right code is refused from the guessing address, but other addresses are fine.
     expect((await lookup(liveCode)).status).toBe(429);
-    expect((await lookup(liveCode, '10.0.0.2')).status).toBe(200);
+    expect((await lookup(liveCode, '203.0.113.2')).status).toBe(200);
   });
 
   it('joins with a trimmed name and returns token and initials', async () => {

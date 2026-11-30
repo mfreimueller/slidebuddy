@@ -203,6 +203,41 @@ describe('POST /api/student/courses/:id/live/join', () => {
   });
 });
 
+describe('course live codes are no anonymous way in', () => {
+  const anon = (path: string, body: unknown) =>
+    app.request(`/api/student/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('refuses the anonymous join with USE_COURSE and creates no participant', async () => {
+    const { liveCode } = await startCourse();
+    const res = await anon('join', { code: liveCode, name: 'Mallory' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'USE_COURSE' });
+    const n = await t.current().db<{ n: number }[]>`SELECT COUNT(*) AS n FROM participants`;
+    expect(Number(n[0]!.n)).toBe(0);
+  });
+
+  it('looks up a course live code like an unknown code', async () => {
+    const { liveCode } = await startCourse();
+    const res = await anon('lookup', { code: liveCode });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: 'CODE_NOT_FOUND' });
+  });
+
+  it('signed-in students still reach /p/:code/* with the live code', async () => {
+    const { liveCode } = await startCourse();
+    const j = await joined();
+    expect(j.code).toBe(liveCode);
+    expect((await j.live.get('/state')).status).toBe(200);
+  });
+
+  it('keeps the anonymous flow for ad-hoc presentations', async () => {
+    const res = await teacher.call('POST', '/api/teacher/presentations', { deck: PILOT });
+    const { liveCode } = (await res.json()) as { liveCode: string };
+    expect(await (await anon('lookup', { code: liveCode })).json()).toMatchObject({ kind: 'live' });
+    expect((await anon('join', { code: liveCode, name: 'Max' })).status).toBe(201);
+  });
+});
+
 describe('ending a course presentation (criteria 5 and 7)', () => {
   it('keeps participants and answers, frees the code and raises unlocked_to to max_reached', async () => {
     const { id, liveCode } = await startCourse();

@@ -9,6 +9,11 @@ export function config() {
       .split(',')
       .map((o) => o.trim())
       .filter(Boolean),
+    // Proxies besides loopback/private ranges whose X-Forwarded-For entries are skipped when finding the client address.
+    trustedProxies: (env.TRUSTED_PROXIES ?? '')
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean),
     publicTeacherUrl: env.PUBLIC_TEACHER_URL ?? 'http://localhost:5174',
     publicStudentUrl: env.PUBLIC_STUDENT_URL ?? 'http://localhost:5173',
     // Only read by the import tool (npm run decks:import), as its default <dir>. Relative paths resolve against the process cwd (backend/).

@@ -173,9 +173,9 @@ describe('POST /api/student/login', () => {
   });
 
   it('limits to 20 requests per IP', async () => {
-    for (let i = 0; i < 20; i++) expect((await login(`x${i}@example.org`, CODE, '10.0.0.1')).status).toBe(202);
-    expect((await login('y@example.org', CODE, '10.0.0.1')).status).toBe(429);
-    expect((await login('y@example.org', CODE, '10.0.0.2')).status).toBe(202);
+    for (let i = 0; i < 20; i++) expect((await login(`x${i}@example.org`, CODE, '203.0.113.1')).status).toBe(202);
+    expect((await login('y@example.org', CODE, '203.0.113.1')).status).toBe(429);
+    expect((await login('y@example.org', CODE, '203.0.113.2')).status).toBe(202);
   });
 });
 

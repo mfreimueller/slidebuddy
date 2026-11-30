@@ -151,6 +151,9 @@ ALLOWED_ORIGINS=https://<owner>.github.io,https://<domain>
 # Where sign-in links point
 PUBLIC_TEACHER_URL=https://<domain>
 PUBLIC_STUDENT_URL=https://<owner>.github.io/slidebuddy
+# Proxies in front of the backend whose X-Forwarded-For entries are skipped when finding the client address, besides
+# loopback/private/link-local addresses (always trusted). Comma-separated exact addresses. Empty on Uberspace.
+TRUSTED_PROXIES=
 # Course files (see "Roster folder" below); empty = courses disabled, only ad-hoc presentations
 ROSTER_DIR=/home/<user>/slidebuddy-roster
 # Sign-in mails (Uberspace mail account from step 1)
@@ -403,6 +406,14 @@ teacher app with the new `VITE_STUDENT_URL` and update `PUBLIC_STUDENT_URL` on t
 6. **End presentation** → "Up to the current slide" → copy the review code → open
    `https://<owner>.github.io/slidebuddy/?code=…` → review mode, **Save as PDF** works.
 7. Review codes → **Revoke** → the link stops working.
+8. Client address (rate limits are keyed by it). The backend uses the right-most `X-Forwarded-For` entry that is not
+   a trusted proxy; everything left of it is ignored because clients can forge it. From a machine outside the
+   server, send 301 wrong codes, each with a different forged header:
+   `for i in $(seq 1 301); do curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<domain>/api/student/lookup -H 'Content-Type: application/json' -H "X-Forwarded-For: 1.2.$((i/256)).$((i%256))" -d '{"code":"ZZZZZZ"}'; done | sort | uniq -c`
+   Expected: 300 × `404`, then `429`. If the forged values dodge the limit (301 × `404`), the proxy hop is not
+   recognised as trusted: add its address (the right-most entry the backend sees) to `TRUSTED_PROXIES` and restart.
+   If the 429 arrives much earlier than request 301, the proxy sends no usable `X-Forwarded-For` and all clients share
+   the key `unknown`. The counter resets after 10 minutes (or restart the service).
 
 ## 7. Updating
 

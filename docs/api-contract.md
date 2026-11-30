@@ -29,6 +29,10 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 | GET | `/student/p/:code/slides/:index?v=<deckVersion>` | participant token | `StudentSlideResponse` |
 | POST | `/student/p/:code/answers` | participant token | `SubmitAnswersResponse` |
 
+The live code of a course presentation is no anonymous way in: `POST /student/join` answers `400 USE_COURSE` and `POST /student/lookup` answers `404 CODE_NOT_FOUND` (counted as a wrong guess). Signed-in students join through `POST /student/courses/:id/live/join`.
+
+Request bodies are limited to 64 KB on every `/api/*` route (`413 PAYLOAD_TOO_LARGE`, also for chunked bodies); deck source/render accept 2 MB and asset upload 16 MB, only for signed-in teachers or agents. Rate limits key on the right-most `X-Forwarded-For` entry that is not a trusted proxy (`TRUSTED_PROXIES`, see deployment.md); IPv6 by its /64.
+
 `POST /student/lookup` for a course code also returns `nameSignin: boolean` (the teacher has opened sign-in by name). The student ids in the name list are opaque (never the email) and only valid for the current window.
 
 Errors are JSON `{ error: <CODE>, message }`; the app reads `error` and `message`.

@@ -5,7 +5,7 @@ import type { DeckPrintResponse, RenderSlideResponse } from '../lib/api_types.js
 import { isArchived } from '../lib/courses.js';
 import { allDecksZip, deckZip, safeFileName } from '../lib/decks/download.js';
 import { getDeckStore, MAX_ASSET_BYTES } from '../lib/decks/store.js';
-import { parseJson } from '../lib/http.js';
+import { limitBody, parseJson } from '../lib/http.js';
 import { getRoster } from '../lib/roster/index.js';
 import { deckAuth, type DeckVariables } from '../middleware/deck_auth.js';
 
@@ -44,16 +44,15 @@ const deckOr404 = <T>(value: T | null): T => {
   return value;
 };
 
-/** Rejects an oversized body before it is read (Content-Length; the store checks the real size again). */
-function limitBody(c: Context, bytes: number): void {
-  const len = Number(c.req.header('Content-Length'));
-  if (Number.isFinite(len) && len > bytes) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request is too large.');
-}
+// The routes with bigger bodies than the 64 KB default of app.ts. Their limits come after deckAuth, so a
+// big unauthenticated body is answered 401 without being read. The store checks the real sizes again.
+export const DECK_BODY_ROUTE = /^\/api\/teacher\/decks\/[^/]+\/(source|render|assets)$/;
+const markdownLimit = limitBody(2 * MAX_MARKDOWN_BYTES);
+const assetLimit = limitBody(MAX_ASSET_BYTES + 1024 * 1024);
 
 teacherDeckRoutes.get('/:slug/source', async (c) => c.json(deckOr404(await getDeckStore().getSource(c.req.param('slug')))));
 
-teacherDeckRoutes.put('/:slug/source', async (c) => {
-  limitBody(c, 2 * MAX_MARKDOWN_BYTES);
+teacherDeckRoutes.put('/:slug/source', markdownLimit, async (c) => {
   const body = await parseJson(c, z.object({ markdown: z.string(), revision: z.number().int().min(0) }));
   if (Buffer.byteLength(body.markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
   return c.json(await getDeckStore().saveSource(c.req.param('slug'), body.markdown, body.revision, c.get('teacher').id, c.get('via')));
@@ -113,8 +112,7 @@ teacherDeckRoutes.post('/:slug/duplicate', async (c) => {
   return c.json(copy, 201);
 });
 
-teacherDeckRoutes.post('/:slug/render', async (c) => {
-  limitBody(c, 2 * MAX_MARKDOWN_BYTES);
+teacherDeckRoutes.post('/:slug/render', markdownLimit, async (c) => {
   const slug = c.req.param('slug');
   const body = await parseJson(c, z.object({ markdown: z.string(), slide: z.number().int().min(1) }));
   if (Buffer.byteLength(body.markdown) > MAX_MARKDOWN_BYTES) throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The deck is larger than 1 MB.');
@@ -126,8 +124,7 @@ teacherDeckRoutes.post('/:slug/render', async (c) => {
   return c.json(res);
 });
 
-teacherDeckRoutes.post('/:slug/assets', async (c) => {
-  limitBody(c, MAX_ASSET_BYTES + 1024 * 1024);
+teacherDeckRoutes.post('/:slug/assets', assetLimit, async (c) => {
   const slug = c.req.param('slug');
   let form: FormData;
   try {

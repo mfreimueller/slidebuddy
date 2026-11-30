@@ -68,7 +68,8 @@ studentRoutes.post('/lookup', async (c) => {
   const db = getDb();
   if (normalised) {
     const live = await findByLiveCode(db, normalised);
-    if (live) return c.json({ kind: 'live', title: await deckTitle(live.deckSlug) } satisfies LookupResponse);
+    // A course presentation is joined signed in only; its code is no key for anyone else.
+    if (live && !live.courseId) return c.json({ kind: 'live', title: await deckTitle(live.deckSlug) } satisfies LookupResponse);
     const review = await findActiveReviewCode(db, normalised);
     if (review) {
       return c.json({ kind: 'review', title: await deckTitle(review.deckSlug), maxSlide: review.maxSlide } satisfies LookupResponse);
@@ -144,6 +145,7 @@ studentRoutes.post('/join', async (c) => {
   const normalised = normaliseCode(body.code);
   const db = getDb();
   const live = normalised ? await findByLiveCode(db, normalised) : null;
+  if (live?.courseId) throw new AppError(400, 'USE_COURSE', 'This is a course code. Sign in with your school email instead.');
   if (!live) {
     if (normalised && (await findActiveReviewCode(db, normalised))) {
       throw new AppError(400, 'USE_REVIEW', 'This is a review code. Open the review instead of joining.');
