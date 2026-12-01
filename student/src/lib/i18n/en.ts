@@ -138,7 +138,10 @@ export const en: Messages = {
 		allSlides: (n) => (n === 1 ? '1 slide' : `All ${n} slides`),
 		slideRange: (to, total) => `Slides 1–${to} of ${total}`,
 		openRange: (open, total) => `${open} of ${total} slides`,
-		noSlides: 'No slides yet'
+		noSlides: 'No slides yet',
+		pdf: 'PDF',
+		pdfOf: (title) => `${title} as PDF`,
+		allAsPdf: 'All as PDF'
 	},
 	revoked: {
 		heading: (course) => (course ? `No access to ${course}` : 'No access to this course'),
@@ -194,7 +197,9 @@ export const en: Messages = {
 		hint: 'Use “Save as PDF” in the print dialog.',
 		print: 'Print',
 		back: 'Back',
-		preparing: 'Preparing the PDF…'
+		preparing: 'Preparing the PDF…',
+		preparingProgress: (done, total) => `Preparing the PDF… (${done} of ${total} decks loaded)`,
+		nothingToPrint: 'There is nothing to save as a PDF yet.'
 	},
 	stage: {
 		viewer: 'Slide viewer',

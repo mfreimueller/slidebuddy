@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { withApiOrigin, withApiOriginCss } from '#lib/assets.js';
-	import { deckStyleElement } from '#lib/deckStyle.js';
+	import { deckStyleElement, scopeDeckCss } from '#lib/deckStyle.js';
 	// Print layout: every slide once, 1280x720, one per page, no app chrome. Waits for fonts and
 	// images, then opens the print dialog. `?noprint=1` skips the dialog (automated checks).
 	import { page } from '$app/state';
@@ -10,11 +10,10 @@
 
 	interface Props {
 		title: string;
-		css: string;
-		slides: { index: number; html: string }[];
+		decks: { css: string; slides: { index: number; html: string }[] }[];
 		backHref: string;
 	}
-	let { title, css, slides, backHref }: Props = $props();
+	let { title, decks, backHref }: Props = $props();
 
 	let ready = $state(false);
 
@@ -48,7 +47,9 @@
 
 <svelte:head>
 	<title>{t.print.pageTitle(title)}</title>
-	{@html deckStyleElement(withApiOriginCss(css))}
+	{#each decks as d, n (n)}
+		{@html deckStyleElement(withApiOriginCss(scopeDeckCss(d.css, n)), `deck-css-${n}`)}
+	{/each}
 	{@html '<style>@page { size: 1280px 720px; margin: 0 }</style>'}
 </svelte:head>
 
@@ -59,8 +60,11 @@
 </div>
 
 <div class="pages" data-ready={ready}>
-	{#each slides as s (s.index)}
-		<div class="page"><div class="marpit">{@html withApiOrigin(s.html)}</div></div>
+	<!-- The .page elements stay direct siblings: `.page:last-child` is the end of the whole document. -->
+	{#each decks as d, n (n)}
+		{#each d.slides as s (s.index)}
+			<div class="page"><div class="marpit deck-{n}">{@html withApiOrigin(s.html)}</div></div>
+		{/each}
 	{/each}
 </div>
 

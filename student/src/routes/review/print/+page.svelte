@@ -21,11 +21,14 @@
 			error = e instanceof ApiError && e.status === 404 ? t.reviewPage.codeInvalidShort : errorText(e);
 		}
 	});
-	const back = `${resolve('/review')}${source ? reviewQuery(source) : ''}`;
+	const back =
+		source?.kind === 'course' && page.url.searchParams.get('from') === 'course'
+			? `${resolve('/course')}?id=${encodeURIComponent(source.courseId)}`
+			: `${resolve('/review')}${source ? reviewQuery(source) : ''}`;
 </script>
 
 {#if review}
-	<PrintSheet title={review.title} css={review.css} slides={review.slides} backHref={back} />
+	<PrintSheet title={review.title} decks={[{ css: review.css, slides: review.slides }]} backHref={back} />
 {:else if error}
 	<main class="msg">
 		<p role="alert">{error}</p>

@@ -11,7 +11,7 @@
 	import TopBar from '#lib/components/TopBar.svelte';
 	import { handleSignedOut, isRevoked } from '#lib/course_guard.js';
 	import { saveJoined } from '#lib/session.svelte.js';
-	import { firstName, loadSession, sapi, slideRangeText, type StudentCourse } from '#lib/student.js';
+	import { firstName, hasPrintable, loadSession, printQuery, sapi, slideRangeText, type StudentCourse } from '#lib/student.js';
 	import type { JoinResponse } from '#lib/types.js';
 
 	const id = page.url.searchParams.get('id') ?? '';
@@ -60,6 +60,9 @@
 	}
 
 	const deckHref = (slug: string) => `${resolve('/review')}?course=${encodeURIComponent(id)}&deck=${encodeURIComponent(slug)}`;
+	const pdfHref = (slug: string) => `${resolve('/review/print')}${printQuery({ kind: 'course', courseId: id, slug }, true)}`;
+	const allPdfHref = `${resolve('/course/print')}?id=${encodeURIComponent(id)}`;
+	const printable = $derived(course?.decks.filter(hasPrintable).length ?? 0);
 	const name = $derived(firstName(session?.name ?? ''));
 </script>
 
@@ -95,18 +98,28 @@
 				</section>
 			{/if}
 
-			<h2 class="t-eyebrow muted">{t.course.reviewHeading}</h2>
+			<div class="revhead">
+				<h2 class="t-eyebrow muted">{t.course.reviewHeading}</h2>
+				{#if printable >= 2}
+					<Button variant="secondary" href={allPdfHref}>{t.course.allAsPdf}</Button>
+				{/if}
+			</div>
 			{#if course.decks.length === 0}
 				<p class="t-body-m muted">{t.course.nothingToReview}</p>
 			{/if}
 			{#each course.decks as d (d.slug)}
-				<a class="card" href={deckHref(d.slug)}>
-					<span class="txt">
-						<span class="t-label-l">{d.title}</span>
-						<span class="t-body-s muted">{slideRangeText(d.unlockedTo, d.slideCount, d.openSlides, d.totalOpenSlides)}</span>
-					</span>
-					<Icon name="arrow-right" />
-				</a>
+				<div class="card">
+					<a class="open" href={deckHref(d.slug)}>
+						<span class="txt">
+							<span class="t-label-l">{d.title}</span>
+							<span class="t-body-s muted">{slideRangeText(d.unlockedTo, d.slideCount, d.openSlides, d.totalOpenSlides)}</span>
+						</span>
+						<Icon name="arrow-right" />
+					</a>
+					{#if hasPrintable(d)}
+						<a class="pdf" href={pdfHref(d.slug)} aria-label={t.course.pdfOf(d.title)}>{t.course.pdf}</a>
+					{/if}
+				</div>
 			{/each}
 			{#if course.decks.length > 0}
 				<p class="t-body-s muted">{t.course.exercisesLiveOnly}</p>
@@ -171,16 +184,56 @@
 	h2.muted {
 		margin-top: var(--space-3);
 	}
+	.revhead {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+	.revhead h2 {
+		margin: 0;
+	}
 	.card {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
-		padding: var(--space-5);
+		gap: var(--space-2);
+		padding-right: var(--space-3);
 		border: var(--border-width-thin) solid var(--color-border-default);
 		border-radius: var(--radius-lg);
 		background: var(--color-bg-surface);
+	}
+	.open {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: var(--space-3);
+		min-width: 0;
+		padding: var(--space-5);
+		border-radius: var(--radius-lg);
 		color: inherit;
 		text-decoration: none;
+	}
+	.txt :first-child {
+		overflow-wrap: anywhere;
+	}
+	.pdf {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0 var(--space-3);
+		border-radius: var(--radius-md);
+		color: var(--color-text-action);
+		font: 700 14px/20px var(--font-sans);
+		text-decoration: none;
+	}
+	.open:focus-visible,
+	.pdf:focus-visible {
+		outline: 2px solid var(--color-text-action);
+		outline-offset: 2px;
 	}
 	.txt {
 		display: flex;

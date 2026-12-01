@@ -138,7 +138,10 @@ export const de = {
 		allSlides: (n: number) => (n === 1 ? '1 Folie' : `Alle ${n} Folien`),
 		slideRange: (to: number, total: number) => `Folien 1–${to} von ${total}`,
 		openRange: (open: number, total: number) => `${open} von ${total} Folien`,
-		noSlides: 'Noch keine Folien'
+		noSlides: 'Noch keine Folien',
+		pdf: 'PDF',
+		pdfOf: (title: string) => `${title} als PDF`,
+		allAsPdf: 'Alle als PDF'
 	},
 	revoked: {
 		heading: (course: string | null) => (course ? `Kein Zugriff auf ${course}` : 'Kein Zugriff auf diesen Kurs'),
@@ -194,7 +197,9 @@ export const de = {
 		hint: 'Wähle im Druckdialog „Als PDF speichern“.',
 		print: 'Drucken',
 		back: 'Zurück',
-		preparing: 'PDF wird vorbereitet…'
+		preparing: 'PDF wird vorbereitet…',
+		preparingProgress: (done: number, total: number) => `PDF wird vorbereitet… (${done} von ${total} Foliensätzen geladen)`,
+		nothingToPrint: 'Es gibt noch nichts, was du als PDF speichern kannst.'
 	},
 	stage: {
 		viewer: 'Folienansicht',
