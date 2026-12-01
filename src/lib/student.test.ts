@@ -1,3 +1,5 @@
+import { ApiError } from './api.js';
+import type { ReviewResponse } from './types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	clearSession,
@@ -5,6 +7,9 @@ import {
 	courseForCode,
 	courseSubtitle,
 	filterNames,
+	hasPrintable,
+	loadReviews,
+	printQuery,
 	loadSession,
 	parseSigninHash,
 	reviewQuery,
@@ -140,5 +145,76 @@ describe('filterNames', () => {
 	});
 	it('finds nothing for an unknown name', () => {
 		expect(filterNames(list, 'zed')).toEqual([]);
+	});
+});
+
+describe('hasPrintable / printQuery', () => {
+	it('counts an unknown open count as printable', () => {
+		expect(hasPrintable({})).toBe(true);
+		expect(hasPrintable({ openSlides: 2 })).toBe(true);
+		expect(hasPrintable({ openSlides: 0 })).toBe(false);
+	});
+	it('adds from=course only for a course source', () => {
+		const c = { kind: 'course', courseId: 'c 1', slug: 'd' } as const;
+		expect(printQuery(c)).toBe('?course=c%201&deck=d');
+		expect(printQuery(c, true)).toBe('?course=c%201&deck=d&from=course');
+		expect(printQuery({ kind: 'code', code: 'ABC' }, true)).toBe('?code=ABC');
+	});
+});
+
+describe('loadReviews', () => {
+	const src = (slug: string) => ({ kind: 'course', courseId: 'c', slug }) as const;
+	const review = (slug: string, n = 1): ReviewResponse => ({
+		title: slug,
+		maxSlide: n,
+		css: '',
+		slides: Array.from({ length: n }, (_, i) => ({ index: i, html: '' }))
+	});
+	const slugOf = (s: { kind: string; slug?: string }) => (s as { slug: string }).slug;
+
+	it('keeps the order and never has more than 4 requests in flight', async () => {
+		let inFlight = 0;
+		let max = 0;
+		const slugs = Array.from({ length: 10 }, (_, i) => `d${i}`);
+		const out = await loadReviews(slugs.map(src), async (s) => {
+			inFlight++;
+			max = Math.max(max, inFlight);
+			// later decks answer first
+			await new Promise((r) => setTimeout(r, 10 - slugs.indexOf(slugOf(s))));
+			inFlight--;
+			return review(slugOf(s));
+		});
+		expect(out.map((r) => r.title)).toEqual(slugs);
+		expect(max).toBe(4);
+	});
+	it('leaves out a 404 and a deck without slides', async () => {
+		const out = await loadReviews([src('a'), src('gone'), src('empty'), src('b')], async (s) => {
+			const slug = slugOf(s);
+			if (slug === 'gone') throw new ApiError(404, 'NOT_FOUND', 'x');
+			return review(slug, slug === 'empty' ? 0 : 1);
+		});
+		expect(out.map((r) => r.title)).toEqual(['a', 'b']);
+	});
+	it('rejects on any other error, 500 and 429 included', async () => {
+		for (const status of [500, 429]) {
+			await expect(
+				loadReviews([src('a'), src('bad'), src('c')], async (s) => {
+					if (slugOf(s) === 'bad') throw new ApiError(status, 'X', 'x');
+					return review(slugOf(s));
+				})
+			).rejects.toMatchObject({ status });
+		}
+	});
+	it('reports progress', async () => {
+		const seen: number[] = [];
+		await loadReviews(
+			[src('a'), src('b')],
+			async (s) => review(slugOf(s)),
+			(d) => seen.push(d)
+		);
+		expect(seen).toEqual([1, 2]);
+	});
+	it('returns an empty list for nothing to load', async () => {
+		expect(await loadReviews([], async () => review('x'))).toEqual([]);
 	});
 });

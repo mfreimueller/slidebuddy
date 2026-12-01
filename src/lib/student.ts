@@ -216,3 +216,43 @@ export function fetchReview(src: ReviewSource): Promise<ReviewResponse> {
 		? sapi<ReviewResponse>(`/student/courses/${encodeURIComponent(src.courseId)}/decks/${encodeURIComponent(src.slug)}`)
 		: api<ReviewResponse>(`/review/${encodeURIComponent(src.code)}`);
 }
+
+/** A deck has something to print unless the backend says it has no open slides (older backends do not say). */
+export const hasPrintable = (d: { openSlides?: number }): boolean => d.openSlides !== 0;
+
+/** Query of the single-deck print page; `from=course` makes "Back" lead to the course page. */
+export function printQuery(src: ReviewSource, fromCourse = false): string {
+	return reviewQuery(src) + (fromCourse && src.kind === 'course' ? '&from=course' : '');
+}
+
+/**
+ * Loads several reviews, at most `limit` requests at a time, in the order of `sources`. A 404 (removed or locked in
+ * the meantime) and a review without slides are left out; any other error rejects, so a PDF is never silently incomplete.
+ */
+export async function loadReviews(
+	sources: ReviewSource[],
+	fetcher: (src: ReviewSource) => Promise<ReviewResponse> = fetchReview,
+	onProgress?: (done: number, total: number) => void,
+	limit = 4
+): Promise<ReviewResponse[]> {
+	const results: (ReviewResponse | null)[] = new Array(sources.length).fill(null);
+	let next = 0;
+	let done = 0;
+	let failed = false;
+	async function worker(): Promise<void> {
+		while (!failed && next < sources.length) {
+			const i = next++;
+			try {
+				results[i] = await fetcher(sources[i]);
+			} catch (err) {
+				if (!(err instanceof ApiError && err.status === 404)) {
+					failed = true;
+					throw err;
+				}
+			}
+			onProgress?.(++done, sources.length);
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(limit, sources.length) }, worker));
+	return results.filter((r): r is ReviewResponse => r !== null && r.slides.length > 0);
+}
