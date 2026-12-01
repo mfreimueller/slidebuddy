@@ -8,9 +8,10 @@ export function deckStyleElement(css: string, id = 'deck-css'): string {
 }
 
 /**
- * Scopes a deck's CSS to `div.marpit.deck-<n>` so decks with different themes in one document do not
- * restyle each other. `div.marpit-foo` and `div.marpitx` are other names and stay as they are.
+ * Scopes a deck's CSS to `div.marpit:where(.deck-<n>)` so decks with different themes in one document do not
+ * restyle each other. `:where` adds no specificity: otherwise Marp's print rule (svg 100vw x 100vh, A4 in Firefox) would beat
+ * the fixed slide size of PrintSheet. `div.marpit-foo` and `div.marpitx` are other names and stay as they are.
  */
 export function scopeDeckCss(css: string, n: number): string {
-	return css.replace(/div\.marpit(?![\w-])/g, `div.marpit.deck-${n}`);
+	return css.replace(/div\.marpit(?![\w-])/g, `div.marpit:where(.deck-${n})`);
 }

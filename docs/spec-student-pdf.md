@@ -47,8 +47,10 @@ together they would restyle each other. So:
 
 - every deck gets its own `<style>` element (an `@import` must stay first in its sheet) and its own class
   `deck-<n>` on its `div.marpit` containers;
-- in that deck's CSS every `div.marpit` selector prefix becomes `div.marpit.deck-<n>` (pure, unit-tested function in
-  `deckStyle.ts`; must not touch `div.marpit-foo` or `div.marpitx`);
+- in that deck's CSS every `div.marpit` selector prefix becomes `div.marpit:where(.deck-<n>)` (pure, unit-tested
+  function in `deckStyle.ts`; must not touch `div.marpit-foo` or `div.marpitx`). `:where` is required: the scoping must not add
+  specificity, or Marp's print rule (`svg` 100vw x 100vh) beats the fixed 1280x720 of `PrintSheet`. Firefox resolves
+  those units against A4, so slides shrink into the bottom left corner; Chrome does not show it. Check both browsers;
 - CSS still goes through `deckStyleElement` escaping, HTML and CSS through `withApiOrigin` / `withApiOriginCss`;
 - the app's own `@page` rule comes last. One deck is the same code path with n = 0.
 
