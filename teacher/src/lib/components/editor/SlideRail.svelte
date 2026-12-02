@@ -64,16 +64,17 @@
 		menu = { index: i, pos: { x: (r?.right ?? 0) - 8, y: (r?.top ?? 0) + 8 } };
 	}
 
-	const items = $derived<MenuItem[]>(
-		menu
-			? [
-					{ label: t.editor.rail.duplicate, onselect: () => session.duplicate(menu!.index) },
-					{ label: t.editor.rail.insertBefore, onselect: () => onadd(menu!.index) },
-					{ label: t.editor.rail.insertAfter, onselect: () => onadd(menu!.index + 1) },
-					{ label: t.editor.rail.delete, danger: true, disabled: session.slideCountNow <= 1, onselect: () => session.remove(menu!.index) }
-				]
-			: []
-	);
+	// Menu closes (menu = null) before an item's onselect runs, so the index is captured here, not read lazily.
+	const items = $derived.by<MenuItem[]>(() => {
+		if (!menu) return [];
+		const i = menu.index;
+		return [
+			{ label: t.editor.rail.duplicate, onselect: () => session.duplicate(i) },
+			{ label: t.editor.rail.insertBefore, onselect: () => onadd(i) },
+			{ label: t.editor.rail.insertAfter, onselect: () => onadd(i + 1) },
+			{ label: t.editor.rail.delete, danger: true, disabled: session.slideCountNow <= 1, onselect: () => session.remove(i) }
+		];
+	});
 
 	function onDragOver(e: DragEvent, i: number) {
 		if (dragFrom === null) return;
