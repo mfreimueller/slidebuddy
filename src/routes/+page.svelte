@@ -206,9 +206,9 @@
 		busy = true;
 		try {
 			const res = await signInByName(code, picked.id);
-			if ('sessionToken' in res) {
-				// An older backend signs in at once.
-				await finishSignin(res);
+			if ('session' in res) {
+				// The course does not ask the teacher to approve: signed in at once.
+				await finishSignin(res.session);
 				return;
 			}
 			request = { requestToken: res.requestToken, confirmCode: res.confirmCode, name: res.name, code, title };
