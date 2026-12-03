@@ -12,6 +12,7 @@ import { MIGRATION_0011_DECK_VERSIONS_AND_AGENT_TOKENS } from './0011_deck_versi
 import { MIGRATION_0012_PRESENTATION_SECRET } from './0012_presentation_secret.js';
 import { MIGRATION_0013_NAME_SIGNIN_REQUESTS } from './0013_name_signin_requests.js';
 import { MIGRATION_0014_JOIN_LOCK } from './0014_join_lock.js';
+import { MIGRATION_0015_NAME_SIGNIN_APPROVAL } from './0015_name_signin_approval.js';
 import type { SQLInstance } from '../sql.js';
 
 export interface Migration {
@@ -40,4 +41,5 @@ export const MIGRATIONS: Migration[] = [
   MIGRATION_0012_PRESENTATION_SECRET,
   MIGRATION_0013_NAME_SIGNIN_REQUESTS,
   MIGRATION_0014_JOIN_LOCK,
+  MIGRATION_0015_NAME_SIGNIN_APPROVAL,
 ];

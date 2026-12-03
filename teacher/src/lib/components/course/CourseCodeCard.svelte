@@ -12,11 +12,12 @@
 		courseName: string;
 		code: string;
 		nameSigninUntil: string | null;
+		nameSigninApproval: boolean;
 		archived: boolean;
 		/** Called after a sign-in request was approved. */
 		onapproved?: () => void;
 	}
-	let { courseId, courseName, code = $bindable(), nameSigninUntil = $bindable(), archived, onapproved }: Props = $props();
+	let { courseId, courseName, code = $bindable(), nameSigninUntil = $bindable(), nameSigninApproval = $bindable(), archived, onapproved }: Props = $props();
 
 	let copied = $state(false);
 	let confirmOpen = $state(false);
@@ -59,7 +60,7 @@
 	</div>
 	{#if error}<p class="t-body-s err" role="alert">{error}</p>{/if}
 	<p class="t-body-s muted">{t.courseCode.rotateNote}</p>
-	<NameSigninToggle {courseId} bind:until={nameSigninUntil} {archived} {onapproved} />
+	<NameSigninToggle {courseId} bind:until={nameSigninUntil} bind:approval={nameSigninApproval} {archived} {onapproved} />
 </aside>
 
 <Dialog bind:open={confirmOpen} title={t.courseCode.confirmTitle} width={440}>

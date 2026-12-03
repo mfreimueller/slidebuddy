@@ -11,6 +11,8 @@
 		courseId: string;
 		/** End of the open window, or null when closed. Leave undefined to load it from the course. */
 		until?: string | null;
+		/** Must the teacher approve each sign-in? Loaded with `until` when that is undefined. */
+		approval?: boolean;
 		/** Archived courses cannot open it; the toggle is hidden. Loaded with `until` when undefined. */
 		archived?: boolean;
 		/** No separator line above, for use inside a card of its own. */
@@ -18,7 +20,7 @@
 		/** Called after a request was approved (the students list may have changed). */
 		onapproved?: () => void;
 	}
-	let { courseId, until = $bindable(), archived = $bindable(false), plain = false, onapproved }: Props = $props();
+	let { courseId, until = $bindable(), approval = $bindable(false), archived = $bindable(false), plain = false, onapproved }: Props = $props();
 
 	let now = $state(Date.now());
 	let busy = $state(false);
@@ -32,6 +34,7 @@
 			void api<CourseDetailResponse>(base).then(
 				(c) => {
 					until = c.nameSigninUntil;
+					approval = c.nameSigninApproval;
 					archived = c.schoolYear.archived;
 				},
 				() => (until = null)
@@ -51,6 +54,18 @@
 			error = errorText(e, t.nameSignin.openFailed);
 		} finally {
 			busy = false;
+		}
+	}
+
+	async function setApproval(required: boolean) {
+		const before = approval;
+		approval = required;
+		error = null;
+		try {
+			await api(`${base}/name-signin/approval`, { method: 'PUT', body: { required } });
+		} catch (e) {
+			approval = before;
+			error = errorText(e, t.nameSignin.approvalFailed);
 		}
 	}
 
@@ -80,8 +95,13 @@
 			<Button variant="secondary" loading={busy} onclick={start}>{t.nameSignin.allow}</Button>
 		{/if}
 		<p class="t-body-s muted">{t.nameSignin.hint}</p>
+		<label class="check t-body-s">
+			<input type="checkbox" checked={approval} onchange={(ev) => setApproval(ev.currentTarget.checked)} />
+			{t.nameSignin.approval}
+		</label>
+		<p class="t-body-s muted">{t.nameSignin.approvalHint}</p>
 		{#if error}<p class="t-body-s err" role="alert">{error}</p>{/if}
-		{#if open}<NameSigninRequests {courseId} {onapproved} />{/if}
+		{#if open && approval}<NameSigninRequests {courseId} {onapproved} />{/if}
 	</div>
 {/if}
 
@@ -101,6 +121,11 @@
 	.left {
 		font-variant-numeric: tabular-nums;
 		color: var(--color-text-muted);
+	}
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
 	}
 	.muted {
 		margin: 0;

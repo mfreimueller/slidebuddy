@@ -220,15 +220,22 @@ Lifetimes:
 If the mail does not arrive (greylisting), the teacher may open a short window (default 15 min, max 60;
 `POST /api/courses/:id/name-signin { minutes? }`, closed early with `DELETE`; stored as
 `course_codes.name_signin_until`). While it is open, `lookup` answers `nameSignin: true` and students may pick
-their name from the course list instead of using the mail:
+their name from the course list instead of using the mail. Per course, the teacher decides whether each name
+sign-in needs approval: `PUT /api/courses/:id/name-signin/approval { required: boolean }` → 204 (course teachers
+only, archived courses 409), stored as `course_codes.name_signin_approval`, **off by default**; the course detail
+carries `nameSigninApproval`.
 
 - `POST /api/student/name-signin/list { code }` → `{ courseName, until, students: [{ id, name }] }`, or 403
-  `NAME_SIGNIN_CLOSED`. Listed are roster students who are not revoked and have no valid session yet
+  `NAME_SIGNIN_CLOSED`. Listed are all roster students who are not revoked, also those who signed in before
   (a pending request does not hide a name). `id` is opaque (first 16 hex of `sha256(courseId:email)`), never the email.
-- `POST /api/student/name-signin { code, studentId }` asks for the name: `202 { requestToken, confirmCode, name }`
-  (`name_signin_requests`; 409 `ALREADY_TAKEN` for a name with a session or a waiting approval, 429 at 5 pending
-  per name / 100 per course). Several devices may ask for one name; `confirmCode` (two digits) tells them apart.
-  Nothing is signed in yet.
+- `POST /api/student/name-signin { code, studentId }`, window open and student on the roster and not revoked (else
+  403 `NAME_SIGNIN_CLOSED` / 404):
+  - Approval **off**: signs in at once, `200 { name, session }` (`session` like `login/verify`, `method = 'name'`).
+    No request row is created.
+  - Approval **on**: asks for the name, `202 { requestToken, confirmCode, name }` (`name_signin_requests`; 409
+    `ALREADY_TAKEN` only for a name whose approval waits to be redeemed, 429 at 5 pending per name / 100 per
+    course). Several devices may ask for one name; `confirmCode` (two digits) tells them apart. Nothing is signed
+    in yet.
 - `POST /api/student/name-signin/status { requestToken }` → `{ status: 'pending' | 'declined' | 'expired' }` or, once,
   `{ status: 'approved', session }` (like `login/verify`; the session has `method = 'name'` and is created together
   with `consumed_at`). A pending request expires when the window closes, ends or is reopened; an approved one is
@@ -236,17 +243,23 @@ their name from the course list instead of using the mail:
 - Teacher (course teachers only, archived courses 409 as for the window): `GET /api/courses/:id/name-signin/requests`
   → `{ until, requests: [{ id, name, email, confirmCode, createdAt }] }` (pending, oldest first);
   `POST …/requests/:rid/approve` and `…/decline` → 204. Approving declines the other pending requests of that
-  name; 409 `ALREADY_DECIDED` if the request is decided, its window is over, another approval of the name waits or
-  the student has a session; 404 for a student who left the roster or is revoked.
+  name; 409 `ALREADY_DECIDED` if the request is decided, its window is over, another approval of the name waits;
+  404 for a student who left the roster or is revoked.
   `POST /api/courses/:id/students/:email/sign-out` → 204 signs the student out everywhere (see §7).
 - A successful mail sign-in deletes the student's `method = 'name'` sessions and declines their open requests.
 
-Approved name sessions last the normal 180 days. Without approval nobody can take a name, so the code alone is not
-enough; the teacher checks the two-digit number when several devices ask for one name. The guess limiter and a
-per-address rate limit apply as for `lookup`.
+Name sessions last the normal 180 days. A name sign-in (immediate or by redemption) **replaces the student's
+earlier sessions**: all their `student_sessions` rows (any method) are deleted in the same transaction that creates
+the new one, so a student who lost the device or the browser storage can take the name back, and doing so signs the
+other device out.
 
-Signing in on a second device creates a second session. `POST /api/student/logout` deletes the current
-session.
+Tradeoff: with approval off (the default) the course code alone is enough, so anyone who has it can take any listed
+name while the window is open, and the real student then has to take it back. The teacher can switch approval on per
+course; then each sign-in needs the teacher's approval and the two-digit number tells devices apart. The window is
+short and closed by the teacher. The guess limiter and a per-address rate limit apply as for `lookup`.
+
+Mail sign-in on a second device creates a second session (it only removes name sessions). `POST /api/student/logout`
+deletes the current session.
 
 Access check for every course-scoped student request (`studentCourseAuth` middleware):
 session valid **and** email in `roster.course(id).students` **and** no `course_blocks` row **and** year not

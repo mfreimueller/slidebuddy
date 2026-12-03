@@ -135,7 +135,8 @@ studentRoutes.post('/name-signin', async (c) => {
     throw new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment.');
   }
   const courseId = await nameSigninCourse(c, body.code);
-  return c.json((await requestNameSignin(getDb(), courseId, body.studentId)) satisfies NameSigninRequestResponse, 202);
+  const result = (await requestNameSignin(getDb(), courseId, body.studentId)) satisfies NameSigninRequestResponse;
+  return c.json(result, 'session' in result ? 200 : 202);
 });
 
 // No per-address limit: a class polls every few seconds from one address, and the 256-bit token is the secret.

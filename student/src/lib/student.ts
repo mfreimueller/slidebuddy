@@ -85,12 +85,15 @@ export type NameSigninStatus =
 	| { status: 'pending' | 'declined' | 'expired' }
 	| { status: 'approved'; session: StudentSessionResponse };
 
-/**
- * Asks to sign in as a roster name. An older backend signs in at once and answers with the session instead
- * of a request; the caller checks for `sessionToken`.
- */
-export function signInByName(code: string, studentId: string): Promise<NameSigninRequest | StudentSessionResponse> {
-	return api<NameSigninRequest | StudentSessionResponse>('/student/name-signin', { method: 'POST', body: { code, studentId } });
+/** Without the teacher's approval switch the name signs in at once (200): the session comes back instead of a request. */
+export interface NameSigninImmediate {
+	name: string;
+	session: StudentSessionResponse;
+}
+
+/** Asks to sign in as a roster name. The caller checks for `session` (signed in) or `requestToken` (wait for approval). */
+export function signInByName(code: string, studentId: string): Promise<NameSigninRequest | NameSigninImmediate> {
+	return api<NameSigninRequest | NameSigninImmediate>('/student/name-signin', { method: 'POST', body: { code, studentId } });
 }
 
 /** Approved comes back exactly once, so never run two of these at the same time. */

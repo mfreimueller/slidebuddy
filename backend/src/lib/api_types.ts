@@ -182,13 +182,21 @@ export interface NameSigninListResponse {
   students: { id: string; name: string }[];
 }
 
-/** POST /api/student/name-signin (202). The token is the only way to poll the request. */
-export interface NameSigninRequestResponse {
+/** POST /api/student/name-signin, 202 with the course's approval on. The token is the only way to poll the request. */
+export interface NameSigninPendingResponse {
   requestToken: string;
   /** Two digits the student tells the teacher when asked. */
   confirmCode: string;
   name: string;
 }
+
+/** POST /api/student/name-signin, 200 with approval off: signed in at once, earlier sessions are gone. */
+export interface NameSigninImmediateResponse {
+  name: string;
+  session: StudentSessionResponse;
+}
+
+export type NameSigninRequestResponse = NameSigninPendingResponse | NameSigninImmediateResponse;
 
 /** POST /api/student/name-signin/status. `approved` comes once, with the session. */
 export type NameSigninStatusResponse =
@@ -350,6 +358,8 @@ export interface CourseDetailResponse {
   livePresentationId: number | null;
   /** End of the open sign-in-by-name window (ISO), null when closed or past. */
   nameSigninUntil: string | null;
+  /** Must the teacher approve each sign-in by name? Off by default. */
+  nameSigninApproval: boolean;
   /** Archived year whose decks could not be pinned to a commit: they may change under the course. */
   pinWarning: boolean;
 }

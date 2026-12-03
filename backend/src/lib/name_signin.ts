@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto';
-import { beginRetrying, raw, sql, type SQLInstance, type TransactionSQL } from '../db/sql.js';
+import { beginRetrying, raw, type SQLInstance, type TransactionSQL } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { getOrCreateCourseCode } from './course_codes.js';
 import { getRoster, type Course } from './roster/index.js';
@@ -8,7 +8,9 @@ import { generateToken } from './token.js';
 import { checkAccess, createStudentSession, refreshRoster, type StudentSignIn } from './student_auth.js';
 
 // Sign-in by name (docs/spec-courses.md §5): while the teacher keeps a short window open, students
-// without the mail pick their name from the course list and ask; the teacher approves on a device each.
+// without the mail pick their name from the course list. With the course's approval switch on they ask and
+// the teacher approves on a device each; with it off (the default) the name signs in at once.
+// A name sign-in replaces the student's earlier sessions, so a student who lost a device can take the name back.
 
 export const NAME_SIGNIN_DEFAULT_MINUTES = 15;
 export const NAME_SIGNIN_MAX_MINUTES = 60;
@@ -40,6 +42,19 @@ export async function closeNameSignin(db: SQLInstance, courseId: string): Promis
   await db`UPDATE course_codes SET name_signin_until = NULL WHERE course_id = ${courseId}`;
 }
 
+/** Teacher switch: must each name sign-in be approved? Off by default. */
+export async function setNameSigninApproval(db: SQLInstance, courseId: string, required: boolean): Promise<void> {
+  await getOrCreateCourseCode(db, courseId);
+  await db`UPDATE course_codes SET name_signin_approval = ${required} WHERE course_id = ${courseId}`;
+}
+
+export async function nameSigninApproval(db: SQLInstance, courseId: string): Promise<boolean> {
+  const rows = await db<{ approval: number | boolean }[]>`
+    SELECT name_signin_approval AS approval FROM course_codes WHERE course_id = ${courseId}
+  `;
+  return !!rows[0]?.approval;
+}
+
 /** End of the open window, or null when closed or past. */
 export async function nameSigninUntil(db: SQLInstance, courseId: string): Promise<Date | null> {
   const rows = await db<{ until: Date | null }[]>`
@@ -60,7 +75,7 @@ async function openWindow(db: SQLInstance, courseId: string): Promise<Date> {
   return until;
 }
 
-/** Roster students that may still pick their name: not revoked, no valid session. Pending requests do not hide a name. */
+/** Roster students that may still pick their name: not revoked. Signed-in students stay listed (a name sign-in replaces their sessions). Pending requests do not hide a name. */
 async function available(db: SQLInstance, course: Course): Promise<Course['students']> {
   const emails = course.students.map((s) => s.email);
   if (emails.length === 0) return [];
@@ -68,13 +83,8 @@ async function available(db: SQLInstance, course: Course): Promise<Course['stude
     SELECT id FROM school_years WHERE id = ${course.schoolYearId} AND deleted_at IS NOT NULL
   `;
   if (deleted.length > 0) return [];
-  const [blocked, signedIn] = await Promise.all([
-    db<{ email: string }[]>`SELECT email FROM course_blocks WHERE course_id = ${course.id}`,
-    db<{ email: string }[]>`
-      SELECT DISTINCT email FROM student_sessions WHERE expires_at > ${new Date()} AND email IN ${sql(emails)}
-    `,
-  ]);
-  const excluded = new Set([...blocked, ...signedIn].map((r) => r.email));
+  const blocked = await db<{ email: string }[]>`SELECT email FROM course_blocks WHERE course_id = ${course.id}`;
+  const excluded = new Set(blocked.map((r) => r.email));
   return course.students.filter((s) => !excluded.has(s.email));
 }
 
@@ -96,8 +106,12 @@ export async function listNameSignin(db: SQLInstance, courseId: string): Promise
 }
 
 const sameInstant = (a: Date | string, b: Date) => new Date(a).getTime() === b.getTime();
-const hasValidSession = async (db: TransactionSQL, email: string) =>
-  (await db<{ id: number }[]>`SELECT id FROM student_sessions WHERE email = ${email} AND expires_at > ${new Date()} LIMIT 1`).length > 0;
+
+/** A name sign-in replaces every earlier session of the student (any method). */
+async function replaceSessions(tx: TransactionSQL, email: string, now: Date): Promise<string> {
+  await tx`DELETE FROM student_sessions WHERE email = ${email}`;
+  return createStudentSession(tx, email, 'name', now);
+}
 
 export interface NameSigninRequested {
   requestToken: string;
@@ -105,8 +119,20 @@ export interface NameSigninRequested {
   name: string;
 }
 
-/** A student asks to be signed in under a roster name. Nothing is signed in until the teacher approves. */
-export async function requestNameSignin(db: SQLInstance, courseId: string, studentId: string): Promise<NameSigninRequested> {
+export interface NameSigninImmediate {
+  name: string;
+  session: StudentSignIn;
+}
+
+/**
+ * A student picks a roster name. With approval on nothing is signed in until the teacher approves (a request
+ * comes back); with approval off the student is signed in at once.
+ */
+export async function requestNameSignin(
+  db: SQLInstance,
+  courseId: string,
+  studentId: string
+): Promise<NameSigninRequested | NameSigninImmediate> {
   await refreshRoster(db);
   const course = getRoster()?.course(courseId);
   if (!course) throw new AppError(404, 'NOT_FOUND', 'Not found.');
@@ -117,15 +143,15 @@ export async function requestNameSignin(db: SQLInstance, courseId: string, stude
   if (!access.ok) throw new AppError(404, 'NOT_FOUND', 'Not found.');
 
   const requestToken = generateToken();
-  const confirmCode = await beginRetrying(db, async (tx) => {
+  const outcome = await beginRetrying(db, async (tx): Promise<{ sessionToken: string } | { confirmCode: string }> => {
     // The course_codes row serialises requests of one course, so the caps and the code choice hold.
-    const lock = await tx<{ until: Date | null }[]>`
-      SELECT name_signin_until AS until FROM course_codes WHERE course_id = ${courseId} FOR UPDATE
+    const lock = await tx<{ until: Date | null; approval: number | boolean }[]>`
+      SELECT name_signin_until AS until, name_signin_approval AS approval FROM course_codes WHERE course_id = ${courseId} FOR UPDATE
     `;
     const now = new Date();
     const until = lock[0]?.until ? new Date(lock[0].until) : null;
     if (!until || until.getTime() <= now.getTime()) throw CLOSED();
-    if (await hasValidSession(tx, student.email)) throw TAKEN();
+    if (!lock[0]?.approval) return { sessionToken: await replaceSessions(tx, student.email, now) };
     const open = await tx<{ email: string; status: string; confirmCode: string; decidedAt: Date | null; consumedAt: Date | null }[]>`
       SELECT email, status, confirm_code AS confirmCode, decided_at AS decidedAt, consumed_at AS consumedAt
       FROM name_signin_requests
@@ -148,10 +174,17 @@ export async function requestNameSignin(db: SQLInstance, courseId: string, stude
       INSERT INTO name_signin_requests (course_id, email, window_until, token_hash, confirm_code, status, created_at)
       VALUES (${courseId}, ${student.email}, ${until}, ${hashToken(requestToken)}, ${code}, 'pending', ${now})
     `;
-    return code;
+    return { confirmCode: code };
   });
+  if ('sessionToken' in outcome) {
+    console.info(`student sign-in: by name (no approval) course=${courseId} email=${student.email}`);
+    return {
+      name: student.name,
+      session: { sessionToken: outcome.sessionToken, email: student.email, name: student.name, courseId },
+    };
+  }
   console.info(`student sign-in: name requested course=${courseId} email=${student.email}`);
-  return { requestToken, confirmCode, name: student.name };
+  return { requestToken, confirmCode: outcome.confirmCode, name: student.name };
 }
 
 export type NameSigninStatus = { status: 'pending' | 'declined' | 'expired' } | { status: 'approved'; session: StudentSignIn };
@@ -200,9 +233,7 @@ export async function nameSigninStatus(db: SQLInstance, requestToken: string): P
       WHERE id = ${row.id} AND status = 'approved' AND consumed_at IS NULL AND decided_at > ${new Date(now.getTime() - NAME_SIGNIN_REDEEM_MS)}
     `;
     if (claim.affectedRows !== 1) return null;
-    // Another approval of this name (reopened window, other course) may have been redeemed since.
-    if (await hasValidSession(tx, row.email)) return null;
-    return createStudentSession(tx, row.email, 'name', now);
+    return replaceSessions(tx, row.email, now);
   });
   if (!sessionToken) return { status: 'expired' };
   const name = access.course.students.find((s) => s.email === row.email)!.name;
@@ -260,7 +291,7 @@ export async function approveNameRequest(db: SQLInstance, course: Course, id: nu
     const approvedBefore = group.some(
       (r) => r.status === 'approved' && !r.consumedAt && r.decidedAt && now.getTime() - new Date(r.decidedAt).getTime() < NAME_SIGNIN_REDEEM_MS
     );
-    if (approvedBefore || (await hasValidSession(tx, target.email))) throw NOT_OPEN();
+    if (approvedBefore) throw NOT_OPEN();
     await tx`
       UPDATE name_signin_requests SET status = 'declined', decided_at = ${now}, decided_by = ${teacherId}
       WHERE course_id = ${course.id} AND email = ${target.email} AND window_until = ${target.windowUntil}

@@ -309,6 +309,8 @@ export interface CourseDetailResponse {
 	code: string;
 	/** End of the open sign-in-by-name window (ISO), null when closed or past. */
 	nameSigninUntil: string | null;
+	/** Must the teacher approve each sign-in by name? Off by default. */
+	nameSigninApproval: boolean;
 	teachers: string[];
 	students: CourseStudentState[];
 	livePresentationId: number | null;

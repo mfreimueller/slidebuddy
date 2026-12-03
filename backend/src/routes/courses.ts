@@ -30,8 +30,10 @@ import {
   closeNameSignin,
   declineNameRequest,
   listNameRequests,
+  nameSigninApproval,
   nameSigninUntil,
   openNameSignin,
+  setNameSigninApproval,
 } from '../lib/name_signin.js';
 import { getDeckStore } from '../lib/decks/store.js';
 import { parseJson } from '../lib/http.js';
@@ -165,6 +167,7 @@ courseRoutes.get('/:id', async (c) => {
     schoolYear: yearInfo(year),
     code,
     nameSigninUntil: (await nameSigninUntil(db, course.id))?.toISOString() ?? null,
+    nameSigninApproval: await nameSigninApproval(db, course.id),
     teachers: course.teachers,
     students,
     livePresentationId: (await findLiveForCourse(db, course.id))?.id ?? null,
@@ -190,6 +193,14 @@ courseRoutes.post('/:id/name-signin', async (c) => {
 courseRoutes.delete('/:id/name-signin', async (c) => {
   const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   await closeNameSignin(getDb(), course.id);
+  return c.body(null, 204);
+});
+
+// Does each sign-in by name need the teacher's approval? Off by default.
+courseRoutes.put('/:id/name-signin/approval', async (c) => {
+  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const { required } = await parseJson(c, z.object({ required: z.boolean() }));
+  await setNameSigninApproval(getDb(), course.id, required);
   return c.body(null, 204);
 });
 

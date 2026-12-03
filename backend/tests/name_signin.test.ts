@@ -29,7 +29,7 @@ beforeEach(async () => {
   await db`DELETE FROM name_signin_requests`;
   await db`DELETE FROM presentations`;
   await db`DELETE FROM course_decks`;
-  await db`UPDATE course_codes SET name_signin_until = NULL`;
+  await db`UPDATE course_codes SET name_signin_until = NULL, name_signin_approval = FALSE`;
 });
 
 const post = (p: string, body: unknown, ip?: string) =>
@@ -40,7 +40,16 @@ const post = (p: string, body: unknown, ip?: string) =>
   });
 const list = (c = code, ip?: string) => post('/api/student/name-signin/list', { code: c }, ip);
 const claim = (studentId: string, c = code, ip?: string) => post('/api/student/name-signin', { code: c, studentId }, ip);
-const open = (id = COURSE_A, body?: unknown) => teacher.call('POST', `/api/courses/${id}/name-signin`, body);
+const setApproval = (required: boolean, who = teacher, id = COURSE_A) =>
+  who.call('PUT', `/api/courses/${id}/name-signin/approval`, { required });
+/** Opens the window with the teacher's approval switched on, as most tests below need. */
+const open = async (id = COURSE_A, body?: unknown) => {
+  const res = await teacher.call('POST', `/api/courses/${id}/name-signin`, body);
+  if (res.ok) expect((await setApproval(true, teacher, id)).status).toBe(204);
+  return res;
+};
+/** Opens the window with approval off (the default). */
+const openNoApproval = (id = COURSE_A, body?: unknown) => teacher.call('POST', `/api/courses/${id}/name-signin`, body);
 const detail = async () => (await teacher.call('GET', `/api/courses/${COURSE_A}`)).json();
 const status = (requestToken: string) => post('/api/student/name-signin/status', { requestToken });
 const requests = async (who = teacher, id = COURSE_A) => who.call('GET', `/api/courses/${id}/name-signin/requests`);
@@ -175,7 +184,7 @@ describe('student: lookup and list', () => {
     expect(new Date(body.until).getTime()).toBeGreaterThan(Date.now());
   });
 
-  it('leaves out revoked students and students with a valid session; pending names stay listed', async () => {
+  it('leaves out revoked students; signed-in students and pending names stay listed', async () => {
     const db = t.current().db;
     await open();
     await db`INSERT INTO course_blocks (course_id, email, blocked_at, blocked_by) VALUES (${COURSE_A}, 'ben@example.org', ${new Date()}, 1)`;
@@ -183,14 +192,14 @@ describe('student: lookup and list', () => {
     await db`DELETE FROM course_blocks`;
 
     await studentSession(db, 'anna@example.org');
-    expect((await (await list()).json()).students).toEqual([{ id: idOf('ben@example.org'), name: 'Ben Bauer' }]);
+    expect((await (await list()).json()).students).toHaveLength(2); // signed in once does not hide the name
     await db`DELETE FROM student_sessions`;
 
     expect((await claim(idOf('ben@example.org'))).status).toBe(202);
     expect((await (await list()).json()).students).toHaveLength(2); // a pending request cannot squat the name
   });
 
-  it('an expired session does not hide the student', async () => {
+  it('an expired session does not hide the student either', async () => {
     const db = t.current().db;
     await open();
     await studentSession(db, 'anna@example.org');
@@ -304,12 +313,10 @@ describe('student: ask for a name', () => {
     expect(seen.size).toBeGreaterThan(5);
   });
 
-  it('refuses a student with a valid session (409), a revoked student or an unknown id (404)', async () => {
+  it('a signed-in student may ask again; a revoked student or an unknown id is 404', async () => {
     await open();
     await studentSession(t.current().db, ANNA);
-    const res = await claim(idOf(ANNA));
-    expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: string }).error).toBe('ALREADY_TAKEN');
+    expect((await claim(idOf(ANNA))).status).toBe(202);
     await t.current().db`INSERT INTO course_blocks (course_id, email, blocked_at, blocked_by) VALUES (${COURSE_A}, ${BEN}, ${new Date()}, 1)`;
     expect((await claim(idOf(BEN))).status).toBe(404);
     expect((await claim('0123456789abcdef')).status).toBe(404);
@@ -373,11 +380,11 @@ describe('two devices, one name', () => {
     expect(((await res.json()) as { error: string }).error).toBe('ALREADY_DECIDED');
   });
 
-  it('approve is 409 when the student got a valid session meanwhile', async () => {
+  it('approve still works when the student got a session meanwhile', async () => {
     await open();
     await ask();
     await studentSession(t.current().db, ANNA);
-    expect((await decide('approve', await requestIdOf(ANNA))).status).toBe(409);
+    expect((await decide('approve', await requestIdOf(ANNA))).status).toBe(204);
   });
 });
 
@@ -487,7 +494,7 @@ describe('window: expired, closed, reopened', () => {
     expect(all.every((r) => r.status < 500)).toBe(true);
   });
 
-  it('approvals of one name in two windows give one session', async () => {
+  it('approvals of one name in two windows: the last redemption wins, one session remains', async () => {
     await open();
     const first = await ask();
     expect((await decide('approve', await requestIdOf(ANNA))).status).toBe(204);
@@ -495,7 +502,7 @@ describe('window: expired, closed, reopened', () => {
     const second = await ask();
     expect((await decide('approve', await requestIdOf(ANNA))).status).toBe(204);
     expect((await (await status(second.token)).json()).status).toBe('approved');
-    expect((await (await status(first.token)).json()).status).toBe('expired');
+    expect((await (await status(first.token)).json()).status).toBe('approved');
     expect(await sessionCount()).toBe(1);
   });
 
@@ -649,6 +656,88 @@ describe('sign out everywhere', () => {
     await studentSession(t.current().db, ANNA);
     await revoke(ANNA);
     expect(await sessionCount()).toBe(0);
+  });
+});
+
+describe('approval switch', () => {
+  const approval = (who = teacher, id = COURSE_A) => who.call('GET', `/api/courses/${id}`).then((r) => r.json());
+
+  it('is off by default and round-trips in the course detail', async () => {
+    expect((await detail()).nameSigninApproval).toBe(false);
+    expect((await setApproval(true)).status).toBe(204);
+    expect((await detail()).nameSigninApproval).toBe(true);
+    expect((await setApproval(false)).status).toBe(204);
+    expect((await detail()).nameSigninApproval).toBe(false);
+    expect((await approval()).nameSigninApproval).toBe(false);
+  });
+
+  it('409 ARCHIVED for an archived course, 404 for a foreign one, 401 without a session, 400 for a bad body', async () => {
+    const old = await setApproval(true, teacher, COURSE_OLD);
+    expect(old.status).toBe(409);
+    expect(((await old.json()) as { error: string }).error).toBe('ARCHIVED');
+    expect((await setApproval(true, teacher, COURSE_FOREIGN)).status).toBe(404);
+    const anon = await app.request(`/api/courses/${COURSE_A}/name-signin/approval`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ required: true }),
+    });
+    expect(anon.status).toBe(401);
+    expect((await teacher.call('PUT', `/api/courses/${COURSE_A}/name-signin/approval`, { required: 'yes' })).status).toBe(400);
+  });
+
+  it('off: 200 with a working session, method name, no request row', async () => {
+    await openNoApproval();
+    const res = await claim(idOf(ANNA));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({
+      name: 'Anna Aigner',
+      session: { sessionToken: expect.any(String), email: ANNA, name: 'Anna Aigner', courseId: COURSE_A },
+    });
+    const me = await app.request(`/api/student/courses/${COURSE_A}`, { headers: { Authorization: `Bearer ${body.session.sessionToken}` } });
+    expect(me.status).toBe(200);
+    expect(await t.current().db`SELECT method FROM student_sessions`).toEqual([{ method: 'name' }]);
+    expect(await t.current().db`SELECT id FROM name_signin_requests`).toHaveLength(0);
+  });
+
+  it('off: a signed-in student is still listed and signing in again replaces the old session', async () => {
+    await openNoApproval();
+    const old = await studentSession(t.current().db, ANNA);
+    expect((await (await list()).json()).students).toHaveLength(2);
+    const res = await claim(idOf(ANNA));
+    expect(res.status).toBe(200);
+    const fresh = (await res.json()).session.sessionToken as string;
+    expect((await old.get('/api/student/me')).status).toBe(401);
+    expect((await app.request('/api/student/me', { headers: { Authorization: `Bearer ${fresh}` } })).status).toBe(200);
+    expect(await sessionCount()).toBe(1);
+    expect(await sessionCount(BEN)).toBe(0);
+  });
+
+  it('off: closed window 403, revoked or unknown student 404', async () => {
+    const closed = await claim(idOf(ANNA));
+    expect(closed.status).toBe(403);
+    expect(((await closed.json()) as { error: string }).error).toBe('NAME_SIGNIN_CLOSED');
+    await openNoApproval();
+    await t.current().db`INSERT INTO course_blocks (course_id, email, blocked_at, blocked_by) VALUES (${COURSE_A}, ${BEN}, ${new Date()}, 1)`;
+    expect((await claim(idOf(BEN))).status).toBe(404);
+    expect((await claim('0123456789abcdef')).status).toBe(404);
+    expect(await sessionCount(BEN)).toBe(0);
+  });
+
+  it('on: 202 path still applies and a redemption replaces an earlier session', async () => {
+    await open();
+    const old = await studentSession(t.current().db, ANNA);
+    const session = await signInByApproval(ANNA);
+    expect((await old.get('/api/student/me')).status).toBe(401);
+    expect((await app.request('/api/student/me', { headers: { Authorization: `Bearer ${session.sessionToken}` } })).status).toBe(200);
+    expect(await sessionCount()).toBe(1);
+  });
+
+  it('switching on afterwards makes new asks need approval again', async () => {
+    await openNoApproval();
+    expect((await claim(idOf(ANNA))).status).toBe(200);
+    await setApproval(true);
+    expect((await claim(idOf(ANNA))).status).toBe(202);
   });
 });
 

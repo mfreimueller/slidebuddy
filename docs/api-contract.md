@@ -17,8 +17,8 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 | POST | `/student/login` | none | `{ requestId: string }` |
 | POST | `/student/login/verify` | none | `StudentSessionResponse` (`student.ts`) |
 | POST | `/student/name-signin/list` | none (course code) | `NameSigninList` (`student.ts`); 403 `NAME_SIGNIN_CLOSED` when the teacher's window is closed |
-| POST | `/student/name-signin` | none (course code) | 202 `NameSigninRequestResponse` `{ requestToken, confirmCode, name }` (`api_types.ts`); body `{ code, studentId }`; 403 `NAME_SIGNIN_CLOSED`, 404, 409 `ALREADY_TAKEN` (name has a session or an approval waiting), 429 `RATE_LIMITED` (5 pending per name, 100 per course) |
-| POST | `/student/name-signin/status` | none (256-bit `requestToken`) | `NameSigninStatusResponse`: `{ status: 'pending' \| 'declined' \| 'expired' }` or, once, `{ status: 'approved', session: StudentSessionResponse }`; 400 for a malformed token; no per-address limit |
+| POST | `/student/name-signin` | none (course code) | `NameSigninRequestResponse` (`api_types.ts`); body `{ code, studentId }`. Course approval off (default): **200** `{ name, session: StudentSessionResponse }`, signed in at once, earlier sessions of the student are deleted. Approval on: **202** `{ requestToken, confirmCode, name }`. 403 `NAME_SIGNIN_CLOSED`, 404, 409 `ALREADY_TAKEN` (approval on, an approval for the name waits to be redeemed), 429 `RATE_LIMITED` (5 pending per name, 100 per course) |
+| POST | `/student/name-signin/status` | none (256-bit `requestToken`) | `NameSigninStatusResponse`: `{ status: 'pending' \| 'declined' \| 'expired' }` or, once, `{ status: 'approved', session: StudentSessionResponse }` (earlier sessions of the student are deleted); 400 for a malformed token; no per-address limit |
 | POST | `/student/logout` | student session | empty |
 | GET | `/student/me` | student session | `StudentMe` (`student.ts`) |
 | GET | `/student/courses/:courseId` | student session | `StudentCourse` (`student.ts`) |
@@ -56,7 +56,7 @@ Status 429 always carries one of these codes; the app shows a text per code and 
 - Teacher: `POST /teacher/presentations/:id/join-lock` with `{ locked: boolean }` answers the fresh `TeacherPresentationState`,
   which has `joinLocked: boolean` (always `false` for a course presentation); `409 NOT_AD_HOC` for a course presentation.
 
-`POST /student/lookup` for a course code also returns `nameSignin: boolean` (the teacher has opened sign-in by name). The student ids in the name list are opaque (never the email) and only valid for the current window.
+`POST /student/lookup` for a course code also returns `nameSignin: boolean` (the teacher has opened sign-in by name). The course detail carries `nameSigninApproval: boolean` (default false); `PUT /courses/:id/name-signin/approval { required }` → 204 sets it (course teachers, archived 409). The name list also contains students who signed in before. The student ids in the name list are opaque (never the email) and only valid for the current window.
 
 Errors are JSON `{ error: <CODE>, message }`; the app reads `error` and `message`.
 
