@@ -32,16 +32,10 @@ export async function requestLoginLink(db: SQLInstance, email: string): Promise<
     subject: 'Anmeldung bei SlideBuddy',
     text:
       `Hallo ${teacher.displayName},\n\nmit diesem Link meldest du dich bei SlideBuddy an:\n${link}\n\n` +
-      `Der Link funktioniert einmal und läuft in 15 Minuten ab. Wenn du ihn nicht angefordert hast, kannst du diese E-Mail ignorieren.\n\n` +
-      `--------------------\n\n` +
-      `Hi ${teacher.displayName},\n\nuse this link to sign in to SlideBuddy:\n${link}\n\n` +
-      `It works once and expires in 15 minutes. If you did not ask for it, you can ignore this email.`,
+      `Der Link funktioniert einmal und läuft in 15 Minuten ab. Wenn du ihn nicht angefordert hast, kannst du diese E-Mail ignorieren.`,
     html:
       `<p>Hallo ${escapeHtml(teacher.displayName)},</p><p><a href="${link}">Bei SlideBuddy anmelden</a></p>` +
-      `<p>Der Link funktioniert einmal und läuft in 15 Minuten ab. Wenn du ihn nicht angefordert hast, kannst du diese E-Mail ignorieren.</p>` +
-      `<hr>` +
-      `<p>Hi ${escapeHtml(teacher.displayName)},</p><p><a href="${link}">Sign in to SlideBuddy</a></p>` +
-      `<p>The link works once and expires in 15 minutes. If you did not ask for it, you can ignore this email.</p>`,
+      `<p>Der Link funktioniert einmal und läuft in 15 Minuten ab. Wenn du ihn nicht angefordert hast, kannst du diese E-Mail ignorieren.</p>`,
   }).catch((err) => console.error('sign-in mail failed', err));
 }
 
