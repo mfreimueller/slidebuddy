@@ -56,15 +56,15 @@ describe('POST /api/teacher/auth/request-link', () => {
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to).toBe('michael@school.edu');
     expect(mails[0]!.text).toContain('/auth/verify?token=');
-    // German first, then English; the same link in both parts of text and html.
+    // German only; the link once in text and html.
     const m = mails[0]!;
     const token = linkToken(m);
     expect(m.subject).toBe('Anmeldung bei SlideBuddy');
     for (const part of [m.text, m.html]) {
       expect(part).toContain('Hallo Michael Freimüller');
-      expect(part.indexOf('Hallo ')).toBeLessThan(part.indexOf('Hi '));
-      expect(part).toMatch(/sign in to SlideBuddy/i);
-      expect(part.split(`/auth/verify?token=${token}`)).toHaveLength(3);
+      expect(part).not.toContain('Hi ');
+      expect(part).not.toMatch(/sign in to SlideBuddy/i);
+      expect(part.split(`/auth/verify?token=${token}`)).toHaveLength(2);
     }
   });
 

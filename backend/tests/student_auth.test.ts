@@ -114,13 +114,13 @@ describe('POST /api/student/login', () => {
     expect(m.text).toContain('/#/signin?t=');
     expect(pinOf(m)).toMatch(/^\d{6}$/);
     expect(m.html).toContain(pinOf(m));
-    // German first, then English, with the same link and PIN in both parts.
+    // German only, with the link and PIN once each in text and html.
     for (const part of [m.text, m.html]) {
-      expect(part.indexOf('Hallo ')).toBeGreaterThanOrEqual(0);
-      expect(part.indexOf('Hallo ')).toBeLessThan(part.indexOf('Hi '));
-      expect(part).toMatch(/sign in to SlideBuddy/i);
-      expect(part.split(`/#/signin?t=${tokenOf(m)}`)).toHaveLength(3);
-      expect(part.split(pinOf(m))).toHaveLength(3);
+      expect(part).toContain('Hallo Anna Aigner');
+      expect(part).not.toContain('Hi ');
+      expect(part).not.toMatch(/sign in to SlideBuddy/i);
+      expect(part.split(`/#/signin?t=${tokenOf(m)}`)).toHaveLength(2);
+      expect(part.split(pinOf(m))).toHaveLength(2);
     }
   });
 
@@ -128,7 +128,6 @@ describe('POST /api/student/login', () => {
     await login('anna@example.org');
     for (const part of [mails[0]!.text, mails[0]!.html]) {
       expect(part).toContain('60 Minuten gültig');
-      expect(part).toContain('valid for 60 minutes');
     }
     const rows = await t.current().db<{ e: Date }[]>`SELECT expires_at AS e FROM student_login_requests`;
     const left = new Date(rows[0]!.e).getTime() - Date.now();
