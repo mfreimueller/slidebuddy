@@ -14,6 +14,14 @@ export function config() {
       .split(',')
       .map((a) => a.trim())
       .filter(Boolean),
+    // Enabled sign-in providers (ids from src/auth/registry.ts).
+    authProviders: (env.AUTH_PROVIDERS ?? 'email')
+      .split(',')
+      .map((a) => a.trim().toLowerCase())
+      .filter(Boolean),
+    // Origin the browser reaches the API on; the redirect URI of redirect providers is built from it.
+    // Default: the teacher app's origin, which proxies /api.
+    publicApiUrl: env.PUBLIC_API_URL || undefined,
     publicTeacherUrl: env.PUBLIC_TEACHER_URL ?? 'http://localhost:5174',
     publicStudentUrl: env.PUBLIC_STUDENT_URL ?? 'http://localhost:5173',
     // Only read by the import tool (npm run decks:import), as its default <dir>. Relative paths resolve against the process cwd (backend/).
@@ -29,5 +37,17 @@ export function config() {
       pass: env.SMTP_PASS ?? '',
       from: env.SMTP_FROM ?? 'noreply@localhost',
     },
+  };
+}
+
+// Per-provider policy: AUTH_<ID>_POLICY (existing-only | auto-create) and AUTH_<ID>_ALLOWED_EMAIL_DOMAINS.
+export function providerSettings(id: string): { policy: string; allowedEmailDomains: string[] } {
+  const key = id.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  return {
+    policy: (process.env[`AUTH_${key}_POLICY`] ?? 'existing-only').trim().toLowerCase(),
+    allowedEmailDomains: (process.env[`AUTH_${key}_ALLOWED_EMAIL_DOMAINS`] ?? '')
+      .split(',')
+      .map((d) => d.trim().toLowerCase())
+      .filter(Boolean),
   };
 }

@@ -3,12 +3,15 @@ process.env.TZ = 'UTC';
 import { serve } from '@hono/node-server';
 import { app } from './app.js';
 import { config } from './config.js';
+import { validateProviders } from './auth/registry.js';
 import { getDb } from './db/connection.js';
 import { runMigrations } from './db/migrate.js';
 import { getRoster, loadDeletedYears } from './lib/roster/index.js';
 import { ensureArchived } from './lib/school_years.js';
 import { expireStale } from './lib/presentations.js';
 
+// A bad AUTH_PROVIDERS / policy setting stops the server here.
+validateProviders();
 await runMigrations(getDb());
 const { port } = config();
 serve({ fetch: app.fetch, port });

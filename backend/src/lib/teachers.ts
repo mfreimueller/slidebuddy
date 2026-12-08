@@ -23,5 +23,10 @@ export async function addTeacher(
   const res = await db`
     INSERT INTO teachers (email, display_name, created_at) VALUES (${key}, ${displayName.trim()}, ${new Date()})
   `;
+  // Every teacher can sign in by email link; the identity is what resolveTeacher looks up first.
+  await db`
+    INSERT IGNORE INTO teacher_identities (provider, subject, teacher_id, created_at)
+    VALUES ('email', ${key}, ${res.lastInsertRowid}, ${new Date()})
+  `;
   return { created: true, teacher: { id: res.lastInsertRowid, email: key, displayName: displayName.trim() } };
 }
