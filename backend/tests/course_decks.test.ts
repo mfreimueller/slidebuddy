@@ -6,7 +6,7 @@ import { listCourseDecks, raiseUnlockedTo } from '../src/lib/course_decks.js';
 import { getDeckStore } from '../src/lib/decks/store.js';
 import { visibleSlides } from '../src/lib/visibility.js';
 import { JsonRosterSource, setRoster } from '../src/lib/roster/index.js';
-import { seedDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
 
 const A = '0b6f2c1e-6d0a-4c43-9b5e-3f1a2d8e7c10';
@@ -34,6 +34,7 @@ const slugsOf = async (id = A) => (await listCourseDecks(t.current().db, id)).ma
 
 beforeAll(async () => {
   teacher = await signedInTeacher(t.current().db, 'teacher@example.org', 'T');
+  await ownDecks(teacher);
   await seedDeck('one', slides(3));
   await seedDeck('two', slides(5));
   await seedDeck('three', slides(2));

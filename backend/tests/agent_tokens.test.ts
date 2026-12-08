@@ -4,7 +4,7 @@ import { createAgentToken, listAgentTokens, parseDays, revokeAgentToken } from '
 import { hashToken } from '../src/lib/hash.js';
 import { getDeckStore } from '../src/lib/decks/store.js';
 import { teacherDeckRoutes } from '../src/routes/decks.js';
-import { seedDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck, shareDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb } from './helpers.js';
 
 const t = useTestDb();
@@ -16,7 +16,9 @@ const json = async (res: Response) => (await res.json()) as any;
 let n = 0;
 async function teacher(name = 'Tina Teacher') {
   n++;
-  return signedInTeacher(t.current().db, `at${n}@example.org`, name);
+  const tc = await signedInTeacher(t.current().db, `at${n}@example.org`, name);
+  await ownDecks(tc, { takeOver: true });
+  return tc;
 }
 /** An agent token for a new teacher. */
 async function agent(days?: number) {
@@ -238,6 +240,7 @@ describe('strict agent saves', () => {
     const tc = await teacher();
     const a = await agent();
     await seedDeck('strict-d', deckMd('# A'));
+    await shareDeck('strict-d', tc); // the agent's teacher owns it; tc may edit too
     const res = await tc.call('PUT', `${BASE}/strict-d/source`, { markdown: BAD, revision: await rev('strict-d') });
     expect(res.status).toBe(200);
     expect((await json(res)).error).toBeDefined();

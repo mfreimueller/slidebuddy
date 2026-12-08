@@ -64,11 +64,12 @@ export function deckZip(deck: DeckExport): ReadableStream<Uint8Array> {
   return zipStream(async (add) => deckEntries(deck, deck.slug).forEach(add));
 }
 
-/** Every non-deleted deck as `<folder>/<slug>/deck.md` plus assets, and the themes as `themes/<name>.css`. */
-export function allDecksZip(store: DeckStore): ReadableStream<Uint8Array> {
+/** Every non-deleted deck (only `onlySlugs` when given) as `<folder>/<slug>/deck.md` plus assets, and the themes as `themes/<name>.css`. */
+export function allDecksZip(store: DeckStore, onlySlugs?: ReadonlySet<string>): ReadableStream<Uint8Array> {
   return zipStream(async (add) => {
     for (const t of await store.exportThemes()) add({ path: `themes/${safeFileName(t.name)}.css`, bytes: Buffer.from(t.css), store: false });
     for (const slug of await store.listSlugs()) {
+      if (onlySlugs && !onlySlugs.has(slug)) continue;
       const deck = await store.exportDeck(slug);
       if (!deck) continue; // deleted meanwhile
       const dir = deck.folder ? `${deck.folder}/${slug}` : slug;

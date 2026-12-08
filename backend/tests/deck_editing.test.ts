@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import { MAX_ASSET_BYTES, getDeckStore, referencesAsset, slugFor, sniffImage, withTitle } from '../src/lib/decks/store.js';
 import { COURSE_A, COURSE_OLD, useCourseRoster } from './course_fixtures.js';
-import { seedDeck, seedLegacyDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck, seedLegacyDeck, shareDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb } from './helpers.js';
 
 const t = useTestDb();
@@ -21,7 +21,9 @@ const deckMd = (...slides: string[]) => `---\nmarp: true\ntitle: Edit me\n---\n\
 let n = 0;
 async function teacher(name = 'Tina Teacher') {
   n++;
-  return signedInTeacher(t.current().db, `ed${n}@example.org`, name);
+  const tc = await signedInTeacher(t.current().db, `ed${n}@example.org`, name);
+  await ownDecks(tc, { takeOver: true });
+  return tc;
 }
 const json = async (res: Response) => (await res.json()) as any;
 const upload = (tc: { token: string }, slug: string, bytes: Buffer, name: string, path?: string) => {
@@ -88,6 +90,7 @@ describe('save source', () => {
     const a = await teacher('Ann A');
     const b = await teacher('Ben B');
     await seedDeck('cf-d', deckMd('# A'));
+    await shareDeck('cf-d', a); // both may edit
     expect((await a.call('PUT', `${BASE}/cf-d/source`, { markdown: deckMd('# A1'), revision: 1 })).status).toBe(200);
     const res = await b.call('PUT', `${BASE}/cf-d/source`, { markdown: deckMd('# B1'), revision: 1 });
     expect(res.status).toBe(409);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import { getDeckStore, type DeckVia } from '../src/lib/decks/store.js';
 import { sha256 } from '../src/lib/decks/hash.js';
-import { seedDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb } from './helpers.js';
 
 const t = useTestDb();
@@ -17,7 +17,9 @@ const store = () => getDeckStore();
 let n = 0;
 async function teacher(name = 'Tina Teacher') {
   n++;
-  return signedInTeacher(t.current().db, `hv${n}@example.org`, name);
+  const tc = await signedInTeacher(t.current().db, `hv${n}@example.org`, name);
+  await ownDecks(tc, { takeOver: true });
+  return tc;
 }
 const rev = async (slug: string) => (await store().getSource(slug))!.revision;
 const save = async (slug: string, md: string, tc: { id: number }, via: DeckVia) => store().saveSource(slug, md, await rev(slug), tc.id, via);

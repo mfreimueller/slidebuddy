@@ -6,7 +6,7 @@ import { app } from '../src/app.js';
 import { AppError } from '../src/errors.js';
 import type { StudentSlideResponse, StudentState, TeacherPresentationState } from '../src/lib/api_types.js';
 import { DeckStore, MAX_ASSET_BYTES, deckContentHash, getDeckStore } from '../src/lib/decks/store.js';
-import { FIXTURE_DECKS, loadDeckFolder, seedDeck } from './deck_fixtures.js';
+import { FIXTURE_DECKS, loadDeckFolder, ownDecks, seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
 import { joinAs, newTeacher } from './live_helpers.js';
 
@@ -61,6 +61,7 @@ describe('list', () => {
     await seedDeck('route-list', GOOD);
     expect((await app.request('/api/teacher/decks')).status).toBe(401);
     const teacher = await newTeacher(t.current().db, 'route-list@example.org');
+    await ownDecks(teacher);
     const body = await (await teacher.call('GET', '/api/teacher/decks')).json();
     expect(body.decks.map((d: { slug: string }) => d.slug)).toContain('route-list');
     expect(typeof body.syncedAt).toBe('string');
@@ -134,6 +135,7 @@ describe('last good version survives a restart', () => {
   let teacher: TestTeacher;
   beforeAll(async () => {
     teacher = await newTeacher(t.current().db, 'restart@example.org');
+    await ownDecks(teacher);
   });
 
   it('persists good_markdown on every write path and keeps it when a save breaks', async () => {
@@ -330,6 +332,7 @@ describe('a running presentation keeps its snapshot', () => {
 
   beforeAll(async () => {
     teacher = await newTeacher(t.current().db, 'snap-live@example.org');
+    await ownDecks(teacher);
   });
 
   it('shows the same slides, exercise ids and images after the deck was edited; a new presentation sees the edit', async () => {

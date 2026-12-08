@@ -6,7 +6,7 @@ import type { Exercise, ParsonsExercise } from '../src/lib/exercises.js';
 import { findPresentationById } from '../src/lib/presentations.js';
 import { exerciseSeed, publicDeckVersion, publicExerciseId } from '../src/lib/public_ids.js';
 import { shuffled } from '../src/lib/shuffle.js';
-import { seedDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
 import { joinAs, type TestStudent } from './live_helpers.js';
 
@@ -32,6 +32,7 @@ let teacher: TestTeacher;
 beforeAll(async () => {
   await seedDeck(SLUG, MD);
   teacher = await signedInTeacher(t.current().db, 'ids@example.com', 'Ids');
+  await ownDecks(teacher);
 });
 
 interface Run {

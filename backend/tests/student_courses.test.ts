@@ -15,7 +15,7 @@ import {
 } from './course_fixtures.js';
 import { signedInTeacher, useTestDb } from './helpers.js';
 import { getDeckStore } from '../src/lib/decks/store.js';
-import { seedDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck } from './deck_fixtures.js';
 import { PILOT, usePilotDeck } from './live_helpers.js';
 
 // Pilot deck (21 slides): 11 and 16 are exercises, 12 and 17 dashboards, the rest plain slides.
@@ -28,7 +28,9 @@ let teacherId: number;
 beforeAll(async () => {
   await usePilotDeck();
   cleanup = await useCourseRoster();
-  teacherId = (await signedInTeacher(t.current().db, TEACHER_EMAIL, 'T')).id;
+  const owner = await signedInTeacher(t.current().db, TEACHER_EMAIL, 'T');
+  teacherId = owner.id;
+  await ownDecks(owner);
   anna = await studentSession(t.current().db, 'anna@example.org');
   ben = await studentSession(t.current().db, 'ben@example.org');
 });

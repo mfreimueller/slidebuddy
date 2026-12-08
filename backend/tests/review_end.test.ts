@@ -6,7 +6,7 @@ import { getDeckStore } from '../src/lib/decks/store.js';
 import { resetRateLimits } from '../src/lib/rate_limit.js';
 import { useTestDb, type TestTeacher } from './helpers.js';
 import { raw } from '../src/db/sql.js';
-import { PILOT, joinAs, newTeacher, publicIdFor, startPresentation, usePilotDeck, wrongPayload } from './live_helpers.js';
+import { PILOT, joinAs, newTeacher, publicIdFor, sharePilot, startPresentation, usePilotDeck, wrongPayload } from './live_helpers.js';
 
 const t = useTestDb();
 let deck: RenderedDeck;
@@ -19,6 +19,7 @@ beforeAll(async () => {
   deck = (await getDeckStore().getDeck(PILOT))!;
   teacher = await newTeacher(t.current().db, 'end-a@example.com');
   other = await newTeacher(t.current().db, 'end-b@example.com');
+  await sharePilot(teacher, other);
 });
 
 beforeEach(() => resetRateLimits());

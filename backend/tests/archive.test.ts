@@ -5,7 +5,7 @@ import { listCourseDecks } from '../src/lib/course_decks.js';
 import { getDeckStore } from '../src/lib/decks/store.js';
 import { ensureArchived } from '../src/lib/school_years.js';
 import { COURSE_A, COURSE_B, COURSE_OLD, TEACHER_EMAIL, assignDeck, studentSession, useCourseRoster, type TestStudentSession } from './course_fixtures.js';
-import { seedDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
 import { usePilotDeck } from './live_helpers.js';
 
@@ -21,6 +21,7 @@ const store = () => getDeckStore();
 beforeAll(async () => {
   cleanup = await useCourseRoster();
   teacher = await signedInTeacher(t.current().db, TEACHER_EMAIL, 'T');
+  await ownDecks(teacher);
   anna = await studentSession(t.current().db, 'anna@example.org');
 });
 afterAll(() => cleanup());

@@ -19,6 +19,7 @@ import {
   publicVersionFor,
   startPresentation,
   studentFor,
+  sharePilot,
   usePilotDeck,
   wrongPayload,
   type TestStudent,
@@ -34,6 +35,7 @@ beforeAll(async () => {
   deck = await usePilotDeck();
   teacher = await newTeacher(t.current().db, 'live-a@example.com');
   other = await newTeacher(t.current().db, 'live-b@example.com');
+  await sharePilot(teacher, other);
   exerciseSlides = deck.slides.filter((s) => s.kind === 'exercise').map((s) => s.index);
 });
 

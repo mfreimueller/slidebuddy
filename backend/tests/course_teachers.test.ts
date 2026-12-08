@@ -3,6 +3,7 @@ import { app } from '../src/app.js';
 import type { CourseDetailResponse, CourseListResponse } from '../src/lib/api_types.js';
 import { COURSE_A, COURSE_B, COURSE_FOREIGN, COURSE_OLD, TEACHER_EMAIL, assignDeck, useCourseRoster } from './course_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
+import { ownDecks, shareDeck } from './deck_fixtures.js';
 import { PILOT, usePilotDeck } from './live_helpers.js';
 
 // Course co-teachers (docs/spec-ownership-public-auth.md §3.3): invited teachers have the rights of roster teachers.
@@ -18,6 +19,7 @@ beforeAll(async () => {
   cleanup = await useCourseRoster();
   const db = t.current().db;
   roster = await signedInTeacher(db, TEACHER_EMAIL, 'Rita Roster');
+  await ownDecks(roster);
   guest = await signedInTeacher(db, 'guest@example.org', 'Gustav Guest');
   stranger = await signedInTeacher(db, 'stranger@example.org', 'Sabine Stranger');
 });
@@ -149,6 +151,7 @@ describe('invited teachers have the rights of roster teachers', () => {
   });
 
   it('assign a deck, reorder, start and use a course presentation, read participation and sign-in requests', async () => {
+    await shareDeck(PILOT, guest); // assigning needs edit rights on the deck, whoever teaches the course
     expect((await guest.call('POST', `/api/courses/${COURSE_A}/decks`, { slug: PILOT })).status).toBe(201);
     expect((await guest.call('GET', `/api/courses/${COURSE_A}/decks`)).status).toBe(200);
     const started = await guest.call('POST', `/api/courses/${COURSE_A}/presentations`, { slug: PILOT });
@@ -172,6 +175,7 @@ describe('invited teachers have the rights of roster teachers', () => {
   });
 
   it('may copy decks to another course they were invited to, but not to one they do not teach', async () => {
+    await shareDeck(PILOT, guest); // copying is assigning: needs edit rights on the deck
     await assignDeck(t.current().db, COURSE_A, PILOT, 1, 0);
     const toForeign = await guest.call('POST', `/api/courses/${COURSE_A}/decks/copy`, { slugs: [PILOT], targets: [COURSE_B] });
     expect(toForeign.status).toBe(400); // guest is not invited to B

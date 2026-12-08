@@ -99,12 +99,12 @@ Teacher side (`backend/src/lib/api_types.ts`):
 ## Deck editing (teacher)
 
 Teacher-only (`Authorization: Bearer <teacher session>`; 401 without), mounted at `/api/teacher/decks`
-(spec: `docs/spec-deck-editor.md` §4). Types: `backend/src/lib/api_types.ts` (section "Deck editing"). All teachers may
-edit all decks. Errors use the usual `{ error, message }` body.
+(spec: `docs/spec-deck-editor.md` §4). Types: `backend/src/lib/api_types.ts` (section "Deck editing"). Which decks a teacher
+sees and what they may do is set by deck access (below; spec `docs/spec-ownership-public-auth.md` §3). Errors use the usual `{ error, message }` body.
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), updatedVia ('teacher'\|'agent'), source ('import'\|'app'), courses (number of courses of non-archived school years that have the deck assigned)` |
+| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), updatedVia ('teacher'\|'agent'), source ('import'\|'app'), courses (number of courses of non-archived school years that have the deck assigned), owner (display name of the owner or null), access ('owner'\|'edit'\|'use': what the caller may do)`; only decks the caller has access to |
 | GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, updatedVia, error?: {message, slide} }` (`error` = the stored markdown does not render) |
 | PUT | `/:slug/source` | `{ markdown, revision }` | `{ revision, title, slideCount, exerciseSlideCount, error?: { message, slide } }` |
 | POST | `/` | `{ title, folder? }` | 201 `DeckSummary` |
@@ -117,6 +117,31 @@ edit all decks. Errors use the usual `{ error, message }` body.
 | GET | `/:slug/versions` | | `[{ id, revision, title, slideCount, savedAt, savedBy (name or null), savedVia ('teacher'\|'agent') }]`, newest first |
 | GET | `/:slug/versions/:id` | | the same plus `markdown` |
 | POST | `/:slug/versions/:id/restore` | `{ revision }` | same as a save |
+| GET | `/:slug/members` | | `[{ teacherId, email, name, role: 'owner'\|'editor' }]`, the owner first |
+| POST | `/:slug/members` | `{ email, role: 'editor' }` | 201 the new member; `404 TEACHER_NOT_FOUND`, `409 ALREADY_MEMBER` |
+| DELETE | `/:slug/members/:teacherId` | | 204; `409 OWNER_CANNOT_LEAVE`, `404 MEMBER_NOT_FOUND` |
+| POST | `/:slug/members/transfer` | `{ teacherId }` | the new member list; `404 TEACHER_NOT_FOUND`, `409 ALREADY_OWNER` |
+
+**Deck access (spec `docs/spec-ownership-public-auth.md` §3.2).** A deck has one owner and any number of editors
+(`deck_members`). The level of a teacher is `owner`, `edit` (owner or editor) or `use`: `use` also comes from teaching
+(roster or invited) a course of a non-archived school year that has the deck assigned, and later from the deck being public (Part C, not yet
+implemented). The best level wins; a deck without an owner row (only possible through the low-level import without an owner) gives
+nobody `edit` or `owner`, only the course based `use`.
+
+| Needs | Routes |
+|---|---|
+| `use` | `GET /` (lists only such decks), `GET source`, `versions`, `versions/:id`, `download.md`, `download.zip`, `print`, `members`, `POST render`, `POST duplicate` (the copy is owned by the caller); starting a presentation on the deck (`POST /api/teacher/presentations`, `POST /api/courses/:id/presentations`) |
+| `edit` | `PUT source`, `POST restore`, `PATCH /:slug`, `POST assets`, `DELETE assets/<path>`; assigning the deck to a course (`POST /api/courses/:id/decks`, and copying decks into other courses) additionally needs being a teacher of the course |
+| `owner` | `DELETE /:slug`, `POST members`, `DELETE members/:teacherId` of another member, `POST members/transfer` |
+
+- No access at all gives `404 DECK_NOT_FOUND`, the same as for an unknown slug, never 403 (slugs do not leak). Some access but not enough gives
+  `403 DECK_FORBIDDEN`. An editor may also remove themselves (`DELETE members/<own id>`); the owner can only leave by transferring.
+- `download-all.zip` contains only the decks the caller may `edit`.
+- Unassigning a deck from a course (`DELETE /api/courses/:id/decks/:slug`) needs only teaching the course, so a teacher who has `use`
+  through that course can drop it. The course's own deck list keeps showing every assigned deck.
+- A running presentation and existing review codes use snapshots and keep working when access changes; ending a presentation with a
+  review code is not checked again.
+- Agent tokens act as their teacher: the same filtering and checks apply. Members routes are not on the agent whitelist (`403 AGENT_FORBIDDEN`).
 
 **Save (`PUT source`).** `revision` is the revision the editor based its edit on. A slide with more than one exercise fence is
 an error on that slide (`error: { slide, message: "Slide n: only one exercise per slide (found k)." }`; stored anyway, like every other
@@ -128,14 +153,14 @@ render error; the last good version keeps being served). Content that was never 
   `error: { message, slide }` (`slide` = 1-based authoring slide, `null` for a deck-level problem); title and counts stay
   those of the last good version, the list shows `error`, and the deck keeps being served at its last good version.
 - Identical markdown does not bump the revision. A successful save sets `updated_by` to the teacher.
-- Over 1 MB (UTF-8 bytes): `413 PAYLOAD_TOO_LARGE`. Unknown/deleted deck: 404 `DECK_NOT_FOUND`.
+- Over 1 MB (UTF-8 bytes): `413 PAYLOAD_TOO_LARGE`. Unknown/deleted deck or no access: 404 `DECK_NOT_FOUND`; only `use`: 403 `DECK_FORBIDDEN`.
 - **Agent saves** (token `sbp_…`, below) are strict: markdown that does not render gives
   `422 DECK_INVALID` with `{ error, message, problem: { message, slide } }` and nothing is stored (also for identical
   markdown). Order of checks: 404, 409, 422.
 
 **Agent tokens (spec `docs/spec-agent-access.md` §2).** `Authorization: Bearer sbp_…`, created on the server with
 `npm run agent-token` (only the hash is stored). Accepted by `/api/teacher/decks` only; everywhere else they get `401`.
-Default deny: an agent may call `GET /`, `GET /:slug/source`, `POST /`, `POST /:slug/render`, `POST /:slug/assets` and
+Default deny (and only for decks of its teacher, see deck access): an agent may call `GET /`, `GET /:slug/source`, `POST /`, `POST /:slug/render`, `POST /:slug/assets` and
 `PUT /:slug/source`, nothing else (`403 AGENT_FORBIDDEN`, also for HEAD, trailing slashes and encoded paths). An unknown,
 expired or revoked token is `401 UNAUTHORIZED`. Writes by an agent set `updatedVia: 'agent'`.
 

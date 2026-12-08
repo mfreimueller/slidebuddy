@@ -6,7 +6,7 @@ import type { AnswerPayload, PublicExercise } from '../src/lib/grading.js';
 import type { SQLInstance } from '../src/db/sql.js';
 import { findPresentationById } from '../src/lib/presentations.js';
 import { publicDeckVersion, publicExerciseId } from '../src/lib/public_ids.js';
-import { FIXTURE_DECKS, loadDeckFolder } from './deck_fixtures.js';
+import { FIXTURE_DECKS, loadDeckFolder, ownDecks, shareDeck } from './deck_fixtures.js';
 import { signedInTeacher, type TestTeacher } from './helpers.js';
 
 export const PILOT = '06-tdd-first';
@@ -18,6 +18,12 @@ export async function usePilotDeck(): Promise<RenderedDeck> {
   const deck = await store.getSnapshot(await store.snapshot(PILOT));
   if (!deck) throw new Error('pilot deck missing');
   return deck;
+}
+
+/** `owner` owns every fixture deck, the others may edit the pilot deck (so they can start presentations on it). */
+export async function sharePilot(owner: TestTeacher, ...editors: TestTeacher[]): Promise<void> {
+  await ownDecks(owner);
+  for (const e of editors) await shareDeck(PILOT, e);
 }
 
 export interface TestStudent {

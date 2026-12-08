@@ -4,6 +4,7 @@ import { AppError } from '../../errors.js';
 import { SLUG_PATTERN, assetContentType, type DeckAsset } from './assets.js';
 import { canonicalAssets, sha256, snapshotHash, themesStamp } from './hash.js';
 import { DeckError, parseDeck, type RenderedDeck } from './parse.js';
+import type { DeckAccess } from '../deck_access.js';
 import { addOwner } from './members.js';
 import { renderSlidePreview, type SlidePreview } from './preview.js';
 
@@ -21,7 +22,8 @@ export type DeckVia = 'teacher' | 'agent';
 /** Versions kept per deck. */
 const MAX_VERSIONS = 50;
 
-export interface DeckSummary {
+/** A deck as the store knows it; the routes add the caller's `access` (DeckSummary). */
+export interface DeckRecord {
   slug: string;
   /** Display folder of the deck, e.g. `POS/3xHIF` (the parent path of the deck folder) (same as `folder`). */
   path: string;
@@ -41,10 +43,17 @@ export interface DeckSummary {
   source: DeckSource;
   /** Courses of non-archived school years that have the deck assigned (filled by `list` and the route). */
   courses: number;
+  /** Display name of the owner; null for a deck without one (low-level import without `ownerId`). */
+  owner: string | null;
+}
+
+/** What the teacher API returns: the deck plus what the caller may do with it. */
+export interface DeckSummary extends DeckRecord {
+  access: DeckAccess;
 }
 
 export interface DeckListing {
-  decks: DeckSummary[];
+  decks: DeckRecord[];
   /** When the listing was read. */
   syncedAt: string;
 }
@@ -97,6 +106,7 @@ interface DeckRow {
   updatedBy: string | null;
   updatedVia: DeckVia;
   source: DeckSource;
+  owner: string | null;
 }
 
 /** The row of a deck as `keepVersion` needs it (FOR UPDATE reads select these columns). */
@@ -151,13 +161,14 @@ const SUMMARY_SQL = `
   SELECT d.id, d.slug, d.folder, d.title, d.markdown, d.revision, d.slide_count AS slideCount,
          d.exercise_slide_count AS exerciseSlideCount, d.parse_error AS parseError,
          d.good_markdown AS goodMarkdown, d.good_revision AS goodRevision,
-         d.updated_at AS updatedAt, t.display_name AS updatedBy, d.updated_via AS updatedVia, d.source
+         d.updated_at AS updatedAt, t.display_name AS updatedBy, d.updated_via AS updatedVia, d.source, ot.display_name AS owner
   FROM decks d LEFT JOIN teachers t ON t.id = d.updated_by
+  LEFT JOIN deck_members om ON om.deck_id = d.id AND om.role = 'owner' LEFT JOIN teachers ot ON ot.id = om.teacher_id
 `;
 // The summary never needs the markdown; list() selects this one.
 const LIST_SQL = SUMMARY_SQL.replace('d.markdown, ', "'' AS markdown, ").replace('d.good_markdown AS goodMarkdown', 'NULL AS goodMarkdown');
 
-function toSummary(r: DeckRow): DeckSummary {
+function toSummary(r: DeckRow): DeckRecord {
   return {
     slug: r.slug,
     path: r.folder,
@@ -173,6 +184,7 @@ function toSummary(r: DeckRow): DeckSummary {
     updatedVia: r.updatedVia,
     source: r.source,
     courses: 0,
+    owner: r.owner,
   };
 }
 
@@ -232,7 +244,7 @@ export class DeckStore {
   }
 
   /** One deck's summary (no parsing); null when unknown or deleted. */
-  async getSummary(slug: string): Promise<DeckSummary | null> {
+  async getSummary(slug: string): Promise<DeckRecord | null> {
     if (!SLUG_PATTERN.test(slug)) return null;
     const rows = await this.db()<DeckRow[]>`${rawSql(LIST_SQL)} WHERE d.slug = ${slug} AND d.deleted_at IS NULL`;
     return rows[0] ? toSummary(rows[0]) : null;
@@ -719,13 +731,13 @@ export class DeckStore {
   }
 
   /** Creates a deck from the template (title slide and one bullet slide) with a fresh, unique slug. */
-  async createDeck(input: { title: string; folder: string; teacherId: number; via: DeckVia }): Promise<DeckSummary> {
+  async createDeck(input: { title: string; folder: string; teacherId: number; via: DeckVia }): Promise<DeckRecord> {
     const markdown = deckTemplate(input.title);
     return this.insertNewDeck(slugFor(input.folder, input.title), input.folder, input.title, markdown, input.teacherId, input.via, null);
   }
 
   /** Copies the deck (markdown and asset mapping; blobs are shared) as "Kopie von …". Null for an unknown deck. */
-  async duplicateDeck(slug: string, teacherId: number): Promise<DeckSummary | null> {
+  async duplicateDeck(slug: string, teacherId: number): Promise<DeckRecord | null> {
     if (!SLUG_PATTERN.test(slug)) return null;
     const db = this.db();
     const rows = await db<DeckRow[]>`${rawSql(SUMMARY_SQL)} WHERE d.slug = ${slug} AND d.deleted_at IS NULL`;
@@ -736,7 +748,7 @@ export class DeckStore {
   }
 
   /** Renames and/or moves a deck. A new title is written into the front matter (a revision); the slug never changes. Null for an unknown deck. */
-  async updateDeckMeta(slug: string, patch: { title?: string; folder?: string }, teacherId: number, via: DeckVia): Promise<DeckSummary | null> {
+  async updateDeckMeta(slug: string, patch: { title?: string; folder?: string }, teacherId: number, via: DeckVia): Promise<DeckRecord | null> {
     if (!SLUG_PATTERN.test(slug)) return null;
     const db = this.db();
     const themes = await this.loadThemes(db);
@@ -892,7 +904,7 @@ export class DeckStore {
   }
 
   /** Inserts a new app deck under the first free slug (`base`, `base-2`, ...; deleted decks keep theirs); copies the assets of `copyAssetsFrom`. */
-  private async insertNewDeck(base: string, folder: string, title: string, markdown: string, teacherId: number, via: DeckVia, copyAssetsFrom: number | null, strict = true): Promise<DeckSummary> {
+  private async insertNewDeck(base: string, folder: string, title: string, markdown: string, teacherId: number, via: DeckVia, copyAssetsFrom: number | null, strict = true): Promise<DeckRecord> {
     const db = this.db();
     const themes = await this.loadThemes(db);
     const now = new Date(Math.floor(Date.now() / 1000) * 1000);

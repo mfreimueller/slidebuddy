@@ -10,6 +10,35 @@ import { getDeckStore, type DeckAssetInput } from '../src/lib/decks/store.js';
 // DB fixture loader for the tests: reads a deck folder (the layout of the decks repository) and writes
 // it through the store's write API, the way the import tool does.
 
+let defaultOwner: number | null = null;
+
+/**
+ * Makes the teacher the owner of every deck the test file seeds from now on (seedDeck, seedLegacyDeck, loadDeckFolder) and
+ * of the ownerless decks that exist already (`takeOver`: of every deck). Decks need an owner for a teacher to see them (docs/spec-ownership-public-auth.md §3.2);
+ * module state is per test file. Pass an explicit `ownerId` to the seed functions for decks of other teachers.
+ */
+export async function ownDecks(teacher: { id: number }, opts: { takeOver?: boolean } = {}): Promise<void> {
+  defaultOwner = teacher.id;
+  const db = getDb();
+  // For files that create a fresh teacher per test: the newest teacher owns everything seeded so far, whoever it belonged to.
+  if (opts.takeOver) await db`DELETE FROM deck_members WHERE role = 'owner'`;
+  await db`
+    INSERT INTO deck_members (deck_id, teacher_id, role, added_by, added_at)
+    SELECT d.id, ${teacher.id}, 'owner', NULL, ${new Date()} FROM decks d
+    WHERE NOT EXISTS (SELECT 1 FROM deck_members m WHERE m.deck_id = d.id AND m.role = 'owner')
+  `;
+}
+
+/** Gives a teacher a role on an existing deck (replacing any role they had). */
+export async function shareDeck(slug: string, teacher: { id: number }, role: 'owner' | 'editor' = 'editor'): Promise<void> {
+  const db = getDb();
+  await db`
+    INSERT INTO deck_members (deck_id, teacher_id, role, added_by, added_at)
+    SELECT d.id, ${teacher.id}, ${role}, NULL, ${new Date()} FROM decks d WHERE d.slug = ${slug}
+    ON DUPLICATE KEY UPDATE role = VALUES(role)
+  `;
+}
+
 export const FIXTURE_DECKS = path.resolve(import.meta.dirname, '../fixtures/decks');
 
 /** Folders below `root` (relative, `/`-separated) that hold a deck.md. */
@@ -61,15 +90,15 @@ export async function loadDeckFolder(root: string, themesDir = 'themes'): Promis
     const { folder } = sources[i]!;
     // Like the import tool: one exercise per slide.
     const markdown = splitExerciseSlides(sources[i]!.markdown).markdown;
-    await store.upsertDeckFromFiles({ slug: a.slug, folder: parentFolder(folder), markdown, assets: assetsOf(root, folder), source: 'import' });
+    await store.upsertDeckFromFiles({ slug: a.slug, folder: parentFolder(folder), markdown, assets: assetsOf(root, folder), source: 'import', ownerId: defaultOwner });
     slugs.push(a.slug);
   }
   return slugs;
 }
 
 /** Stores one deck written inline (a slide with several exercises is split like an import does; use seedLegacyDeck for old content). */
-export async function seedDeck(slug: string, markdown: string, assets: DeckAssetInput[] = [], folder = `decks/${slug}`) {
-  return getDeckStore().upsertDeckFromFiles({ slug, folder, markdown: splitExerciseSlides(markdown).markdown, assets, source: 'import' });
+export async function seedDeck(slug: string, markdown: string, assets: DeckAssetInput[] = [], folder = `decks/${slug}`, ownerId: number | null = defaultOwner) {
+  return getDeckStore().upsertDeckFromFiles({ slug, folder, markdown: splitExerciseSlides(markdown).markdown, assets, source: 'import', ownerId });
 }
 
 /**
@@ -77,8 +106,8 @@ export async function seedDeck(slug: string, markdown: string, assets: DeckAsset
  * snapshots and presentations from before "one exercise per slide" still have. Writes bypass the strict
  * check (reading stays lenient), so this is how tests cover k > 1.
  */
-export async function seedLegacyDeck(slug: string, markdown: string, assets: DeckAssetInput[] = [], folder = `decks/${slug}`) {
-  const res = await getDeckStore().upsertDeckFromFiles({ slug, folder, markdown: splitExerciseSlides(markdown).markdown, assets, source: 'import' });
+export async function seedLegacyDeck(slug: string, markdown: string, assets: DeckAssetInput[] = [], folder = `decks/${slug}`, ownerId: number | null = defaultOwner) {
+  const res = await getDeckStore().upsertDeckFromFiles({ slug, folder, markdown: splitExerciseSlides(markdown).markdown, assets, source: 'import', ownerId });
   await getDb()`UPDATE decks SET markdown = ${markdown}, good_markdown = ${markdown} WHERE slug = ${slug}`;
   return res;
 }

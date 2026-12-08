@@ -36,6 +36,7 @@ import {
   openNameSignin,
   setNameSigninApproval,
 } from '../lib/name_signin.js';
+import { deckAccessInfo, mayAssign, requireDeckAccess } from '../lib/deck_access.js';
 import { getDeckStore } from '../lib/decks/store.js';
 import { parseJson } from '../lib/http.js';
 import { attendanceOf, blockStudent, courseParticipation, participationCsv, unblockStudent } from '../lib/participation.js';
@@ -309,6 +310,16 @@ async function requireWritableCourse(teacherEmail: string, courseId: string) {
   return course;
 }
 
+/**
+ * Assigning needs `edit` on the deck (or a public deck); a deck the teacher cannot see does not exist. Unassigning
+ * needs nothing but teaching the course, so a teacher who only has `use` through this course can still drop it.
+ */
+async function requireAssignable(teacher: { id: number; email: string }, slug: string): Promise<void> {
+  const info = await deckAccessInfo(getDb(), teacher.id, teacher.email, slug);
+  if (!info) throw new AppError(404, 'DECK_NOT_FOUND', 'Deck not found.');
+  if (!mayAssign(info.access, info.isPublic)) throw new AppError(403, 'DECK_FORBIDDEN', 'You need edit rights on a deck to assign it to a course.');
+}
+
 /** Slides as the presentation numbers them: a dashboard follows every exercise slide (parseDeck). `unlocked_to` counts these. */
 const totalSlides = (d: { slideCount: number; exerciseSlideCount: number } | null | undefined) => (d ? d.slideCount + d.exerciseSlideCount : 0);
 
@@ -340,9 +351,10 @@ courseRoutes.get('/:id/decks', async (c) => {
 });
 
 courseRoutes.post('/:id/decks', async (c) => {
-  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const teacher = c.get('teacher');
+  const course = await requireWritableCourse(teacher.email, c.req.param('id'));
   const { slug } = await parseJson(c, z.object({ slug: slugSchema }));
-  if (!(await getDeckStore().getSummary(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'Deck not found.');
+  await requireAssignable(teacher, slug);
   await addCourseDeck(getDb(), course.id, slug);
   return c.json({ slug }, 201);
 });
@@ -379,6 +391,8 @@ courseRoutes.post('/:id/decks/copy', async (c) => {
   const slugs = [...new Set(body.slugs)];
   const unknown = slugs.find((s) => !assigned.has(s));
   if (unknown) throw new AppError(400, 'VALIDATION', `slugs: ${unknown} is not assigned to this course.`);
+  // Copying is assigning to other courses.
+  for (const slug of slugs) await requireAssignable(c.get('teacher'), slug);
   const res: CopyCourseDecksResponse = { results: await copyCourseDecks(getDb(), source.id, slugs, targets) };
   return c.json(res);
 });
@@ -407,6 +421,7 @@ courseRoutes.post('/:id/presentations', async (c) => {
   if (!(await listCourseDecks(db, course.id)).some((d) => d.deckSlug === slug)) {
     throw new AppError(404, 'NOT_ASSIGNED', 'This deck is not assigned to the course.');
   }
+  await requireDeckAccess(db, teacher, slug, 'use');
   if (!(await getDeckStore().getSummary(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
   const running = await findLiveForCourse(db, course.id);
   if (running) {

@@ -3,7 +3,7 @@ import { app } from '../src/app.js';
 import type { RenderedDeck } from '../src/lib/decks/parse.js';
 import type { PresentationListItem } from '../src/lib/api_types.js';
 import { useTestDb, type TestTeacher } from './helpers.js';
-import { PILOT, newTeacher, startPresentation, usePilotDeck } from './live_helpers.js';
+import { PILOT, newTeacher, sharePilot, startPresentation, usePilotDeck } from './live_helpers.js';
 
 const t = useTestDb();
 let deck: RenderedDeck;
@@ -14,6 +14,7 @@ beforeAll(async () => {
   deck = await usePilotDeck();
   teacher = await newTeacher(t.current().db, 'list-a@example.com');
   other = await newTeacher(t.current().db, 'list-b@example.com');
+  await sharePilot(teacher, other);
 });
 
 const list = async (who: TestTeacher) =>

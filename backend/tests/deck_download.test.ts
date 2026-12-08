@@ -7,7 +7,7 @@ import { app } from '../src/app.js';
 import { markdownForPath } from '../src/lib/decks/download.js';
 import { readFolder } from '../src/lib/decks/import.js';
 import { getDeckStore } from '../src/lib/decks/store.js';
-import { seedDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb } from './helpers.js';
 
 const t = useTestDb();
@@ -17,7 +17,9 @@ const md = (title: string, extra = '') => `---\nmarp: true\ntitle: ${title}\n${e
 const THEME = '/* @theme dl-theme */\nsection { color: red; }\n';
 
 async function teacher() {
-  return signedInTeacher(t.current().db, 'dl@example.org', 'Dora Download');
+  const tc = await signedInTeacher(t.current().db, 'dl@example.org', 'Dora Download');
+  await ownDecks(tc, { takeOver: true });
+  return tc;
 }
 const unzip = async (res: Response) => unzipSync(new Uint8Array(await res.arrayBuffer()));
 

@@ -22,6 +22,7 @@ import type {
   TeacherPresentationState,
   TeacherRunState,
 } from '../lib/api_types.js';
+import { requireDeckAccess } from '../lib/deck_access.js';
 import { openAnswers, openAnswersCsv } from '../lib/open_answers.js';
 import { getDeckStore, presentationDeck } from '../lib/decks/store.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
@@ -168,6 +169,7 @@ teacherPresentationRoutes.get('/', async (c) => {
 
 teacherPresentationRoutes.post('/', async (c) => {
   const { deck: slug } = await parseJson(c, createSchema);
+  await requireDeckAccess(getDb(), c.get('teacher'), slug, 'use');
   const snapshotId = await getDeckStore().snapshot(slug);
   const p = await createPresentation(getDb(), c.get('teacher').id, slug, null, snapshotId);
   return c.json({ id: p.id, liveCode: requireLiveCode(p) } satisfies CreatePresentationResponse, 201);

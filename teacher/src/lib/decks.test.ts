@@ -20,6 +20,8 @@ const deck = (
   updatedVia: "teacher",
   source: "import",
   courses: 0,
+  owner: null,
+  access: "owner",
 });
 
 describe("groupLabel", () => {

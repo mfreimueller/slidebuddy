@@ -40,6 +40,10 @@ export interface DeckSummary {
 	source: 'import' | 'app';
 	/** Courses of non-archived school years that have the deck assigned. */
 	courses: number;
+	/** Display name of the owner; null for a deck without one. */
+	owner: string | null;
+	/** What the signed-in teacher may do: `use` reads, presents and duplicates; `edit` also changes; `owner` also deletes and manages members. */
+	access: 'owner' | 'edit' | 'use';
 }
 
 export interface DeckAssetInfo {

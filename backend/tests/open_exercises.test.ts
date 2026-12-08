@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DeckError, parseDeck } from '../src/lib/decks/parse.js';
-import { seedLegacyDeck } from './deck_fixtures.js';
+import { ownDecks, seedLegacyDeck } from './deck_fixtures.js';
 import type {
   OpenAnswersResponse,
   StudentSlideResponse,
@@ -128,6 +128,7 @@ beforeAll(async () => {
   cleanup = await useCourseRoster();
   const db = t.current().db;
   teacher = await signedInTeacher(db, 'open-a@example.com', 'A');
+  await ownDecks(teacher);
   other = await signedInTeacher(db, 'open-b@example.com', 'B');
   courseTeacher = await signedInTeacher(db, TEACHER_EMAIL, 'C');
 });

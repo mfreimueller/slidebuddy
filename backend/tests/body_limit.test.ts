@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app } from '../src/app.js';
 import { MAX_ASSET_BYTES } from '../src/lib/decks/store.js';
-import { seedDeck } from './deck_fixtures.js';
+import { ownDecks, seedDeck } from './deck_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
 
 const t = useTestDb();
@@ -18,6 +18,7 @@ beforeAll(async () => {
   savedOrigins = process.env.ALLOWED_ORIGINS;
   process.env.ALLOWED_ORIGINS = ORIGIN;
   teacher = await signedInTeacher(t.current().db, 'limits@example.org', 'Lim');
+  await ownDecks(teacher);
   await seedDeck('lim', DECK);
 });
 afterAll(() => {

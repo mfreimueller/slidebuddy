@@ -5,6 +5,7 @@ import { MAX_PARTICIPANTS } from '../src/lib/participants.js';
 import { resetRateLimits } from '../src/lib/rate_limit.js';
 import { COURSE_A, TEACHER_EMAIL, assignDeck, studentSession, useCourseRoster, type TestStudentSession } from './course_fixtures.js';
 import { signedInTeacher, useTestDb, type TestTeacher } from './helpers.js';
+import { ownDecks } from './deck_fixtures.js';
 import { PILOT, joinAs, startPresentation, usePilotDeck } from './live_helpers.js';
 
 const t = useTestDb();
@@ -17,6 +18,7 @@ beforeAll(async () => {
   cleanup = await useCourseRoster();
   const db = t.current().db;
   teacher = await signedInTeacher(db, TEACHER_EMAIL, 'T');
+  await ownDecks(teacher);
   anna = await studentSession(db, 'anna@example.org');
 });
 afterAll(() => cleanup());
