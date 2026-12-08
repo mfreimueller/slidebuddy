@@ -106,8 +106,12 @@ After fixing the file, upload it and click **Reload roster** (or just open the C
 - **Removing a student from a file**: after the next reload the student can no longer sign in to the course and
   loses access to it immediately (existing sessions stay valid, but every course request checks the roster). Their
   participation data and answers stay until the school year is deleted. To block a student without editing the
-  file, use **Revoke** on the course's Students tab.
-- **Adding a student**: add the entry and reload; the student can sign in with the course code right away.
+  file, use **Revoke** on the course's Students tab. Students added on the Students tab (see below) are removed there
+  with **Remove from course**; access ends the same way and the data stays.
+- **Adding a student**: add the entry and reload; the student can sign in with the course code right away. Students
+  can also be added (single form or pasted list), renamed and removed on the course's **Students** tab. They are
+  stored in SlideBuddy's database (`course_students`) on top of the roster and behave like roster students; the roster
+  files stay the source for roster students, which can only be revoked. If an email is in both, the roster entry wins.
 - **After the school year ends**: the course is archived (read-only for the teacher, review still works for
   students, decks pinned to the version of that day). Once you no longer need the data, use **Delete year…**
   on the Courses page. SlideBuddy then ignores that year's files even if they are still there; delete the

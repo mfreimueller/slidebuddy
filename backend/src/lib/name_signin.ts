@@ -2,6 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { beginRetrying, raw, type SQLInstance, type TransactionSQL } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { getOrCreateCourseCode } from './course_codes.js';
+import { withAddedStudents } from './course_students.js';
 import { getRoster, type Course } from './roster/index.js';
 import { hashToken } from './hash.js';
 import { generateToken } from './token.js';
@@ -96,8 +97,9 @@ export interface NameSigninList {
 
 export async function listNameSignin(db: SQLInstance, courseId: string): Promise<NameSigninList> {
   await refreshRoster(db);
-  const course = getRoster()?.course(courseId);
-  if (!course) throw new AppError(404, 'CODE_NOT_FOUND', 'We couldn’t find anything with this code.');
+  const rosterCourse = getRoster()?.course(courseId);
+  if (!rosterCourse) throw new AppError(404, 'CODE_NOT_FOUND', 'We couldn’t find anything with this code.');
+  const course = await withAddedStudents(db, rosterCourse);
   const until = await openWindow(db, courseId);
   const students = (await available(db, course))
     .map((s) => ({ id: nameSigninId(course.id, s.email), name: s.name }))
@@ -134,8 +136,9 @@ export async function requestNameSignin(
   studentId: string
 ): Promise<NameSigninRequested | NameSigninImmediate> {
   await refreshRoster(db);
-  const course = getRoster()?.course(courseId);
-  if (!course) throw new AppError(404, 'NOT_FOUND', 'Not found.');
+  const rosterCourse = getRoster()?.course(courseId);
+  if (!rosterCourse) throw new AppError(404, 'NOT_FOUND', 'Not found.');
+  const course = await withAddedStudents(db, rosterCourse);
   await openWindow(db, courseId);
   const student = course.students.find((s) => nameSigninId(course.id, s.email) === studentId);
   if (!student) throw new AppError(404, 'NOT_FOUND', 'Not found.');

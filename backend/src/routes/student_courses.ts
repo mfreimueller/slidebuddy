@@ -9,6 +9,7 @@ import type {
   StudentMeResponse,
   StudentSlideResponse,
 } from '../lib/api_types.js';
+import { coursesOfStudentWithAdded } from '../lib/course_students.js';
 import { listCourseDecks, type CourseDeckRow } from '../lib/course_decks.js';
 import { isArchived } from '../lib/courses.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
@@ -38,8 +39,7 @@ studentCourseRoutes.get('/me', async (c) => {
   const db = getDb();
   const { email } = c.get('student');
   await refreshRoster(db);
-  const roster = getRoster();
-  const mine = roster?.coursesOfStudent(email) ?? [];
+  const mine = await coursesOfStudentWithAdded(db, email);
   const blocked = new Set<string>();
   const live = new Set<string>();
   const unlocked = new Map<string, number>();

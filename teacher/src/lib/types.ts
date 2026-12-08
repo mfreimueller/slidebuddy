@@ -281,6 +281,10 @@ export interface CourseStudentState {
 	attended: number;
 	/** How the newest valid session was created; null when not signed in. */
 	signInMethod: 'email' | 'name' | null;
+	/** `added`: added on the Students tab (can be removed); `roster`: from the master data. */
+	source: 'roster' | 'added';
+	/** Optional last name; null if none. */
+	lastName: string | null;
 }
 
 export interface ParticipationLesson {

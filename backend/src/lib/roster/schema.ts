@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { Course, SchoolYear } from './types.js';
 
-const email = z.string().trim().toLowerCase().email();
+export const emailSchema = z.string().trim().toLowerCase().email();
+const email = emailSchema;
 const nonEmpty = z.string().trim().min(1);
 
 const isoDate = z
@@ -40,6 +41,15 @@ export const courseFileSchema = z
     });
   });
 
+/** Student order: `lastName` (fallback `name`), then `name`, then email. */
+export function compareStudents(a: Course['students'][number], b: Course['students'][number]): number {
+  return (
+    (a.lastName ?? a.name).localeCompare(b.lastName ?? b.name, 'de') ||
+    a.name.localeCompare(b.name, 'de') ||
+    a.email.localeCompare(b.email)
+  );
+}
+
 export interface ParsedCourseFile {
   course: Course;
   year: SchoolYear;
@@ -61,12 +71,7 @@ export function parseCourseFile(json: unknown): ParsedCourseFile {
       className: f.class,
       schoolYearId: f.schoolYear.id,
       teachers: [...new Set(f.teachers)],
-      students: [...f.students].sort(
-        (a, b) =>
-          (a.lastName ?? a.name).localeCompare(b.lastName ?? b.name, 'de') ||
-          a.name.localeCompare(b.name, 'de') ||
-          a.email.localeCompare(b.email),
-      ),
+      students: [...f.students].sort(compareStudents),
     },
   };
 }

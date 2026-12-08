@@ -4,6 +4,7 @@ import { getDb } from '../db/connection.js';
 import { sql } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import type {
+  AddCourseStudentsResponse,
   CopyCourseDecksResponse,
   CreatePresentationResponse,
   CourseCodeResponse,
@@ -15,6 +16,7 @@ import type {
   NameSigninResponse,
   CourseStudentState,
 } from '../lib/api_types.js';
+import { addCourseStudents, removeAddedStudent, studentSource, updateAddedStudent, withAddedStudents, withAddedStudentsMany } from '../lib/course_students.js';
 import { allTeacherEmails, coursesOfTeacherWithInvites, inviteTeacher, listCourseTeachers, removeInvitedTeacher, teachesCourse, type CourseTeacher } from '../lib/course_teachers.js';
 import { getOrCreateCourseCode, rotateCourseCode } from '../lib/course_codes.js';
 import {
@@ -43,7 +45,7 @@ import { attendanceOf, blockStudent, courseParticipation, participationCsv, unbl
 import { createPresentation, findLiveForCourse, liveIdsForCourses } from '../lib/presentations.js';
 import { deleteSchoolYear, ensureArchived } from '../lib/school_years.js';
 import { signOutStudent } from '../lib/student_auth.js';
-import { getRoster, normalizeEmail, type RosterListing, type SchoolYear } from '../lib/roster/index.js';
+import { getRoster, normalizeEmail, type Course, type RosterListing, type SchoolYear } from '../lib/roster/index.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
 export const courseRoutes = new Hono<{ Variables: TeacherVariables }>();
@@ -54,7 +56,7 @@ const yearInfo = (y: SchoolYear) => ({ id: y.id, startsOn: y.startsOn, endsOn: y
 const DISABLED: CourseListResponse = { enabled: false, years: [], courses: [], errors: [], loadedAt: null };
 
 async function listFor(email: string, listing: RosterListing): Promise<CourseListResponse> {
-  const mine = await coursesOfTeacherWithInvites(getDb(), email);
+  const mine = await withAddedStudentsMany(getDb(), await coursesOfTeacherWithInvites(getDb(), email));
   const yearIds = new Set(mine.map((c) => c.schoolYearId));
   const deckCounts = new Map<string, number>();
   const live = await liveIdsForCourses(getDb(), mine.map((c) => c.id));
@@ -115,12 +117,8 @@ courseRoutes.post('/years/delete', async (c) => {
   return c.json(await deleteSchoolYear(getDb(), c.get('teacher').email, yearId));
 });
 
-courseRoutes.get('/:id', async (c) => {
-  const course = await requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
-  const db = getDb();
-  const year = getRoster()!.listing().years.find((y) => y.id === course.schoolYearId)!;
-  const code = await getOrCreateCourseCode(db, course.id);
-
+/** The students of a (merged) course with their sign-in state and participation. */
+async function studentStates(db: ReturnType<typeof getDb>, course: Course): Promise<{ students: CourseStudentState[]; lessonCount: number }> {
   const emails = course.students.map((s) => s.email);
   const blocked = new Set<string>();
   const seen = new Map<string, Date | null>();
@@ -144,11 +142,14 @@ courseRoutes.get('/:id', async (c) => {
   }
 
   const { lessonCount, attended } = await attendanceOf(db, course.id);
-  const students: CourseStudentState[] = course.students.map((s) => {
+  const rosterCourse = getRoster()!.course(course.id)!;
+  const students = course.students.map((s) => {
     const last = seen.get(s.email);
     return {
       email: s.email,
       name: s.name,
+      lastName: s.lastName ?? null,
+      source: studentSource(rosterCourse, s.email),
       blocked: blocked.has(s.email),
       signedIn: last !== undefined,
       lastSeenAt: last ? new Date(last).toISOString() : null,
@@ -156,6 +157,16 @@ courseRoutes.get('/:id', async (c) => {
       signInMethod: methods.get(s.email) ?? null,
     };
   });
+  return { students, lessonCount };
+}
+
+courseRoutes.get('/:id', async (c) => {
+  const course = await requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  const db = getDb();
+  const year = getRoster()!.listing().years.find((y) => y.id === course.schoolYearId)!;
+  const code = await getOrCreateCourseCode(db, course.id);
+
+  const { students, lessonCount } = await studentStates(db, course);
   const archived = isArchived(year);
   const pinWarning = archived && (await listCourseDecks(db, course.id)).some((d) => !d.pinnedSnapshotId);
   const body: CourseDetailResponse = {
@@ -263,6 +274,53 @@ courseRoutes.post('/:id/students/:email/revoke', async (c) => {
   const teacher = c.get('teacher');
   const { course, email } = await rosterStudent(teacher.email, c.req.param('id'), c.req.param('email'));
   await blockStudent(getDb(), course.id, email, teacher.id);
+  return c.body(null, 204);
+});
+
+// Students added in the web UI: any teacher of the course (roster or invited); archived years are read-only.
+// Roster students can only be revoked. Removing keeps answers, participation and blocks; access ends because every
+// course request checks membership.
+const nameField = z.string().max(1000);
+const newStudentsSchema = z.object({
+  students: z.array(z.object({ email: z.string().max(320), name: nameField, lastName: nameField.optional() })).min(1).max(200),
+});
+const patchStudentSchema = z.object({ name: nameField, lastName: nameField.nullable().optional() });
+
+courseRoutes.post('/:id/students', async (c) => {
+  const teacher = c.get('teacher');
+  const course = await requireWritableCourse(teacher.email, c.req.param('id'));
+  const { students } = await parseJson(c, newStudentsSchema);
+  const db = getDb();
+  const { added, skipped } = await addCourseStudents(db, course, students, teacher.id);
+  const states = added.map(addedState);
+  return c.json({ added: states, skipped } satisfies AddCourseStudentsResponse, 201);
+});
+
+/** State of a student nobody has used yet. */
+const addedState = (s: { email: string; name: string; lastName?: string | undefined }): CourseStudentState => ({
+  email: s.email,
+  name: s.name,
+  lastName: s.lastName ?? null,
+  source: 'added',
+  blocked: false,
+  signedIn: false,
+  lastSeenAt: null,
+  attended: 0,
+  signInMethod: null,
+});
+
+courseRoutes.patch('/:id/students/:email', async (c) => {
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const body = await parseJson(c, patchStudentSchema);
+  const db = getDb();
+  const student = await updateAddedStudent(db, course, c.req.param('email'), body);
+  const detail = (await studentStates(db, await withAddedStudents(db, getRoster()!.course(course.id)!))).students.find((s) => s.email === student.email);
+  return c.json(detail!);
+});
+
+courseRoutes.delete('/:id/students/:email', async (c) => {
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  await removeAddedStudent(getDb(), course, c.req.param('email'));
   return c.body(null, 204);
 });
 

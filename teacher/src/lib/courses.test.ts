@@ -8,7 +8,7 @@ const course = (id: string, name: string, schoolYearId: string): CourseListItem 
 	id, name, subject: 'POS', className: 'X', schoolYearId, studentCount: 1, deckCount: 0, livePresentationId: null
 });
 const student = (o: Partial<CourseStudentState>): CourseStudentState => ({
-	email: 'a@b.c', name: 'A', blocked: false, signedIn: false, lastSeenAt: null, attended: 0, signInMethod: null, ...o
+	email: 'a@b.c', name: 'A', blocked: false, signedIn: false, lastSeenAt: null, attended: 0, signInMethod: null, source: 'roster', lastName: null, ...o
 });
 
 const list = {

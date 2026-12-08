@@ -318,6 +318,10 @@ export interface CourseListResponse {
 export interface CourseStudentState {
   email: string;
   name: string;
+  /** Optional last name (sorting); null when there is none. */
+  lastName: string | null;
+  /** `roster`: from the roster file (revoke only); `added`: added on the Students tab (can be removed, renamed). */
+  source: 'roster' | 'added';
   blocked: boolean;
   /** Has a non-expired student session. */
   signedIn: boolean;
@@ -353,6 +357,23 @@ export interface ParticipationResponse {
   /** Newest first, running and ended. */
   lessons: ParticipationLesson[];
   students: ParticipationStudent[];
+}
+
+/** Body of `POST /courses/:id/students` (1 to 200 entries). */
+export interface AddCourseStudentsRequest {
+  students: { email: string; name: string; lastName?: string }[];
+}
+
+export interface AddCourseStudentsResponse {
+  added: CourseStudentState[];
+  /** Normalised emails that already belonged to the course. */
+  skipped: string[];
+}
+
+/** Body of `PATCH /courses/:id/students/:email`; `lastName: null` clears it. */
+export interface UpdateCourseStudentRequest {
+  name: string;
+  lastName?: string | null;
 }
 
 export interface CourseDetailResponse {

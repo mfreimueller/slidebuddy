@@ -7,6 +7,7 @@ import { hashToken } from './hash.js';
 import { sendMail } from './mailer.js';
 import { hit, releaseHit } from './rate_limit.js';
 import { ensureArchived } from './school_years.js';
+import { withAddedStudents } from './course_students.js';
 import { getRoster, normalizeEmail, type Course } from './roster/index.js';
 
 /** How long a mailed sign-in link and PIN stay valid (school mail is sometimes greylisted and arrives late). */
@@ -58,8 +59,9 @@ export async function refreshRoster(db: SQLInstance): Promise<void> {
 }
 
 export async function checkAccess(db: SQLInstance, email: string, courseId: string): Promise<Access> {
-  const course = getRoster()?.course(courseId) ?? null;
-  if (!course) return { ok: false, reason: 'unknown', why: 'course unknown' };
+  const rosterCourse = getRoster()?.course(courseId) ?? null;
+  if (!rosterCourse) return { ok: false, reason: 'unknown', why: 'course unknown' };
+  const course = await withAddedStudents(db, rosterCourse);
   if (!course.students.some((s) => s.email === email)) return { ok: false, reason: 'unknown', why: 'not on roster' };
   const deleted = await db<{ id: string }[]>`
     SELECT id FROM school_years WHERE id = ${course.schoolYearId} AND deleted_at IS NOT NULL

@@ -59,6 +59,11 @@ Status 429 always carries one of these codes; the app shows a text per code and 
 
 `POST /student/lookup` for a course code also returns `nameSignin: boolean` (the teacher has opened sign-in by name). The course detail carries `nameSigninApproval: boolean` (default false); `PUT /courses/:id/name-signin/approval { required }` → 204 sets it (course teachers, archived 409). Course co-teachers: `GET|POST /courses/:id/teachers`, `DELETE /courses/:id/teachers/:email` (see spec-courses.md §7; roster or invited teachers). The name list also contains students who signed in before. The student ids in the name list are opaque (never the email) and only valid for the current window.
 
+Course students added in the web UI (teacher session, any teacher of the course; spec-course-students-web.md). `CourseStudentState` (course detail `students`) has `lastName: string | null` and `source: 'roster' | 'added'`.
+- `POST /courses/:id/students` body `{ students: [{ email, name, lastName? }] }` (1 to 200) → `201 { added: CourseStudentState[], skipped: string[] }` (`skipped` = normalised emails already in the course, roster or added). Emails are trimmed and lowercased, names trimmed (max 200). An invalid entry rejects the whole request: `400 VALIDATION` with `students.<index>.<field>` in the message; nothing is saved. `409 ARCHIVED` for archived years.
+- `PATCH /courses/:id/students/:email` body `{ name, lastName?: string | null }` (`null` or empty clears the last name) → `200 CourseStudentState`. `409 ROSTER_STUDENT` for roster students, 404 if not a student, `409 ARCHIVED`.
+- `DELETE /courses/:id/students/:email` → 204; `409 ROSTER_STUDENT`, 404, `409 ARCHIVED`. Answers, participation, blocks and sessions stay; access ends because every course request checks membership.
+
 Errors are JSON `{ error: <CODE>, message }`; the app reads `error` and `message`.
 
 Slide HTML and deck CSS contain root-relative `/api/…` asset URLs (e.g. `/api/decks/<slug>/assets/<file>`, snapshot: `/api/decks/<slug>/s/<snapshotId>/assets/<file>`); clients served from another origin than the API must prefix them with their API base (the student app does this in `student/src/lib/assets.ts`).

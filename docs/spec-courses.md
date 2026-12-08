@@ -359,6 +359,8 @@ roster itself knows nothing about them. Routes (teacher session only, any course
 `409 ARCHIVED` for archived years like the other course changes; GET always works. The detail's `teachers` lists roster
 and invited emails. Deleting a school year also deletes its invites.
 
+**Students added in the web UI** (docs/spec-course-students-web.md). The Students tab can add students (single or pasted list), rename and remove them; they live in `course_students` on top of the roster, which is unchanged. Routes: `POST /api/courses/:id/students`, `PATCH|DELETE /api/courses/:id/students/:email`; every `CourseStudentState` carries `source: 'roster' | 'added'` and `lastName`. Deleting a school year also deletes its `course_students` rows.
+
 ## 8. Archiving and deletion
 
 - A year is **archived** once today > `endsOn` (checked on roster reload and daily). On first detection the

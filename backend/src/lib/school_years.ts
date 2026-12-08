@@ -2,6 +2,7 @@ import { sql, type SQLInstance } from '../db/sql.js';
 import { AppError } from '../errors.js';
 import { isArchived } from './courses.js';
 import { getDeckStore } from './decks/store.js';
+import { withAddedStudentsMany } from './course_students.js';
 import { teachesCourse } from './course_teachers.js';
 import { getRoster, markYearDeleted, normalizeEmail, type Course } from './roster/index.js';
 
@@ -96,14 +97,18 @@ export async function deleteSchoolYear(db: SQLInstance, teacherEmail: string, ye
   if (!isArchived(year)) throw new AppError(409, 'NOT_ARCHIVED', 'Only archived school years can be deleted.');
 
   const ids = doomed.map((c) => c.id);
-  const stillEnrolled = new Set(listing.courses.filter((c) => c.schoolYearId !== yearId).flatMap((c) => c.students.map((s) => s.email)));
-  const orphaned = [...new Set(doomed.flatMap((c) => c.students.map((s) => s.email)))].filter((e) => !stillEnrolled.has(e));
+  // Web-added students count like roster ones, in the year's courses and in all the others.
+  const kept = await withAddedStudentsMany(db, listing.courses.filter((c) => c.schoolYearId !== yearId));
+  const gone = await withAddedStudentsMany(db, doomed);
+  const stillEnrolled = new Set(kept.flatMap((c) => c.students.map((s) => s.email)));
+  const orphaned = [...new Set(gone.flatMap((c) => c.students.map((s) => s.email)))].filter((e) => !stillEnrolled.has(e));
   const teacherId = (await db<{ id: number }[]>`SELECT id FROM teachers WHERE email = ${email}`)[0]?.id ?? null;
   const now = new Date();
 
   await db.begin(async (tx) => {
     await tx`DELETE FROM course_codes WHERE course_id IN ${sql(ids)}`;
     await tx`DELETE FROM course_teachers WHERE course_id IN ${sql(ids)}`;
+    await tx`DELETE FROM course_students WHERE course_id IN ${sql(ids)}`;
     await tx`DELETE FROM course_decks WHERE course_id IN ${sql(ids)}`;
     await tx`DELETE FROM course_blocks WHERE course_id IN ${sql(ids)}`;
     await tx`DELETE FROM student_login_requests WHERE course_id IN ${sql(ids)}`;
