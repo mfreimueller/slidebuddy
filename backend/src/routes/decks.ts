@@ -1,10 +1,11 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { AppError } from '../errors.js';
-import type { DeckPrintResponse, DeckSourceResponse, RenderSlideResponse } from '../lib/api_types.js';
+import type { DeckPrintResponse, DeckPublicResponse, DeckSourceResponse, RenderSlideResponse } from '../lib/api_types.js';
 import { getDb } from '../db/connection.js';
 import { isArchived } from '../lib/courses.js';
 import { atLeast, deckAccessMap, requireDeckAccess, type DeckAccess } from '../lib/deck_access.js';
+import { rotateDeckPublic, setDeckPublic } from '../lib/decks/public.js';
 import { addEditor, listMembers, removeMember, transferOwnership } from '../lib/decks/members.js';
 import { allDecksZip, deckZip, safeFileName } from '../lib/decks/download.js';
 import { getDeckStore, MAX_ASSET_BYTES, type DeckSummary } from '../lib/decks/store.js';
@@ -259,6 +260,21 @@ teacherDeckRoutes.delete('/:slug/members/:teacherId', async (c) => {
   if (access !== 'owner' && target !== teacher.id) throw new AppError(403, 'DECK_FORBIDDEN', 'Only the owner can remove other members.');
   await removeMember(getDb(), slug, target);
   return c.body(null, 204);
+});
+
+// ---- Public link (docs/spec-ownership-public-auth.md §4); owner only, agent tokens never get here (deckAuth) ----
+
+teacherDeckRoutes.put('/:slug/public', async (c) => {
+  const slug = c.req.param('slug');
+  await requireAccess(c, slug, 'owner');
+  const body = await parseJson(c, z.object({ public: z.boolean() }));
+  return c.json(deckOr404(await setDeckPublic(getDb(), slug, body.public)) satisfies DeckPublicResponse);
+});
+
+teacherDeckRoutes.post('/:slug/public/rotate', async (c) => {
+  const slug = c.req.param('slug');
+  await requireAccess(c, slug, 'owner');
+  return c.json(deckOr404(await rotateDeckPublic(getDb(), slug)) satisfies DeckPublicResponse);
 });
 
 /** The URL-decoded path after `marker` (`/<slug>/assets/`), or null when it is malformed. */

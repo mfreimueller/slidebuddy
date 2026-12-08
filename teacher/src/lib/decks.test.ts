@@ -22,6 +22,8 @@ const deck = (
   courses: 0,
   owner: null,
   access: "owner",
+  public: false,
+  publicUrl: null,
 });
 
 describe("groupLabel", () => {

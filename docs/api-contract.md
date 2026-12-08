@@ -25,6 +25,7 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 | POST | `/student/courses/:courseId/live/join` | student session | `JoinResponse & { code: string }` |
 | GET | `/student/courses/:courseId/decks/:slug` | student session | `ReviewResponse` |
 | GET | `/review/:code` | none (review code) | `ReviewResponse` |
+| GET | `/public/decks/:publicId` | none (the unguessable link) | `PublicDeckResponse`: `{ title, css, slides: [{ index, kind: 'slide'\|'exercise', html, exercises?: PublicExercise[] }] }`. The deck's last good version (so edits show up), every content slide, dashboards never (their indices leave gaps). Exercise slides are read-only: `exercises` as students see them in live mode, without solutions, correct flags or internal ids (ids and the Parsons shuffle are keyed with a per-deck secret, `decks.public_secret`; there is no way to answer). Unknown, malformed, private or deleted id, or a deck that never rendered: `404 NOT_FOUND` (counted as a wrong guess, 429 `RATE_LIMITED` after 300 in ten minutes, shared with the review codes). `Cache-Control: no-cache`, `ETag` (304 on `If-None-Match`), `X-Robots-Tag: noindex` |
 | GET | `/student/p/:code/state` | participant token | `StudentState` (ETag / `If-None-Match`, 304 when unchanged) |
 | GET | `/student/p/:code/deck-css?v=<deckVersion>` | participant token | CSS text |
 | GET | `/student/p/:code/slides/:index?v=<deckVersion>` | participant token | `StudentSlideResponse` |
@@ -104,8 +105,8 @@ sees and what they may do is set by deck access (below; spec `docs/spec-ownershi
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), updatedVia ('teacher'\|'agent'), source ('import'\|'app'), courses (number of courses of non-archived school years that have the deck assigned), owner (display name of the owner or null), access ('owner'\|'edit'\|'use': what the caller may do)`; only decks the caller has access to |
-| GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, updatedVia, access ('owner'\|'edit'\|'use': what the caller may do), error?: {message, slide} }` (`error` = the stored markdown does not render) |
+| GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), updatedVia ('teacher'\|'agent'), source ('import'\|'app'), courses (number of courses of non-archived school years that have the deck assigned), owner (display name of the owner or null), access ('owner'\|'edit'\|'use': what the caller may do), public (boolean), publicUrl (the link while public, else null)`; only decks the caller has access to |
+| GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, updatedVia, access ('owner'\|'edit'\|'use': what the caller may do), public, publicUrl, error?: {message, slide} }` (`error` = the stored markdown does not render) |
 | PUT | `/:slug/source` | `{ markdown, revision }` | `{ revision, title, slideCount, exerciseSlideCount, error?: { message, slide } }` |
 | POST | `/` | `{ title, folder? }` | 201 `DeckSummary` |
 | PATCH | `/:slug` | `{ title?, folder? }` | `DeckSummary` |
@@ -121,18 +122,19 @@ sees and what they may do is set by deck access (below; spec `docs/spec-ownershi
 | POST | `/:slug/members` | `{ email, role: 'editor' }` | 201 the new member; `404 TEACHER_NOT_FOUND`, `409 ALREADY_MEMBER` |
 | DELETE | `/:slug/members/:teacherId` | | 204; `409 OWNER_CANNOT_LEAVE`, `404 MEMBER_NOT_FOUND` |
 | POST | `/:slug/members/transfer` | `{ teacherId }` | the new member list; `404 TEACHER_NOT_FOUND`, `409 ALREADY_OWNER` |
+| PUT | `/:slug/public` | `{ public: boolean }` | `{ public, url }`; owner only. On keeps an existing public id (the same link comes back after off and on), off only stops serving it. `url` = `${PUBLIC_STUDENT_URL}/d/<publicId>` (128-bit random, 22 base64url characters), null while private |
+| POST | `/:slug/public/rotate` | | `{ public, url }`; owner only, also while private. A new link and secret; the old link answers 404 at once. Does not change whether the deck is public |
 
 **Deck access (spec `docs/spec-ownership-public-auth.md` §3.2).** A deck has one owner and any number of editors
 (`deck_members`). The level of a teacher is `owner`, `edit` (owner or editor) or `use`: `use` also comes from teaching
-(roster or invited) a course of a non-archived school year that has the deck assigned, and later from the deck being public (Part C, not yet
-implemented). The best level wins; a deck without an owner row (only possible through the low-level import without an owner) gives
+(roster or invited) a course of a non-archived school year that has the deck assigned, and from the deck being public (every signed-in teacher; a public deck may also be assigned to a course by any teacher of that course). The best level wins; a deck without an owner row (only possible through the low-level import without an owner) gives
 nobody `edit` or `owner`, only the course based `use`.
 
 | Needs | Routes |
 |---|---|
 | `use` | `GET /` (lists only such decks), `GET source`, `versions`, `versions/:id`, `download.md`, `download.zip`, `print`, `members`, `POST render`, `POST duplicate` (the copy is owned by the caller); starting a presentation on the deck (`POST /api/teacher/presentations`, `POST /api/courses/:id/presentations`) |
 | `edit` | `PUT source`, `POST restore`, `PATCH /:slug`, `POST assets`, `DELETE assets/<path>`; assigning the deck to a course (`POST /api/courses/:id/decks`, and copying decks into other courses) additionally needs being a teacher of the course |
-| `owner` | `DELETE /:slug`, `POST members`, `DELETE members/:teacherId` of another member, `POST members/transfer` |
+| `owner` | `DELETE /:slug`, `PUT public`, `POST public/rotate`, `POST members`, `DELETE members/:teacherId` of another member, `POST members/transfer` |
 
 - No access at all gives `404 DECK_NOT_FOUND`, the same as for an unknown slug, never 403 (slugs do not leak). Some access but not enough gives
   `403 DECK_FORBIDDEN`. An editor may also remove themselves (`DELETE members/<own id>`); the owner can only leave by transferring.
@@ -141,7 +143,7 @@ nobody `edit` or `owner`, only the course based `use`.
   through that course can drop it. The course's own deck list keeps showing every assigned deck.
 - A running presentation and existing review codes use snapshots and keep working when access changes; ending a presentation with a
   review code is not checked again.
-- Agent tokens act as their teacher: the same filtering and checks apply. Members routes are not on the agent whitelist (`403 AGENT_FORBIDDEN`).
+- Agent tokens act as their teacher: the same filtering and checks apply. Members and public routes are not on the agent whitelist (`403 AGENT_FORBIDDEN`).
 
 **Save (`PUT source`).** `revision` is the revision the editor based its edit on. A slide with more than one exercise fence is
 an error on that slide (`error: { slide, message: "Slide n: only one exercise per slide (found k)." }`; stored anyway, like every other

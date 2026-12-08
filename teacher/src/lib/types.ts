@@ -44,6 +44,16 @@ export interface DeckSummary {
 	owner: string | null;
 	/** What the signed-in teacher may do: `use` reads, presents and duplicates; `edit` also changes; `owner` also deletes and manages members. */
 	access: 'owner' | 'edit' | 'use';
+	/** Reachable by link without signing in. */
+	public: boolean;
+	/** The link while the deck is public. */
+	publicUrl: string | null;
+}
+
+/** Response of PUT /teacher/decks/:slug/public and POST .../public/rotate. */
+export interface DeckPublicResponse {
+	public: boolean;
+	url: string | null;
 }
 
 export interface DeckAssetInfo {
@@ -71,6 +81,8 @@ export interface DeckSourceResponse {
 	updatedVia: DeckVia;
 	/** What the signed-in teacher may do with the deck. */
 	access: DeckSummary['access'];
+	public: boolean;
+	publicUrl: string | null;
 	error?: DeckParseError;
 }
 

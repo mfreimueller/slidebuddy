@@ -7,6 +7,7 @@ import { health } from './routes/health.js';
 import { limitBody } from './lib/http.js';
 import { DECK_BODY_ROUTE, deckAssetRoutes, teacherDeckRoutes } from './routes/decks.js';
 import { teacherPresentationRoutes } from './routes/presentations.js';
+import { publicDeckRoutes } from './routes/public_decks.js';
 import { reviewRoutes, teacherReviewCodeRoutes } from './routes/review.js';
 import { studentRoutes } from './routes/student.js';
 import { studentCourseRoutes } from './routes/student_courses.js';
@@ -29,6 +30,7 @@ app.route('/api/courses', courseRoutes);
 app.route('/api/student', studentRoutes);
 app.route('/api/student', studentCourseRoutes);
 app.route('/api/review', reviewRoutes);
+app.route('/api/public/decks', publicDeckRoutes);
 app.route('/api/decks', deckAssetRoutes);
 
 app.notFound((c) => c.json({ error: 'NOT_FOUND', message: 'No such route.' }, 404));

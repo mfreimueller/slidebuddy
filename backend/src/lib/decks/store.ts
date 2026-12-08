@@ -6,6 +6,7 @@ import { canonicalAssets, sha256, snapshotHash, themesStamp } from './hash.js';
 import { DeckError, parseDeck, type RenderedDeck } from './parse.js';
 import type { DeckAccess } from '../deck_access.js';
 import { addOwner } from './members.js';
+import { publicDeckUrl } from './public.js';
 import { renderSlidePreview, type SlidePreview } from './preview.js';
 
 // The deck store: decks, their assets, immutable snapshots and the Marp themes live in the database
@@ -45,6 +46,10 @@ export interface DeckRecord {
   courses: number;
   /** Display name of the owner; null for a deck without one (low-level import without `ownerId`). */
   owner: string | null;
+  /** Reachable by link without signing in (docs/spec-ownership-public-auth.md §4). */
+  public: boolean;
+  /** The link while the deck is public. */
+  publicUrl: string | null;
 }
 
 /** What the teacher API returns: the deck plus what the caller may do with it. */
@@ -107,6 +112,8 @@ interface DeckRow {
   updatedVia: DeckVia;
   source: DeckSource;
   owner: string | null;
+  publicId: string | null;
+  publicSince: Date | null;
 }
 
 /** The row of a deck as `keepVersion` needs it (FOR UPDATE reads select these columns). */
@@ -161,12 +168,18 @@ const SUMMARY_SQL = `
   SELECT d.id, d.slug, d.folder, d.title, d.markdown, d.revision, d.slide_count AS slideCount,
          d.exercise_slide_count AS exerciseSlideCount, d.parse_error AS parseError,
          d.good_markdown AS goodMarkdown, d.good_revision AS goodRevision,
-         d.updated_at AS updatedAt, t.display_name AS updatedBy, d.updated_via AS updatedVia, d.source, ot.display_name AS owner
+         d.updated_at AS updatedAt, t.display_name AS updatedBy, d.updated_via AS updatedVia, d.source, ot.display_name AS owner,
+         d.public_id AS publicId, d.public_since AS publicSince
   FROM decks d LEFT JOIN teachers t ON t.id = d.updated_by
   LEFT JOIN deck_members om ON om.deck_id = d.id AND om.role = 'owner' LEFT JOIN teachers ot ON ot.id = om.teacher_id
 `;
 // The summary never needs the markdown; list() selects this one.
 const LIST_SQL = SUMMARY_SQL.replace('d.markdown, ', "'' AS markdown, ").replace('d.good_markdown AS goodMarkdown', 'NULL AS goodMarkdown');
+
+function publicFields(r: { publicId: string | null; publicSince: Date | null }): { public: boolean; publicUrl: string | null } {
+  const isPublic = r.publicSince !== null && r.publicId !== null;
+  return { public: isPublic, publicUrl: isPublic ? publicDeckUrl(r.publicId!) : null };
+}
 
 function toSummary(r: DeckRow): DeckRecord {
   return {
@@ -185,6 +198,7 @@ function toSummary(r: DeckRow): DeckRecord {
     source: r.source,
     courses: 0,
     owner: r.owner,
+    ...publicFields(r),
   };
 }
 
@@ -557,6 +571,7 @@ export class DeckStore {
       updatedBy: row.updatedBy,
       updatedVia: row.updatedVia,
       ...(row.parseError ? { error: { message: row.parseError, slide: null } } : {}),
+      ...publicFields(row),
     };
   }
 
@@ -1006,6 +1021,8 @@ export interface DeckSourceInfo {
   updatedAt: string;
   updatedBy: string | null;
   updatedVia: DeckVia;
+  public: boolean;
+  publicUrl: string | null;
   /** Set when the stored markdown does not render (the slide number is only known right after a save). */
   error?: { message: string; slide: number | null };
 }

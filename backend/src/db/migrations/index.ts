@@ -15,6 +15,7 @@ import { MIGRATION_0014_JOIN_LOCK } from './0014_join_lock.js';
 import { MIGRATION_0015_NAME_SIGNIN_APPROVAL } from './0015_name_signin_approval.js';
 import { MIGRATION_0016_TEACHER_IDENTITIES } from './0016_teacher_identities.js';
 import { MIGRATION_0017_OWNERSHIP } from './0017_ownership.js';
+import { MIGRATION_0018_PUBLIC_DECKS } from './0018_public_decks.js';
 import type { SQLInstance } from '../sql.js';
 
 export interface Migration {
@@ -46,4 +47,5 @@ export const MIGRATIONS: Migration[] = [
   MIGRATION_0015_NAME_SIGNIN_APPROVAL,
   MIGRATION_0016_TEACHER_IDENTITIES,
   MIGRATION_0017_OWNERSHIP,
+  MIGRATION_0018_PUBLIC_DECKS,
 ];

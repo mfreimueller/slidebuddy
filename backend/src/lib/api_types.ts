@@ -274,6 +274,17 @@ export interface ReviewResponse {
   slides: { index: number; html: string }[];
 }
 
+/**
+ * GET /api/public/decks/:publicId (anonymous): the deck's last good version without dashboards. Slide indices are the
+ * deck's own (dashboard slides leave gaps). Exercise slides are read-only: `exercises` as students see them in live mode
+ * (never solutions or internal ids; the ids are keyed with the deck's public secret).
+ */
+export interface PublicDeckResponse {
+  title: string;
+  css: string;
+  slides: { index: number; kind: 'slide' | 'exercise'; html: string; exercises?: PublicExercise[] }[];
+}
+
 // Courses (teacher)
 
 export interface CourseYearInfo {
@@ -401,6 +412,15 @@ export interface NameSigninResponse {
 
 /** GET /api/teacher/decks/:slug/source */
 export type DeckSourceResponse = DeckSourceInfo & { access: DeckAccess };
+/** PUT /api/teacher/decks/:slug/public body (owner). */
+export interface SetDeckPublicRequest {
+  public: boolean;
+}
+/** Response of PUT /api/teacher/decks/:slug/public and POST .../public/rotate; `url` is null while the deck is private. */
+export interface DeckPublicResponse {
+  public: boolean;
+  url: string | null;
+}
 /** PUT /api/teacher/decks/:slug/source body. */
 export interface SaveDeckSourceRequest {
   markdown: string;

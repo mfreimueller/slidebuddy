@@ -16,8 +16,13 @@ export function assertNotGuessing(c: Context): void {
   }
 }
 
+/** Counts a wrong guess against the client address. */
+export function recordGuessMiss(c: Context): void {
+  recordFailure(`guess:${clientIp(c)}`, GUESS_LIMIT, GUESS_WINDOW_MS);
+}
+
 /** Counts the miss and answers 404. */
 export function codeNotFound(c: Context): never {
-  recordFailure(`guess:${clientIp(c)}`, GUESS_LIMIT, GUESS_WINDOW_MS);
+  recordGuessMiss(c);
   throw new AppError(404, 'CODE_NOT_FOUND', 'We couldn’t find anything with this code.');
 }

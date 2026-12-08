@@ -20,7 +20,7 @@ export interface AccessFacts {
   role: 'owner' | 'editor' | null;
   /** The deck is assigned to a non-archived course the teacher teaches (roster or invited). */
   viaCourse: boolean;
-  /** Part C: a public deck can be used by every teacher. Always false until `decks.public_since` exists. */
+  /** A public deck (`decks.public_since` set) can be used by every teacher. */
   isPublic: boolean;
 }
 
@@ -53,13 +53,12 @@ export async function liveCourseIdsOf(db: SQLInstance, teacherEmail: string): Pr
   }).map((c) => c.id);
 }
 
-/** Part C fills this from `decks.public_since`. */
-const isPublicDeck = (_row: { id: number }): boolean => false;
+const isPublicDeck = (row: { publicSince: Date | null }): boolean => row.publicSince !== null;
 
 /** The teacher's access to one deck (null = none, or unknown/deleted deck) and whether it is public. Two to three queries. */
 export async function deckAccessInfo(db: SQLInstance, teacherId: number, teacherEmail: string, slug: string): Promise<DeckAccessInfo | null> {
-  const rows = await db<{ id: number; role: 'owner' | 'editor' | null }[]>`
-    SELECT d.id, m.role FROM decks d LEFT JOIN deck_members m ON m.deck_id = d.id AND m.teacher_id = ${teacherId}
+  const rows = await db<{ id: number; role: 'owner' | 'editor' | null; publicSince: Date | null }[]>`
+    SELECT d.id, m.role, d.public_since AS publicSince FROM decks d LEFT JOIN deck_members m ON m.deck_id = d.id AND m.teacher_id = ${teacherId}
     WHERE d.slug = ${slug} AND d.deleted_at IS NULL
   `;
   const row = rows[0];
@@ -81,7 +80,7 @@ export async function deckAccess(db: SQLInstance, teacherId: number, teacherEmai
   return (await deckAccessInfo(db, teacherId, teacherEmail, slug))?.access ?? null;
 }
 
-/** Every deck the teacher has any access to, by slug: one query for memberships, one for the course decks. */
+/** Every deck the teacher has any access to, by slug: one query each for memberships, public decks and course decks. */
 export async function deckAccessMap(db: SQLInstance, teacherId: number, teacherEmail: string): Promise<Map<string, DeckAccess>> {
   const map = new Map<string, DeckAccess>();
   const set = (slug: string, access: DeckAccess) => {
@@ -92,6 +91,8 @@ export async function deckAccessMap(db: SQLInstance, teacherId: number, teacherE
     SELECT d.slug, m.role FROM deck_members m JOIN decks d ON d.id = m.deck_id WHERE m.teacher_id = ${teacherId} AND d.deleted_at IS NULL
   `;
   for (const m of members) set(m.slug, accessLevel({ role: m.role, viaCourse: false, isPublic: false })!);
+  const publicDecks = await db<{ slug: string }[]>`SELECT slug FROM decks WHERE public_since IS NOT NULL AND deleted_at IS NULL`;
+  for (const d of publicDecks) set(d.slug, accessLevel({ role: null, viaCourse: false, isPublic: true })!);
   const courseIds = await liveCourseIdsOf(db, teacherEmail);
   if (courseIds.length > 0) {
     const decks = await db<{ slug: string }[]>`

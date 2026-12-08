@@ -77,3 +77,10 @@ export interface ReviewResponse {
 	css: string;
 	slides: { index: number; html: string }[];
 }
+
+/** GET /public/decks/:publicId (anonymous). Exercises are read-only: no solutions, no way to answer. */
+export interface PublicDeckResponse {
+	title: string;
+	css: string;
+	slides: { index: number; kind: 'slide' | 'exercise'; html: string; exercises?: PublicExercise[] }[];
+}
