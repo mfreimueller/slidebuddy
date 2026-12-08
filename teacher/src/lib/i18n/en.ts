@@ -215,6 +215,8 @@ export const en: Messages = {
 		searchPlaceholder: 'Search by title or folder',
 		folderFilter: 'Filter by folder',
 		allFolders: 'All',
+		folderFilterIn: (parent: string) => `Subfolders of ${parent}`,
+		openFolder: (label: string) => `Open folder ${label}`,
 		newDeck: 'New deck',
 		edit: 'Edit',
 		noMatch: 'No deck matches the search.',

@@ -11,7 +11,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { accessCounts, DECK_FILTERS, filterByAccess, type DeckFilter } from '#lib/deckAccess.js';
-	import { groupDecks, topFolder, topFolders } from '#lib/decks.js';
+	import { childFolders, groupDecks, inFolder } from '#lib/decks.js';
 	import { downloadAllDecks, downloadDeck } from '#lib/deckDownload.js';
 	import { presentDeck } from '#lib/presentDeck.js';
 	import type { DeckListing, DeckSummary, PresentationListItem } from '#lib/types.js';
@@ -22,7 +22,7 @@
 	let starting = $state<string | null>(null);
 	let actionError = $state<string | null>(null);
 	let query = $state('');
-	let folder = $state<string | null>(null);
+	let folderPath = $state<string[]>([]);
 	let access = $state<DeckFilter>('all');
 
 	let formOpen = $state(false);
@@ -37,9 +37,24 @@
 	let deleting = $state(false);
 	let deleteError = $state<string | null>(null);
 
-	const folders = $derived(topFolders(listing?.decks ?? []));
+	/** One chip row per level: level 0 = first segments, level i = children of folderPath[0..i]. */
+	const folderRows = $derived.by(() => {
+		const all = listing?.decks ?? [];
+		const rows: { level: number; parent: string[]; options: string[] }[] = [];
+		for (let level = 0; level <= folderPath.length; level++) {
+			const parent = folderPath.slice(0, level);
+			if (parent.length === 1 && parent[0] === '') break;
+			const options = childFolders(all, parent);
+			// Row 1 only when there is something to choose: several first segments, or one that has subfolders
+			// (otherwise the deeper rows could never be reached). Deeper rows with at least one subfolder.
+			const worthShowing = level === 0 ? options.length > 1 || (options.length === 1 && options[0] !== '' && childFolders(all, options).length > 0) : options.length > 0;
+			if (!worthShowing) break;
+			rows.push({ level, parent, options });
+		}
+		return rows;
+	});
 	const counts = $derived(accessCounts(listing?.decks ?? []));
-	const visible = $derived(filterByAccess(listing?.decks ?? [], access).filter((d) => folder === null || topFolder(d) === folder));
+	const visible = $derived(filterByAccess(listing?.decks ?? [], access).filter((d) => inFolder(d, folderPath)));
 	const groups = $derived(groupDecks(visible, query));
 	const liveByDeck = $derived(new Map(running.map((p) => [p.deckSlug, p])));
 
@@ -144,19 +159,27 @@
 					{/each}
 				</div>
 			{/if}
-			{#if folders.length > 1}
-				<div class="chips" role="group" aria-label={t.decks.folderFilter}>
-					<button type="button" aria-pressed={folder === null} onclick={() => (folder = null)}>{t.decks.allFolders}</button>
-					{#each folders as f (f)}
-						<button type="button" aria-pressed={folder === f} onclick={() => (folder = f)}>{f === '' ? t.decks.topLevel : f}</button>
+			{#each folderRows as row (row.level)}
+				<div class="chips" role="group" aria-label={row.level === 0 ? t.decks.folderFilter : t.decks.folderFilterIn(row.parent.join(' › '))}>
+					<button
+						type="button"
+						aria-pressed={folderPath.length === row.level}
+						onclick={() => (folderPath = folderPath.slice(0, row.level))}>{t.decks.allFolders}</button
+					>
+					{#each row.options as f (f)}
+						<button type="button" aria-pressed={folderPath[row.level] === f} onclick={() => (folderPath = [...folderPath.slice(0, row.level), f])}>
+							{f === '' ? t.decks.topLevel : f}
+						</button>
 					{/each}
 				</div>
-			{/if}
+			{/each}
 		</div>
 
 		{#each groups as group (group.label)}
 			<section class="group">
-				<h2 class="t-label-m group-title">{group.label}</h2>
+				<h2 class="t-label-m group-title">
+					<button type="button" aria-label={t.decks.openFolder(group.label)} onclick={() => (folderPath = group.folder === '' ? [''] : group.folder.split('/'))}>{group.label}</button>
+				</h2>
 				<ul class="decks">
 					{#each group.decks as deck (deck.slug)}
 						<DeckRow
@@ -194,7 +217,7 @@
 	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
 
-<DeckFormDialog bind:open={formOpen} mode={formMode} deck={formDeck} defaultFolder={formMode === 'new' && folder ? folder : ''} ondone={load} />
+<DeckFormDialog bind:open={formOpen} mode={formMode} deck={formDeck} defaultFolder={formMode === 'new' ? folderPath.join('/') : ''} ondone={load} />
 <DeckHistoryDialog bind:open={historyOpen} deck={historyDeck ? (listing?.decks.find((d) => d.slug === historyDeck?.slug) ?? historyDeck) : null} ondone={load} />
 <DeckMembersDialog bind:open={membersOpen} deck={membersDeck} ondone={load} />
 <ConfirmDialog
@@ -276,6 +299,21 @@
 	.group-title {
 		margin-bottom: var(--space-3);
 		color: var(--color-text-muted);
+	}
+	.group-title button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		cursor: pointer;
+	}
+	.group-title button:hover,
+	.group-title button:focus-visible {
+		color: var(--color-text-info);
+		text-decoration: underline;
 	}
 	.decks {
 		display: flex;

@@ -214,6 +214,8 @@ export const de = {
 		searchPlaceholder: 'Suchen nach Titel oder Ordner',
 		folderFilter: 'Nach Ordner filtern',
 		allFolders: 'Alle',
+		folderFilterIn: (parent: string) => `Unterordner von ${parent}`,
+		openFolder: (label: string) => `Ordner öffnen ${label}`,
 		newDeck: 'Neuer Foliensatz',
 		edit: 'Bearbeiten',
 		noMatch: 'Kein Foliensatz passt zur Suche.',

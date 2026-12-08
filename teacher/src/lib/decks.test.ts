@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupDecks, groupLabel, matchesFilter, relativeTime, topFolder, topFolders } from "./decks.js";
+import { childFolders, folderSegments, groupDecks, inFolder, groupLabel, matchesFilter, relativeTime, topFolder, topFolders } from "./decks.js";
 import type { DeckSummary } from "./types.js";
 
 const deck = (
@@ -73,6 +73,71 @@ describe("topFolders", () => {
     const decks = [deck("SYT/4AHIF"), deck("POS/3xHIF"), deck("POS"), deck("")];
     expect(topFolders(decks)).toEqual(["POS", "SYT", ""]);
     expect(topFolder(deck("POS/3xHIF"))).toBe("POS");
+  });
+});
+
+describe("folderSegments", () => {
+  it("splits and drops empty parts", () => {
+    expect(folderSegments("DBI/3xHIF")).toEqual(["DBI", "3xHIF"]);
+    expect(folderSegments("/DBI//3xHIF/")).toEqual(["DBI", "3xHIF"]);
+    expect(folderSegments("")).toEqual([]);
+  });
+});
+
+describe("inFolder", () => {
+  it("matches everything for the empty path", () => {
+    expect(inFolder(deck("DBI"), [])).toBe(true);
+    expect(inFolder(deck(""), [])).toBe(true);
+  });
+  it("matches only root decks for ['']", () => {
+    expect(inFolder(deck(""), [""])).toBe(true);
+    expect(inFolder(deck("DBI"), [""])).toBe(false);
+  });
+  it("matches the folder itself and everything below it", () => {
+    expect(inFolder(deck("DBI/3xHIF"), ["DBI"])).toBe(true);
+    expect(inFolder(deck("DBI/3xHIF/Data"), ["DBI", "3xHIF"])).toBe(true);
+    expect(inFolder(deck("DBI/3xHIF"), ["DBI", "3xHIF"])).toBe(true);
+    expect(inFolder(deck("DBI"), ["DBI", "3xHIF"])).toBe(false);
+    expect(inFolder(deck("SYT/3xHIF"), ["DBI", "3xHIF"])).toBe(false);
+    expect(inFolder(deck(""), ["DBI"])).toBe(false);
+  });
+  it("matches whole segments, not string prefixes", () => {
+    expect(inFolder(deck("DBI/3xHIFX"), ["DBI", "3xHIF"])).toBe(false);
+    expect(inFolder(deck("DBI/3xHIF"), ["DBI", "3xHIFX"])).toBe(false);
+    expect(inFolder(deck("DBIX/3xHIF"), ["DBI"])).toBe(false);
+  });
+});
+
+describe("childFolders", () => {
+  const decks = [
+    deck("DBI/3xHIF/Data_Modeling"),
+    deck("DBI/3xHIF"),
+    deck("DBI/10xHIF"),
+    deck("DBI/2xHIF/SQL"),
+    deck("DBI"),
+    deck("pos/x"),
+    deck("SYT"),
+    deck(""),
+  ];
+  it("level 0 equals topFolders with top level last", () => {
+    expect(childFolders(decks, [])).toEqual(["DBI", "pos", "SYT", ""]);
+    expect(childFolders(decks, [])).toEqual(topFolders(decks));
+  });
+  it("level 1 lists subfolders sorted numerically and case-insensitively", () => {
+    expect(childFolders(decks, ["DBI"])).toEqual(["2xHIF", "3xHIF", "10xHIF"]);
+  });
+  it("level 2 and leaf folders", () => {
+    expect(childFolders(decks, ["DBI", "3xHIF"])).toEqual(["Data_Modeling"]);
+    expect(childFolders(decks, ["DBI", "3xHIF", "Data_Modeling"])).toEqual([]);
+    expect(childFolders(decks, ["SYT"])).toEqual([]);
+  });
+  it("has no children for the top level or unknown folders", () => {
+    expect(childFolders(decks, [""])).toEqual([]);
+    expect(childFolders(decks, ["nope"])).toEqual([]);
+  });
+  it("does not mix segment-prefix siblings", () => {
+    const d = [deck("DBI/3xHIF/A"), deck("DBI/3xHIFX/B")];
+    expect(childFolders(d, ["DBI", "3xHIF"])).toEqual(["A"]);
   });
 });
 
