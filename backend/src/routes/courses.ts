@@ -15,6 +15,7 @@ import type {
   NameSigninResponse,
   CourseStudentState,
 } from '../lib/api_types.js';
+import { allTeacherEmails, coursesOfTeacherWithInvites, inviteTeacher, listCourseTeachers, removeInvitedTeacher, teachesCourse, type CourseTeacher } from '../lib/course_teachers.js';
 import { getOrCreateCourseCode, rotateCourseCode } from '../lib/course_codes.js';
 import {
   addCourseDeck,
@@ -52,8 +53,7 @@ const yearInfo = (y: SchoolYear) => ({ id: y.id, startsOn: y.startsOn, endsOn: y
 const DISABLED: CourseListResponse = { enabled: false, years: [], courses: [], errors: [], loadedAt: null };
 
 async function listFor(email: string, listing: RosterListing): Promise<CourseListResponse> {
-  const roster = getRoster()!;
-  const mine = roster.coursesOfTeacher(email);
+  const mine = await coursesOfTeacherWithInvites(getDb(), email);
   const yearIds = new Set(mine.map((c) => c.schoolYearId));
   const deckCounts = new Map<string, number>();
   const live = await liveIdsForCourses(getDb(), mine.map((c) => c.id));
@@ -115,7 +115,7 @@ courseRoutes.post('/years/delete', async (c) => {
 });
 
 courseRoutes.get('/:id', async (c) => {
-  const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
   const db = getDb();
   const year = getRoster()!.listing().years.find((y) => y.id === course.schoolYearId)!;
   const code = await getOrCreateCourseCode(db, course.id);
@@ -168,7 +168,7 @@ courseRoutes.get('/:id', async (c) => {
     code,
     nameSigninUntil: (await nameSigninUntil(db, course.id))?.toISOString() ?? null,
     nameSigninApproval: await nameSigninApproval(db, course.id),
-    teachers: course.teachers,
+    teachers: await allTeacherEmails(db, course),
     students,
     livePresentationId: (await findLiveForCourse(db, course.id))?.id ?? null,
   };
@@ -176,14 +176,34 @@ courseRoutes.get('/:id', async (c) => {
 });
 
 courseRoutes.post('/:id/code', async (c) => {
-  const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
   const body: CourseCodeResponse = { code: await rotateCourseCode(getDb(), course.id) };
   return c.json(body);
 });
 
+// Co-teachers: any teacher of the course (roster or invited) may invite a registered teacher and remove invited ones.
+// The roster's own teachers cannot be removed here. Archived courses are read-only, like the other mutations.
+courseRoutes.get('/:id/teachers', async (c) => {
+  const course = await requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  return c.json((await listCourseTeachers(getDb(), course)) satisfies CourseTeacher[]);
+});
+
+courseRoutes.post('/:id/teachers', async (c) => {
+  const teacher = c.get('teacher');
+  const course = await requireWritableCourse(teacher.email, c.req.param('id'));
+  const { email } = await parseJson(c, z.object({ email: z.string().trim().min(1).max(255) }));
+  return c.json((await inviteTeacher(getDb(), course, email, teacher.id)) satisfies CourseTeacher, 201);
+});
+
+courseRoutes.delete('/:id/teachers/:email', async (c) => {
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  await removeInvitedTeacher(getDb(), course, c.req.param('email'));
+  return c.body(null, 204);
+});
+
 // Sign-in by name: a short window in which students may pick their name from the course list.
 courseRoutes.post('/:id/name-signin', async (c) => {
-  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   const raw = await c.req.json().catch(() => ({}));
   const { minutes } = z.object({ minutes: z.number().positive().finite().optional() }).catch({}).parse(raw ?? {});
   const until = await openNameSignin(getDb(), course.id, minutes);
@@ -191,14 +211,14 @@ courseRoutes.post('/:id/name-signin', async (c) => {
 });
 
 courseRoutes.delete('/:id/name-signin', async (c) => {
-  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   await closeNameSignin(getDb(), course.id);
   return c.body(null, 204);
 });
 
 // Does each sign-in by name need the teacher's approval? Off by default.
 courseRoutes.put('/:id/name-signin/approval', async (c) => {
-  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   const { required } = await parseJson(c, z.object({ required: z.boolean() }));
   await setNameSigninApproval(getDb(), course.id, required);
   return c.body(null, 204);
@@ -206,7 +226,7 @@ courseRoutes.put('/:id/name-signin/approval', async (c) => {
 
 // Requests to sign in by name: the teacher approves or declines each.
 courseRoutes.get('/:id/name-signin/requests', async (c) => {
-  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   return c.json((await listNameRequests(getDb(), course)) satisfies NameSigninRequestsResponse);
 });
 
@@ -217,22 +237,22 @@ const requestId = (raw: string | undefined): number => {
 
 courseRoutes.post('/:id/name-signin/requests/:rid/approve', async (c) => {
   const teacher = c.get('teacher');
-  const course = requireWritableCourse(teacher.email, c.req.param('id'));
+  const course = await requireWritableCourse(teacher.email, c.req.param('id'));
   await approveNameRequest(getDb(), course, requestId(c.req.param('rid')), teacher.id);
   return c.body(null, 204);
 });
 
 courseRoutes.post('/:id/name-signin/requests/:rid/decline', async (c) => {
   const teacher = c.get('teacher');
-  const course = requireWritableCourse(teacher.email, c.req.param('id'));
+  const course = await requireWritableCourse(teacher.email, c.req.param('id'));
   await declineNameRequest(getDb(), course, requestId(c.req.param('rid')), teacher.id);
   return c.body(null, 204);
 });
 
 // Students: revoke / restore. Allowed for archived courses too (spec §8).
 
-function rosterStudent(teacherEmail: string, courseId: string, rawEmail: string) {
-  const course = requireTeacherCourse(teacherEmail, courseId);
+async function rosterStudent(teacherEmail: string, courseId: string, rawEmail: string) {
+  const course = await requireTeacherCourse(teacherEmail, courseId);
   const email = normalizeEmail(rawEmail);
   if (!course.students.some((s) => s.email === email)) throw new AppError(404, 'NOT_FOUND', 'Not found.');
   return { course, email };
@@ -240,20 +260,20 @@ function rosterStudent(teacherEmail: string, courseId: string, rawEmail: string)
 
 courseRoutes.post('/:id/students/:email/revoke', async (c) => {
   const teacher = c.get('teacher');
-  const { course, email } = rosterStudent(teacher.email, c.req.param('id'), c.req.param('email'));
+  const { course, email } = await rosterStudent(teacher.email, c.req.param('id'), c.req.param('email'));
   await blockStudent(getDb(), course.id, email, teacher.id);
   return c.body(null, 204);
 });
 
 // Sign out everywhere (sessions, name requests, the running lesson). Not a block; allowed for archived courses too.
 courseRoutes.post('/:id/students/:email/sign-out', async (c) => {
-  const { email } = rosterStudent(c.get('teacher').email, c.req.param('id'), c.req.param('email'));
+  const { email } = await rosterStudent(c.get('teacher').email, c.req.param('id'), c.req.param('email'));
   await signOutStudent(getDb(), email);
   return c.body(null, 204);
 });
 
 courseRoutes.post('/:id/students/:email/restore', async (c) => {
-  const { course, email } = rosterStudent(c.get('teacher').email, c.req.param('id'), c.req.param('email'));
+  const { course, email } = await rosterStudent(c.get('teacher').email, c.req.param('id'), c.req.param('email'));
   await unblockStudent(getDb(), course.id, email);
   return c.body(null, 204);
 });
@@ -261,12 +281,12 @@ courseRoutes.post('/:id/students/:email/restore', async (c) => {
 // Participation
 
 courseRoutes.get('/:id/participation', async (c) => {
-  const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
   return c.json(await courseParticipation(getDb(), course));
 });
 
 courseRoutes.get('/:id/participation.csv', async (c) => {
-  const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
   const csv = participationCsv(await courseParticipation(getDb(), course));
   const filename = `${course.name.replace(/[^A-Za-z0-9 ._-]+/g, '_').trim() || 'course'} participation.csv`;
   return c.body(csv, 200, {
@@ -280,8 +300,8 @@ courseRoutes.get('/:id/participation.csv', async (c) => {
 const slugSchema = z.string().min(1).max(100);
 
 /** Mutating deck routes: an archived year's courses are read-only (spec §8). */
-function requireWritableCourse(teacherEmail: string, courseId: string) {
-  const course = requireTeacherCourse(teacherEmail, courseId);
+async function requireWritableCourse(teacherEmail: string, courseId: string) {
+  const course = await requireTeacherCourse(teacherEmail, courseId);
   const year = getRoster()!.listing().years.find((y) => y.id === course.schoolYearId);
   if (year && isArchived(year)) {
     throw new AppError(409, 'ARCHIVED', 'This school year is archived; its courses are read-only.');
@@ -297,7 +317,7 @@ async function deckInfo(slug: string) {
 }
 
 courseRoutes.get('/:id/decks', async (c) => {
-  const course = requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireTeacherCourse(c.get('teacher').email, c.req.param('id'));
   const [rows, listing] = await Promise.all([listCourseDecks(getDb(), course.id), getDeckStore().list()]);
   const bySlug = new Map(listing.decks.map((d) => [d.slug, d]));
   const decks: CourseDeckItem[] = rows.map((r) => {
@@ -320,7 +340,7 @@ courseRoutes.get('/:id/decks', async (c) => {
 });
 
 courseRoutes.post('/:id/decks', async (c) => {
-  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   const { slug } = await parseJson(c, z.object({ slug: slugSchema }));
   if (!(await getDeckStore().getSummary(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'Deck not found.');
   await addCourseDeck(getDb(), course.id, slug);
@@ -329,7 +349,7 @@ courseRoutes.post('/:id/decks', async (c) => {
 
 // Registered before '/:id/decks/:slug' so "order" and "copy" are never read as slugs.
 courseRoutes.put('/:id/decks/order', async (c) => {
-  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   const { slugs } = await parseJson(c, z.object({ slugs: z.array(slugSchema) }));
   await reorderCourseDecks(getDb(), course.id, slugs);
   return c.body(null, 204);
@@ -342,7 +362,7 @@ courseRoutes.put('/:id/decks/order', async (c) => {
  */
 courseRoutes.post('/:id/decks/copy', async (c) => {
   const email = c.get('teacher').email;
-  const source = requireTeacherCourse(email, c.req.param('id'));
+  const source = await requireTeacherCourse(email, c.req.param('id'));
   const body = await parseJson(c, z.object({ slugs: z.array(slugSchema).min(1), targets: z.array(z.string().min(1)).min(1) }));
   const roster = getRoster()!;
   const years = new Map(roster.listing().years.map((y) => [y.id, y]));
@@ -350,7 +370,7 @@ courseRoutes.post('/:id/decks/copy', async (c) => {
   for (const id of targets) {
     const target = roster.course(id);
     const year = target && years.get(target.schoolYearId);
-    if (!target || !target.teachers.includes(normalizeEmail(email)) || !year) {
+    if (!target || !(await teachesCourse(getDb(), target, email)) || !year) {
       throw new AppError(400, 'VALIDATION', `targets: ${id} is not one of your courses.`);
     }
     if (isArchived(year)) throw new AppError(400, 'VALIDATION', `targets: ${id} is in an archived school year.`);
@@ -364,7 +384,7 @@ courseRoutes.post('/:id/decks/copy', async (c) => {
 });
 
 courseRoutes.patch('/:id/decks/:slug', async (c) => {
-  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   const { unlockedTo } = await parseJson(c, z.object({ unlockedTo: z.number().int() }));
   const slug = c.req.param('slug');
   await setUnlockedTo(getDb(), course.id, slug, unlockedTo, totalSlides(await deckInfo(slug)));
@@ -372,7 +392,7 @@ courseRoutes.patch('/:id/decks/:slug', async (c) => {
 });
 
 courseRoutes.delete('/:id/decks/:slug', async (c) => {
-  const course = requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   await removeCourseDeck(getDb(), course.id, c.req.param('slug'));
   return c.body(null, 204);
 });
@@ -381,7 +401,7 @@ courseRoutes.delete('/:id/decks/:slug', async (c) => {
 
 courseRoutes.post('/:id/presentations', async (c) => {
   const teacher = c.get('teacher');
-  const course = requireWritableCourse(teacher.email, c.req.param('id'));
+  const course = await requireWritableCourse(teacher.email, c.req.param('id'));
   const { slug } = await parseJson(c, z.object({ slug: slugSchema }));
   const db = getDb();
   if (!(await listCourseDecks(db, course.id)).some((d) => d.deckSlug === slug)) {

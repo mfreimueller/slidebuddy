@@ -4,6 +4,7 @@ import { AppError } from '../../errors.js';
 import { SLUG_PATTERN, assetContentType, type DeckAsset } from './assets.js';
 import { canonicalAssets, sha256, snapshotHash, themesStamp } from './hash.js';
 import { DeckError, parseDeck, type RenderedDeck } from './parse.js';
+import { addOwner } from './members.js';
 import { renderSlidePreview, type SlidePreview } from './preview.js';
 
 // The deck store: decks, their assets, immutable snapshots and the Marp themes live in the database
@@ -65,6 +66,8 @@ export interface UpsertDeckInput {
   source: DeckSource;
   /** Teacher who saves; null for imports. */
   updatedBy?: number | null;
+  /** Owner of a deck this call creates (ignored when the deck exists). Imports pass it; without one the new deck has no owner. */
+  ownerId?: number | null;
 }
 
 export interface UpsertDeckResult {
@@ -433,6 +436,7 @@ export class DeckStore {
                   ${rendered ? markdown : null}, ${rendered ? 1 : null}, ${now}, ${by}, ${now}, ${by}, ${source}, ${importedHash})
         `;
         const id = res.lastInsertRowid;
+        if (input.ownerId != null) await addOwner(tx, id, input.ownerId);
         await replaceAssets(tx, id, files, assetMap, now);
         return { id, slug, revision: 1, created: true, changed: true, ...(error ? { error } : {}) };
       }
@@ -906,6 +910,7 @@ export class DeckStore {
             VALUES (${slug}, ${folder}, ${(rendered ? rendered.title : title).slice(0, 200)}, ${markdown}, 1, ${slideCount}, ${exerciseSlideCount},
                     ${error?.message ?? null}, ${rendered ? markdown : null}, ${rendered ? 1 : null}, ${now}, ${teacherId}, ${now}, ${teacherId}, ${via}, 'app')
           `;
+          await addOwner(tx, res.lastInsertRowid, teacherId);
           if (copyAssetsFrom !== null) {
             await tx`INSERT INTO deck_assets (deck_id, path, sha256) SELECT ${res.lastInsertRowid}, path, sha256 FROM deck_assets WHERE deck_id = ${copyAssetsFrom}`;
           }

@@ -22,6 +22,8 @@ export interface ImportOptions {
   /** Overwrite decks that were edited in the app since the last import. */
   force?: boolean;
   pinsFromGit?: boolean;
+  /** Email of the registered teacher who owns the decks this run creates. Re-imports keep the members of existing decks. */
+  ownerEmail?: string;
 }
 
 export type ImportStatus = 'new' | 'updated' | 'unchanged' | 'skipped' | 'error';
@@ -121,6 +123,15 @@ export function readFolder(dir: string, themesDir = 'themes'): Found {
 const assetMapOf = (assets: DeckAssetInput[]) => Object.fromEntries(assets.map((a) => [a.path, deckBlobHash(a.bytes)]));
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** The teacher a new deck belongs to; a clear error when none is given or known. */
+async function resolveOwner(db: SQLInstance, rawEmail: string | undefined): Promise<number> {
+  const email = (rawEmail ?? '').trim().toLowerCase();
+  if (!email) throw new Error('New decks need an owner: pass --owner <email> or set OWNERSHIP_ADMIN_EMAIL.');
+  const row = (await db<{ id: number }[]>`SELECT id FROM teachers WHERE email = ${email}`)[0];
+  if (!row) throw new Error(`Owner ${email} is not a registered teacher.`);
+  return row.id;
+}
+
 function tally(report: Omit<ImportReport, 'counts' | 'slidesSplit'>): ImportReport {
   const counts: Record<ImportStatus, number> = { new: 0, updated: 0, unchanged: 0, skipped: 0, error: 0 };
   for (const e of [...report.decks, ...report.themes, ...report.pins]) counts[e.status]++;
@@ -142,6 +153,9 @@ export async function importDecks(store: DeckStore, db: SQLInstance, opts: Impor
   const dry = opts.dryRun === true;
   const themes: ImportEntry[] = [];
   const decks: ImportEntry[] = [];
+  let owner: Promise<number> | undefined;
+  // Resolved on the first new deck only: a re-import needs no owner.
+  const ownerId = () => (owner ??= resolveOwner(db, opts.ownerEmail));
 
   // Themes first: decks render against them.
   const known = new Map((await db<{ name: string; css: string }[]>`SELECT name, css FROM deck_themes`).map((r) => [r.name, r.css]));
@@ -174,8 +188,9 @@ export async function importDecks(store: DeckStore, db: SQLInstance, opts: Impor
       `;
       const row: ExistingDeck | undefined = rows[0] && { ...rows[0], deleted: rows[0].deletedAt !== null };
       if (!row) {
+        const ownerOfNew = await ownerId();
         if (!dry) {
-          const res = await store.upsertDeckFromFiles({ slug: deck.slug, folder: deck.folder, markdown: deck.markdown, assets: deck.assets, source: 'import' });
+          const res = await store.upsertDeckFromFiles({ slug: deck.slug, folder: deck.folder, markdown: deck.markdown, assets: deck.assets, source: 'import', ownerId: ownerOfNew });
           decks.push(entry('new', res.error));
           if (res.error) decks[decks.length - 1]!.status = 'error';
         } else decks.push(entry('new'));

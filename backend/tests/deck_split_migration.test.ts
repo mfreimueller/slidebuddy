@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from '../src/config.js';
 import { dropTestDb } from '../src/db/connection.js';
 import { runMigrations } from '../src/db/migrate.js';
@@ -8,6 +8,14 @@ import { SQL, type SQLInstance } from '../src/db/sql.js';
 import { canonicalAssets, sha256, snapshotHash, themesStamp } from '../src/lib/decks/hash.js';
 import { parseDeck } from '../src/lib/decks/parse.js';
 import { splitDecksToOneExercisePerSlide } from '../src/lib/decks/split_migration.js';
+
+// The seeded decks have no creator: migration 17 gives them to this teacher.
+beforeAll(() => {
+  process.env.OWNERSHIP_ADMIN_EMAIL = 't@example.com';
+});
+afterAll(() => {
+  delete process.env.OWNERSHIP_ADMIN_EMAIL;
+});
 
 const mc = (q: string) => JSON.stringify({ type: 'mc', title: 'T', question: q, options: ['a', 'b'], correctIndex: 1 });
 const fence = (q: string) => '```exercise\n' + mc(q) + '\n```';

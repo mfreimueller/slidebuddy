@@ -155,6 +155,8 @@ PUBLIC_STUDENT_URL=https://<owner>.github.io/slidebuddy
 TRUSTED_PROXIES=
 # Course files (see "Roster folder" below); empty = courses disabled, only ad-hoc presentations
 ROSTER_DIR=/home/<user>/slidebuddy-roster
+# Teacher who owns decks that have no creator (see "Deck ownership" below)
+OWNERSHIP_ADMIN_EMAIL=<your-teacher-email>
 # Sign-in mails (Uberspace mail account from step 1)
 SMTP_HOST=<server>
 SMTP_PORT=587
@@ -255,6 +257,9 @@ node --env-file=.env dist/scripts/import_decks.js ~/slidebuddy-decks --themes re
 node --env-file=.env dist/scripts/import_decks.js ~/slidebuddy-decks --themes resources/slidebuddy-themes
 ```
 
+New decks need an owner: `--owner <email>` (a registered teacher), default `OWNERSHIP_ADMIN_EMAIL`. Re-imports keep the
+existing owner and editors.
+
 (In a development checkout: `npm run decks:import -- <dir> …` in `backend/`.) `<dir>` and `--themes` can be left
 out when `DECKS_DIR` / `DECKS_THEMES_DIR` are set in `.env`.
 
@@ -265,6 +270,7 @@ out when `DECKS_DIR` / `DECKS_THEMES_DIR` are set in `.env`.
 | `--dry-run` | report what would happen, write nothing (needs an already migrated database) |
 | `--force` | also overwrite decks that were edited in the app since their last import (see below) |
 | `--pins-from-git` | convert the commit pins of archived years into snapshots (see below) |
+| `--owner <email>` | registered teacher who owns the new decks (default `OWNERSHIP_ADMIN_EMAIL`); without one, new decks are errors |
 
 The tool lists every deck and theme that is `new`, `updated`, `skipped` or an `error`, and prints a summary table
 (new / updated / unchanged / skipped / errors). It exits with a non-zero status if anything failed (invalid or
@@ -322,6 +328,13 @@ Create your teacher account:
 cd ~/slidebuddy/backend
 node --env-file=.env dist/scripts/add_teacher.js you@school.example "Your Name"
 ```
+
+### Deck ownership
+
+Every deck has an owner. `OWNERSHIP_ADMIN_EMAIL` (the email of an existing teacher) is needed once, when you upgrade an
+installation that already has decks without a creator (imported ones): the upgrade migration makes that teacher their
+owner and stops with an error naming the variable if it is unset or unknown. It is also the default owner of new decks
+created by `decks:import`; override it per run with `--owner <email>`.
 
 ### Sign-in methods (optional)
 

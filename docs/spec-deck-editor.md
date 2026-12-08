@@ -205,7 +205,7 @@ Designs: Figma "Screens – Deck editor" E1–E6 (§9). German UI via the i18n d
 
 ## 6. Import tool (one-time bulk load, re-runnable)
 
-`npm run decks:import -- <dir> [--themes <dir>] [--dry-run] [--force] [--pins-from-git]`
+`npm run decks:import -- <dir> [--themes <dir>] [--dry-run] [--force] [--pins-from-git] [--owner <email>]`
 in `backend/` (TypeScript script using the same discovery rules as today's `discover.ts`):
 
 - Imports every folder with a `deck.md` (slug from front matter or derived as today, folder =

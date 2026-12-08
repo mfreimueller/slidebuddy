@@ -177,6 +177,8 @@ describe('runMigrations', () => {
         await db`INSERT INTO schema_migrations (version) VALUES (${m.version})`;
       }
       const now = new Date();
+      process.env.OWNERSHIP_ADMIN_EMAIL = 'admin@example.com';
+      await db`INSERT INTO teachers (email, display_name, created_at) VALUES ('admin@example.com', 'Admin', ${now})`;
       for (const [slug, err] of [['ok', null], ['broken', 'Slide 1: bad']] as const) {
         await db`INSERT INTO decks (slug, folder, title, markdown, revision, parse_error, created_at, updated_at, source)
                  VALUES (${slug}, '', ${slug}, ${`md-${slug}`}, 4, ${err}, ${now}, ${now}, 'app')`;
@@ -189,6 +191,7 @@ describe('runMigrations', () => {
         { slug: 'ok', g: 'md-ok', r: 4 },
       ]);
     } finally {
+      delete process.env.OWNERSHIP_ADMIN_EMAIL;
       await dropTestDb({ db, dbName });
     }
   });

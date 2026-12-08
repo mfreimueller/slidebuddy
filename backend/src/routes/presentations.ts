@@ -27,7 +27,8 @@ import { getDeckStore, presentationDeck } from '../lib/decks/store.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
 import { aggregate, type Distribution } from '../lib/grading.js';
 import { parseId, parseJson } from '../lib/http.js';
-import { getRoster, normalizeEmail } from '../lib/roster/index.js';
+import { getRoster } from '../lib/roster/index.js';
+import { teachesCourse } from '../lib/course_teachers.js';
 import { kickParticipant, listParticipants } from '../lib/participants.js';
 import {
   createPresentation,
@@ -257,7 +258,7 @@ async function requireOpenAnswersAccess(db: SQLInstance, teacher: { id: number; 
   if (own) return own;
   const p = await findPresentationById(db, id);
   const course = p?.courseId ? getRoster()?.course(p.courseId) : undefined;
-  if (!p || !course || !course.teachers.includes(normalizeEmail(teacher.email))) {
+  if (!p || !course || !(await teachesCourse(db, course, teacher.email))) {
     throw new AppError(404, 'NOT_FOUND', 'Presentation not found.');
   }
   return p;

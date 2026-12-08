@@ -56,7 +56,7 @@ Status 429 always carries one of these codes; the app shows a text per code and 
 - Teacher: `POST /teacher/presentations/:id/join-lock` with `{ locked: boolean }` answers the fresh `TeacherPresentationState`,
   which has `joinLocked: boolean` (always `false` for a course presentation); `409 NOT_AD_HOC` for a course presentation.
 
-`POST /student/lookup` for a course code also returns `nameSignin: boolean` (the teacher has opened sign-in by name). The course detail carries `nameSigninApproval: boolean` (default false); `PUT /courses/:id/name-signin/approval { required }` → 204 sets it (course teachers, archived 409). The name list also contains students who signed in before. The student ids in the name list are opaque (never the email) and only valid for the current window.
+`POST /student/lookup` for a course code also returns `nameSignin: boolean` (the teacher has opened sign-in by name). The course detail carries `nameSigninApproval: boolean` (default false); `PUT /courses/:id/name-signin/approval { required }` → 204 sets it (course teachers, archived 409). Course co-teachers: `GET|POST /courses/:id/teachers`, `DELETE /courses/:id/teachers/:email` (see spec-courses.md §7; roster or invited teachers). The name list also contains students who signed in before. The student ids in the name list are opaque (never the email) and only valid for the current window.
 
 Errors are JSON `{ error: <CODE>, message }`; the app reads `error` and `message`.
 

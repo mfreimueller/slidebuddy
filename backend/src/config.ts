@@ -30,6 +30,8 @@ export function config() {
     decksThemesDir: env.DECKS_THEMES_DIR || 'themes',
     // Folder with the course JSON files. Empty = courses disabled. Holds personal data: keep it outside any repo.
     rosterDir: env.ROSTER_DIR ?? '',
+    // Teacher (by email) who owns decks that have no creator: read by migration 17 and as the default owner of imported decks.
+    ownershipAdminEmail: (env.OWNERSHIP_ADMIN_EMAIL ?? '').trim().toLowerCase(),
     smtp: {
       host: env.SMTP_HOST ?? '',
       port: Number(env.SMTP_PORT ?? 587),

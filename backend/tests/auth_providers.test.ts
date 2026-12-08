@@ -257,7 +257,7 @@ describe('migration 0016', () => {
     const now = new Date();
     await db`INSERT INTO teachers (email, display_name, created_at) VALUES ('legacy@school.edu', 'Legacy', ${now})`;
     await db`DELETE FROM teacher_identities WHERE subject = 'legacy@school.edu'`;
-    await db`DELETE FROM schema_migrations WHERE version = 16`;
+    await db`DELETE FROM schema_migrations WHERE version >= 16`;
     await runMigrations(db);
     const rows = await db<{ subject: string; email: string }[]>`
       SELECT i.subject, t.email FROM teacher_identities i JOIN teachers t ON t.id = i.teacher_id WHERE i.provider = 'email'

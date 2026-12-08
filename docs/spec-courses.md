@@ -347,8 +347,17 @@ text styles and components as the rest of the redesign (page "Components").
 | S4 Course home (live banner, review decks) | `66:403` |
 | S5 Access revoked | `66:452` |
 
-Authorisation: a teacher may manage a course only if their email is in `course.teachers`; otherwise 404.
-The teacher still has to exist in `teachers` (`npm run teacher:add`).
+Authorisation: a teacher may manage a course only if their email is in `course.teachers` **or** they were invited to it
+(table `course_teachers`, below); otherwise 404. The teacher still has to exist in `teachers` (`npm run teacher:add`).
+
+**Co-teachers** (docs/spec-ownership-public-auth.md §3.3). Invited teachers have the rights of roster teachers; the
+roster itself knows nothing about them. Routes (teacher session only, any course teacher may use them):
+`GET /api/courses/:id/teachers` → `[{ email, name: string | null, source: 'roster' | 'invited' }]`;
+`POST /api/courses/:id/teachers { email }` → 201 with the entry (`404 TEACHER_NOT_FOUND` if no such teacher,
+`409 ALREADY_TEACHER` if roster or already invited); `DELETE /api/courses/:id/teachers/:email` → 204 (only invited:
+`409 ROSTER_TEACHER` for roster teachers, 404 for unknown ones; a teacher may remove themselves). POST and DELETE are
+`409 ARCHIVED` for archived years like the other course changes; GET always works. The detail's `teachers` lists roster
+and invited emails. Deleting a school year also deletes its invites.
 
 ## 8. Archiving and deletion
 

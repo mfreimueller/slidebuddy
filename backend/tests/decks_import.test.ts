@@ -2,15 +2,20 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { formatReport, importDecks, type ImportOptions } from '../src/lib/decks/import.js';
 import { getDeckStore } from '../src/lib/decks/store.js';
 import { FIXTURE_DECKS } from './deck_fixtures.js';
 import { useTestDb } from './helpers.js';
+import { addTeacher } from '../src/lib/teachers.js';
 
 const t = useTestDb();
 const store = () => getDeckStore();
-const run = (opts: Partial<ImportOptions> & { dir: string }) => importDecks(store(), t.current().db, opts);
+const OWNER = 'owner@example.org';
+const run = (opts: Partial<ImportOptions> & { dir: string }) => importDecks(store(), t.current().db, { ownerEmail: OWNER, ...opts });
+beforeAll(async () => {
+  await addTeacher(t.current().db, OWNER, 'Owner');
+});
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -256,5 +261,51 @@ describe('--pins-from-git', () => {
     // Pins that are done are not touched again.
     const again = await run({ dir: root, pinsFromGit: true });
     expect(again.pins.map((p) => p.status)).toEqual(['error']);
+  });
+});
+
+describe('import owner', () => {
+  const ownersOf = async (slug: string) =>
+    t.current().db<{ email: string; role: string }[]>`
+      SELECT tc.email, m.role FROM deck_members m JOIN decks d ON d.id = m.deck_id JOIN teachers tc ON tc.id = m.teacher_id
+      WHERE d.slug = ${slug} ORDER BY m.role DESC, tc.email
+    `;
+
+  it('makes the --owner teacher the owner of new decks (case-insensitive email)', async () => {
+    const root = tmp();
+    put(root, 'own-a/deck.md', deck('A'));
+    const r = await run({ dir: root, ownerEmail: ` ${OWNER.toUpperCase()} ` });
+    expect(statusOf(r, 'own-a')).toBe('new');
+    expect(await ownersOf('own-a')).toEqual([{ email: OWNER, role: 'owner' }]);
+  });
+
+  it('keeps the members of an existing deck on re-import, even with another owner given', async () => {
+    const db = t.current().db;
+    const other = (await addTeacher(db, 'other-owner@example.org', 'Other')).teacher;
+    const editor = (await addTeacher(db, 'editor@example.org', 'Editor')).teacher;
+    const root = tmp();
+    put(root, 'keep/deck.md', deck('Keep'));
+    await run({ dir: root });
+    const id = (await db<{ id: number }[]>`SELECT id FROM decks WHERE slug = 'keep'`)[0]!.id;
+    await db`INSERT INTO deck_members (deck_id, teacher_id, role, added_at) VALUES (${id}, ${editor.id}, 'editor', ${new Date()})`;
+    put(root, 'keep/deck.md', deck('Keep', '# One\n\n---\n\n# Two'));
+    const r = await run({ dir: root, ownerEmail: other.email });
+    expect(statusOf(r, 'keep')).toBe('updated');
+    expect(await ownersOf('keep')).toEqual([
+      { email: 'editor@example.org', role: 'editor' },
+      { email: OWNER, role: 'owner' },
+    ]);
+  });
+
+  it('reports new decks as errors without a resolvable owner and writes nothing for them', async () => {
+    const root = tmp();
+    put(root, 'noown/deck.md', deck('NoOwn'));
+    const missing = await run({ dir: root, ownerEmail: '' });
+    expect(missing.decks).toEqual([expect.objectContaining({ name: 'noown', status: 'error', message: expect.stringMatching(/--owner.*OWNERSHIP_ADMIN_EMAIL/) })]);
+    const unknown = await run({ dir: root, ownerEmail: 'nobody@example.org' });
+    expect(unknown.decks[0]).toMatchObject({ status: 'error', message: expect.stringMatching(/nobody@example.org.*not a registered teacher/) });
+    expect(await store().getSummary('noown')).toBeNull();
+    // Without new decks no owner is needed.
+    expect((await run({ dir: tmp(), ownerEmail: '' })).counts.error).toBe(0);
   });
 });

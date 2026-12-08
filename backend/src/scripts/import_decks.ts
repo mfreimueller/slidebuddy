@@ -6,8 +6,9 @@ import { formatReport, importDecks } from '../lib/decks/import.js';
 import { getDeckStore } from '../lib/decks/store.js';
 
 const USAGE =
-  'Usage: decks:import [<dir>] [--themes <dir>] [--dry-run] [--force] [--pins-from-git]\n' +
-  '<dir> defaults to DECKS_DIR; --themes defaults to DECKS_THEMES_DIR or "themes" (relative to <dir>).';
+  'Usage: decks:import [<dir>] [--themes <dir>] [--dry-run] [--force] [--pins-from-git] [--owner <email>]\n' +
+  '<dir> defaults to DECKS_DIR; --themes defaults to DECKS_THEMES_DIR or "themes" (relative to <dir>).' +
+  '\n--owner (default OWNERSHIP_ADMIN_EMAIL) is the registered teacher who owns new decks.';
 
 let args;
 try {
@@ -18,6 +19,7 @@ try {
       'dry-run': { type: 'boolean', default: false },
       force: { type: 'boolean', default: false },
       'pins-from-git': { type: 'boolean', default: false },
+      owner: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
   });
@@ -44,6 +46,7 @@ try {
     dryRun,
     force: args.values.force,
     pinsFromGit: args.values['pins-from-git'],
+    ownerEmail: args.values.owner ?? cfg.ownershipAdminEmail,
   });
   console.log(formatReport(report, { dryRun }));
   if (report.counts.error > 0) code = 1;
