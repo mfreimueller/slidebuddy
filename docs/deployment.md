@@ -323,6 +323,25 @@ cd ~/slidebuddy/backend
 node --env-file=.env dist/scripts/add_teacher.js you@school.example "Your Name"
 ```
 
+### Sign-in methods (optional)
+
+Out of the box teachers sign in with an e-mail link and only teachers added with `add_teacher` can get in. Other
+methods (OIDC, SAML, LDAP) are providers enabled in `.env`; how to add one and the security checklist are in
+`docs/auth-providers.md`.
+
+```bash
+# Enabled sign-in providers (default: email)
+AUTH_PROVIDERS=email
+# Per provider (<ID> = upper-case id): existing-only (default) or auto-create, which needs allowed e-mail domains
+#AUTH_ENTRA_POLICY=auto-create
+#AUTH_ENTRA_ALLOWED_EMAIL_DOMAINS=school.example
+# Only when the API is on another origin than PUBLIC_TEACHER_URL; the redirect URI to register at an identity
+# provider is <that origin>/api/teacher/auth/<id>/callback
+#PUBLIC_API_URL=
+```
+
+Restart the backend after changing them; a typo in `AUTH_PROVIDERS` or the policy stops it at startup.
+
 ### Agent tokens (optional)
 
 A teacher's Claude Code can create and edit decks through the `slidebuddy` CLI with an agent token

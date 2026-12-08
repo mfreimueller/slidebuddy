@@ -4,6 +4,9 @@ import { filenameFromDisposition } from './participation.js';
 
 const API = import.meta.env.VITE_API_URL ?? '/api';
 
+/** Where browser navigations to the API (redirect sign-in) go: the same base as `api()`. */
+export const apiUrl = (path: string) => `${API}${path}`;
+
 export class ApiError extends Error {
 	constructor(
 		public status: number,

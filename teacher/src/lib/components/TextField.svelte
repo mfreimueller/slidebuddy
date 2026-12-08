@@ -2,11 +2,11 @@
 	interface Props {
 		label: string;
 		value: string;
-		type?: 'text' | 'email' | 'number' | 'datetime-local';
+		type?: 'text' | 'email' | 'password' | 'number' | 'datetime-local';
 		min?: number;
 		max?: number;
 		placeholder?: string;
-		autocomplete?: 'email' | 'off';
+		autocomplete?: 'email' | 'username' | 'current-password' | 'off';
 		error?: string | null;
 		hint?: string;
 		required?: boolean;
