@@ -4,7 +4,8 @@
 	import { auth } from '#lib/auth.svelte.js';
 	import { deckActions, transferCandidates } from '#lib/deckAccess.js';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
-	import type { DeckMember, DeckSummary } from '#lib/types.js';
+	import { copyText } from '#lib/codes.js';
+	import type { DeckMember, DeckPublicResponse, DeckSummary } from '#lib/types.js';
 	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
 	import Dialog from '../Dialog.svelte';
@@ -12,8 +13,8 @@
 
 	interface Props {
 		open: boolean;
-		deck: Pick<DeckSummary, 'slug' | 'title' | 'access'> | null;
-		/** Called after the members changed in a way the deck list shows (transfer, leaving). */
+		deck: Pick<DeckSummary, 'slug' | 'title' | 'access' | 'public' | 'publicUrl'> | null;
+		/** Called after something changed that the deck list shows (transfer, leaving, public on/off, new link). */
 		ondone: () => void;
 	}
 	let { open = $bindable(), deck, ondone }: Props = $props();
@@ -26,13 +27,17 @@
 	let error = $state<string | null>(null);
 	let busy = $state<string | null>(null);
 	/** A pending confirmation: handing the deck over, or leaving it. */
-	let confirm = $state<{ kind: 'transfer'; member: DeckMember } | { kind: 'leave' } | null>(null);
+	let confirm = $state<{ kind: 'transfer'; member: DeckMember } | { kind: 'leave' } | { kind: 'rotate' } | null>(null);
+	/** The public link as the server last said (starts from the deck list row). */
+	let pub = $state<DeckPublicResponse>({ public: false, url: null });
+	let copyNote = $state<string | null>(null);
 	let confirmEl = $state<HTMLElement>();
 
-	const actions = $derived(deckActions(deck?.access ?? 'use'));
+	const actions = $derived(deckActions(deck?.access ?? 'use', pub.public));
 	const myId = $derived(auth.teacher?.id ?? null);
 	const candidates = $derived(transferCandidates(members));
-	const base = $derived(deck ? `/teacher/decks/${encodeURIComponent(deck.slug)}/members` : '');
+	const deckBase = $derived(deck ? `/teacher/decks/${encodeURIComponent(deck.slug)}` : '');
+	const base = $derived(`${deckBase}/members`);
 
 	// Fresh state every time the dialog opens.
 	$effect(() => {
@@ -44,7 +49,11 @@
 		emailError = null;
 		error = null;
 		confirm = null;
-		void load();
+		copyNote = null;
+		pub = { public: deck.public, url: deck.publicUrl };
+		// Course-only users get no member list (and the server would refuse it).
+		if (deckActions(deck.access).viewMembers) void load();
+		else loaded = true;
 	});
 
 	async function load() {
@@ -114,6 +123,40 @@
 		}
 	}
 
+	async function setPublic(on: boolean) {
+		busy = 'public';
+		error = null;
+		try {
+			pub = await api<DeckPublicResponse>(`${deckBase}/public`, { method: 'PUT', body: { public: on } });
+			copyNote = null;
+			ondone();
+		} catch (err) {
+			error = errorText(err, t.decks.publicLink.setFailed);
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function rotate() {
+		busy = 'confirm';
+		error = null;
+		try {
+			pub = await api<DeckPublicResponse>(`${deckBase}/public/rotate`, { method: 'POST' });
+			copyNote = null;
+			confirm = null;
+			ondone();
+		} catch (err) {
+			error = errorText(err, t.decks.publicLink.rotateFailed);
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function copyLink() {
+		if (!pub.url) return;
+		copyNote = (await copyText(pub.url)) ? t.decks.publicLink.copied : t.decks.publicLink.copyBlocked;
+	}
+
 	async function leave() {
 		if (myId === null) return;
 		busy = 'confirm';
@@ -136,6 +179,9 @@
 			{#if confirm.kind === 'transfer'}
 				<h3 class="t-label-l">{t.decks.members.transferTitle}</h3>
 				<p class="t-body-m">{t.decks.members.transferText(confirm.member.name || confirm.member.email)}</p>
+			{:else if confirm.kind === 'rotate'}
+				<h3 class="t-label-l">{t.decks.publicLink.rotateTitle}</h3>
+				<p class="t-body-m">{t.decks.publicLink.rotateText}</p>
 			{:else}
 				<h3 class="t-label-l">{t.decks.members.leaveTitle}</h3>
 				<p class="t-body-m">{t.decks.members.leaveText}</p>
@@ -143,12 +189,42 @@
 			{#if error}<p class="t-body-s error" role="alert">{error}</p>{/if}
 			<div class="actions">
 				<Button variant="secondary" onclick={() => (confirm = null)}>{t.decks.members.back}</Button>
-				<Button variant="danger" loading={busy === 'confirm'} onclick={confirm.kind === 'transfer' ? transfer : leave}>
-					{confirm.kind === 'transfer' ? t.decks.members.transferConfirm : t.decks.members.leaveConfirm}
+				<Button variant="danger" loading={busy === 'confirm'} onclick={confirm.kind === 'transfer' ? transfer : confirm.kind === 'rotate' ? rotate : leave}>
+					{confirm.kind === 'transfer'
+						? t.decks.members.transferConfirm
+						: confirm.kind === 'rotate'
+							? t.decks.publicLink.rotateConfirm
+							: t.decks.members.leaveConfirm}
 				</Button>
 			</div>
 		</div>
 	{:else}
+		<section class="share" aria-labelledby="share-public">
+			<h3 class="t-label-l" id="share-public">{t.decks.publicLink.heading}</h3>
+			{#if actions.managePublic}
+				<label class="switch">
+					<input type="checkbox" role="switch" checked={pub.public} disabled={busy === 'public'} onchange={(e) => setPublic(e.currentTarget.checked)} />
+					<span class="t-label-m">{t.decks.publicLink.toggle}</span>
+				</label>
+				<p class="t-body-s muted">{t.decks.publicLink.explanation}</p>
+			{:else}
+				<p class="t-body-m muted">{pub.public ? t.decks.publicLink.statusPublic : t.decks.publicLink.statusPrivate}</p>
+			{/if}
+			{#if pub.public && pub.url}
+				<div class="linkrow">
+					<label class="sr" for="public-link">{t.decks.publicLink.linkLabel}</label>
+					<input id="public-link" class="link" readonly value={pub.url} onfocus={(e) => e.currentTarget.select()} />
+					<Button variant="secondary" onclick={copyLink}>{t.decks.publicLink.copy}</Button>
+				</div>
+				<p class="t-body-s muted" role="status" aria-live="polite">{copyNote ?? ''}</p>
+				{#if actions.managePublic}
+					<div><Button variant="ghost" onclick={() => ask({ kind: 'rotate' })}>{t.decks.publicLink.rotate}</Button></div>
+				{/if}
+			{/if}
+		</section>
+
+		{#if actions.viewMembers}
+		<h3 class="t-label-l">{t.decks.members.membersHeading}</h3>
 		<p class="t-body-m muted">{t.decks.members.intro}</p>
 		{#if loadError}
 			<p class="t-body-s error" role="alert">{loadError}</p>
@@ -184,6 +260,7 @@
 		{:else}
 			<p class="t-body-s muted">{t.decks.members.readOnlyNote}</p>
 		{/if}
+		{/if}
 		{#if error}<p class="t-body-s error" role="alert">{error}</p>{/if}
 
 		<div class="actions">
@@ -201,6 +278,46 @@
 	}
 	.error {
 		color: var(--color-text-danger);
+	}
+	.share {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		padding-bottom: var(--space-4);
+		border-bottom: var(--border-width-thin) solid var(--color-border-default);
+	}
+	.switch {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-3);
+		cursor: pointer;
+	}
+	.switch input {
+		width: 18px;
+		height: 18px;
+	}
+	.linkrow {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+	.link {
+		flex: 1;
+		min-width: 0;
+		height: 40px;
+		padding: 0 var(--space-3);
+		border: var(--border-width-thin) solid var(--color-border-default);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-subtle);
+		font: 400 14px/20px var(--font-mono, monospace);
+		color: inherit;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 	.members {
 		display: flex;

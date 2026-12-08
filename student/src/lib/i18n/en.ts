@@ -192,6 +192,19 @@ export const en: Messages = {
 		noSlides: 'There are no slides to show in this review.',
 		savePdf: 'Save as PDF'
 	},
+	publicPage: {
+		pageTitle: 'Slide deck',
+		notFound: 'This link is invalid or the slide deck is no longer public',
+		notFoundLead: 'Ask the person who shared it for a new link.',
+		tooManyRequests: 'Too many requests',
+		tooManyRequestsLead: 'Please wait a few minutes and try again.',
+		networkError: 'No connection',
+		networkErrorLead: 'Check your internet connection and try again.',
+		loadFailed: 'The slide deck could not be loaded',
+		retry: 'Try again',
+		badge: 'Public',
+		range: (n: number) => (n === 1 ? '1 slide' : `${n} slides`)
+	},
 	print: {
 		pageTitle: (title) => `${title} · PDF`,
 		hint: 'Use “Save as PDF” in the print dialog.',
@@ -228,6 +241,7 @@ export const en: Messages = {
 		closedWaiting: 'Closed — waiting for your teacher to reveal the answers.',
 		answersReceived: 'Your answers were received.',
 		skipped: 'This exercise was skipped, so it can’t be answered.',
+		readOnlyNote: 'Exercises can only be answered in class.',
 		verdictCorrect: 'Correct',
 		verdictPartly: (percent) => `Partly right · ${percent}%`,
 		verdictNotQuite: 'Not quite',

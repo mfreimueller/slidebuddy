@@ -1,6 +1,6 @@
 # Spec: deck and course ownership, public decks, sign-in providers
 
-Status: draft 2026-12-08, not implemented. Builds on spec-courses.md, spec-deck-editor.md, spec-agent-access.md.
+Status: implemented 2026-12-08 (A: 46408d5, 747d486; B: d4d3071, 8091921, b2baa28; C: ea28dda + public deck UI). §7 assumptions confirmed by the teacher. Builds on spec-courses.md, spec-deck-editor.md, spec-agent-access.md.
 No Figma designs yet.
 
 Three parts that can ship separately, in this order: **A** sign-in providers (no behaviour change),

@@ -16,9 +16,11 @@
 
 	interface Props {
 		slide: StudentSlideResponse;
-		onsubmit: (answers: { exerciseId: string; payload: AnswerPayload }[]) => Promise<SubmitAnswersResponse | void>;
+		onsubmit?: (answers: { exerciseId: string; payload: AnswerPayload }[]) => Promise<SubmitAnswersResponse | void>;
+		/** Public deck view: statement and options only, no answer fields, plus a note that exercises are answered in class. */
+		readOnly?: boolean;
 	}
-	let { slide, onsubmit }: Props = $props();
+	let { slide, onsubmit, readOnly = false }: Props = $props();
 
 	// The slide html holds the heading and `<div data-exercise="k">` mount points. Split it there:
 	// html parts are rendered as prose, each marker becomes the matching exercise component.
@@ -80,7 +82,7 @@
 				.map((ex) => ({ exerciseId: ex.id, payload: drafts[ex.id] }))
 				.filter((a): a is { exerciseId: string; payload: AnswerPayload } => isFilled(a.payload))
 				.map((a) => ({ ...a, payload: normalizePayload(a.payload) }));
-			const res = await onsubmit(answers);
+			const res = await onsubmit?.(answers);
 			saved = Object.fromEntries(answers.map((a) => [a.exerciseId, a.payload]));
 			hasSubmitted = true;
 			submittedAt = res?.submittedAt ?? null;
@@ -144,6 +146,8 @@
 							correctIndex={sol?.type === 'mc' ? sol.correctIndex : undefined}
 							onchange={(choice) => set(ex.id, { type: 'mc', choice })}
 						/>
+					{:else if readOnly && (ex.type === 'text' || ex.type === 'open')}
+						<!-- The statement above is all there is to read; an empty field would look answerable. -->
 					{:else if ex.type === 'text'}
 						{@const d = shown(ex.id)}
 						<TextTask
@@ -179,7 +183,12 @@
 	{/each}
 
 	<div class="footer" class:bar={open}>
-		{#if open}
+		{#if readOnly}
+			<p class="wait" role="note">
+				<Icon name="lock" size={18} />
+				<span>{t.exercise.readOnlyNote}</span>
+			</p>
+		{:else if open}
 			{#if !single}<p class="count">{t.exercise.answered(answered, exercises.length)}</p>{/if}
 			<div class="status" aria-live="polite">
 				{#if status === 'unsaved'}

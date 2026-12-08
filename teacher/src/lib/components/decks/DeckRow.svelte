@@ -25,14 +25,14 @@
 
 	let menuOpen = $state(false);
 	let menuPos = $state({ x: 0, y: 0 });
-	const can = $derived(deckActions(deck.access));
+	const can = $derived(deckActions(deck.access, deck.public));
 	const items = $derived<MenuItem[]>([
 		{ label: t.decks.duplicate, onselect: onduplicate },
 		...(can.rename ? [{ label: t.decks.rename, onselect: onrename }] : []),
 		...(can.changeFolder ? [{ label: t.decks.changeFolder, onselect: onfolder }] : []),
 		{ label: t.decks.versions.menu, onselect: onhistory },
-		...(can.viewMembers
-			? [{ label: can.manageMembers ? t.decks.members.menuOwner : t.decks.members.menuEditor, onselect: onmembers }]
+		...(can.openShare
+			? [{ label: can.viewMembers ? t.decks.members.menuOwner : t.decks.members.menuPublicLink, onselect: onmembers }]
 			: []),
 		{ label: t.decks.downloadMd, onselect: () => ondownload('md') },
 		{ label: t.decks.downloadZip, onselect: () => ondownload('zip') },
@@ -61,6 +61,7 @@
 		<div class="heading">
 			<h3 class="t-label-l"><a href="/decks/{deck.slug}/edit">{deck.title}</a></h3>
 			<Badge tone={deck.access === 'use' ? 'neutral' : 'info'}>{t.decks.access.badge[deck.access]}</Badge>
+			{#if deck.public}<Badge tone="correct">{t.decks.publicLink.badge}</Badge>{/if}
 		</div>
 		<p class="t-body-s meta">
 			{folderName}

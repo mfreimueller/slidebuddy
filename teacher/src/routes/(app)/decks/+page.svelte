@@ -137,7 +137,7 @@
 				<span class="sr">{t.decks.searchLabel}</span>
 				<input type="search" bind:value={query} placeholder={t.decks.searchPlaceholder} />
 			</label>
-			{#if counts.owner < counts.all || access !== 'all'}
+			{#if counts.owner < counts.all || counts.public > 0 || access !== 'all'}
 				<div class="chips" role="group" aria-label={t.decks.access.filterLabel}>
 					{#each DECK_FILTERS as f (f)}
 						<button type="button" aria-pressed={access === f} onclick={() => (access = f)}>{t.decks.access[f]}</button>

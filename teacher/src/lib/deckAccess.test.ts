@@ -1,23 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { accessCounts, deckActions, filterByAccess, transferCandidates } from './deckAccess.js';
 
-const decks = [{ access: 'owner' as const }, { access: 'edit' as const }, { access: 'use' as const }, { access: 'owner' as const }];
+const decks = [
+	{ access: 'owner' as const, public: false },
+	{ access: 'edit' as const, public: false },
+	{ access: 'use' as const, public: false },
+	{ access: 'owner' as const, public: true },
+	{ access: 'use' as const, public: true }
+];
 
 describe('filterByAccess', () => {
 	it('shows everything for "all"', () => {
-		expect(filterByAccess(decks, 'all')).toHaveLength(4);
+		expect(filterByAccess(decks, 'all')).toHaveLength(5);
 	});
 	it('maps the chips to the access levels', () => {
 		expect(filterByAccess(decks, 'owner')).toHaveLength(2);
-		expect(filterByAccess(decks, 'edit')).toEqual([{ access: 'edit' }]);
-		expect(filterByAccess(decks, 'use')).toEqual([{ access: 'use' }]);
+		expect(filterByAccess(decks, 'edit')).toEqual([{ access: 'edit', public: false }]);
+	});
+	it('keeps "via courses" to non-public decks, so other teachers\' public decks only show under "public"', () => {
+		expect(filterByAccess(decks, 'use')).toEqual([{ access: 'use', public: false }]);
+	});
+	it('lists every public deck under "public", mine and other teachers\'', () => {
+		expect(filterByAccess(decks, 'public')).toEqual([
+			{ access: 'owner', public: true },
+			{ access: 'use', public: true }
+		]);
 	});
 });
 
 describe('accessCounts', () => {
 	it('counts per level and in total', () => {
-		expect(accessCounts(decks)).toEqual({ all: 4, owner: 2, edit: 1, use: 1 });
-		expect(accessCounts([])).toEqual({ all: 0, owner: 0, edit: 0, use: 0 });
+		expect(accessCounts(decks)).toEqual({ all: 5, owner: 2, edit: 1, use: 1, public: 2 });
+		expect(accessCounts([])).toEqual({ all: 0, owner: 0, edit: 0, use: 0, public: 0 });
 	});
 });
 
@@ -34,6 +48,14 @@ describe('deckActions', () => {
 		const a = deckActions('use');
 		expect(a).toMatchObject({ edit: false, rename: false, changeFolder: false, restore: false, delete: false, manageMembers: false, viewMembers: false, leave: false });
 		expect(a).toMatchObject({ duplicate: true, present: true, print: true, download: true });
+	});
+	it('lets only the owner manage the public link; others see it when the deck is public', () => {
+		expect(deckActions('owner').managePublic).toBe(true);
+		expect(deckActions('edit').managePublic).toBe(false);
+		expect(deckActions('use', true).managePublic).toBe(false);
+		expect(deckActions('use').openShare).toBe(false);
+		expect(deckActions('use', true).openShare).toBe(true);
+		expect(deckActions('edit').openShare).toBe(true);
 	});
 });
 

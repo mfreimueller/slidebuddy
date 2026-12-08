@@ -192,6 +192,19 @@ export const de = {
 		noSlides: 'In diesem Nachlesen gibt es keine Folien.',
 		savePdf: 'Als PDF speichern'
 	},
+	publicPage: {
+		pageTitle: 'Foliensatz',
+		notFound: 'Dieser Link ist ungültig oder der Foliensatz ist nicht mehr öffentlich',
+		notFoundLead: 'Frag die Person, die ihn geteilt hat, nach einem neuen Link.',
+		tooManyRequests: 'Zu viele Anfragen',
+		tooManyRequestsLead: 'Bitte warte ein paar Minuten und versuche es dann noch einmal.',
+		networkError: 'Keine Verbindung',
+		networkErrorLead: 'Prüfe deine Internetverbindung und versuche es noch einmal.',
+		loadFailed: 'Der Foliensatz konnte nicht geladen werden',
+		retry: 'Noch einmal versuchen',
+		badge: 'Öffentlich',
+		range: (n: number) => (n === 1 ? '1 Folie' : `${n} Folien`)
+	},
 	print: {
 		pageTitle: (title: string) => `${title} · PDF`,
 		hint: 'Wähle im Druckdialog „Als PDF speichern“.',
@@ -228,6 +241,7 @@ export const de = {
 		closedWaiting: 'Geschlossen – deine Lehrkraft gibt gleich die Lösungen frei.',
 		answersReceived: 'Deine Antworten sind angekommen.',
 		skipped: 'Diese Übung wurde übersprungen und kann nicht beantwortet werden.',
+		readOnlyNote: 'Übungen können nur im Unterricht beantwortet werden.',
 		verdictCorrect: 'Richtig',
 		verdictPartly: (percent: number) => `Teilweise richtig · ${percent} %`,
 		verdictNotQuite: 'Nicht ganz',
