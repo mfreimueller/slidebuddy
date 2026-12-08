@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { AppError } from '../errors.js';
-import type { DeckPrintResponse, DeckPublicResponse, DeckSourceResponse, RenderSlideResponse } from '../lib/api_types.js';
+import type { DeckPrintResponse, FolderActionResponse, DeckPublicResponse, DeckSourceResponse, RenderSlideResponse } from '../lib/api_types.js';
 import { getDb } from '../db/connection.js';
 import { isArchived } from '../lib/courses.js';
 import { atLeast, deckAccessMap, requireDeckAccess, type DeckAccess } from '../lib/deck_access.js';
@@ -124,16 +124,66 @@ teacherDeckRoutes.patch('/:slug', async (c) => {
   return c.json({ ...deck, access, courses: (await store.courseIdsOf(deck.slug)).filter(isLive).length } satisfies DeckSummary);
 });
 
-teacherDeckRoutes.delete('/:slug', async (c) => {
+/** Soft-deletes a deck (access already checked): refused with 409 DECK_IN_USE while a course of the current school year uses it. */
+async function deleteDeck(slug: string): Promise<void> {
   const store = getDeckStore();
-  const slug = c.req.param('slug');
-  await requireAccess(c, slug, 'owner');
   deckOr404(await store.getSummary(slug));
   // A course the roster no longer knows (or one of an archived year) does not block the deletion.
   const live = (await store.courseIdsOf(slug)).filter(liveCoursePredicate());
   if (live.length > 0) throw new AppError(409, 'DECK_IN_USE', 'The deck is assigned to a course of the current school year.', { courses: live.length });
   if (!(await store.softDeleteDeck(slug))) throw new AppError(404, 'DECK_NOT_FOUND', 'No such deck.');
+}
+
+teacherDeckRoutes.delete('/:slug', async (c) => {
+  const slug = c.req.param('slug');
+  await requireAccess(c, slug, 'owner');
+  await deleteDeck(slug);
   return c.body(null, 204);
+});
+
+// ---- Folder actions (docs/spec-folder-filter-actions.md §3); agent tokens never get here (deckAuth) ----
+// A literal path; there is no POST '/:slug' that could read it as a slug.
+
+/** `to + rest` without leading, trailing or double slashes. */
+const joinFolder = (to: string, rest: string): string => `${to}/${rest}`.split('/').filter(Boolean).join('/');
+
+teacherDeckRoutes.post('/folder-actions', async (c) => {
+  const body = await parseJson(
+    c,
+    z
+      .object({ folder: folderSchema.refine((f) => f !== '', 'must not be empty'), action: z.enum(['public', 'private', 'delete', 'move']), to: folderSchema.optional() })
+      .refine((b) => b.action !== 'move' || b.to !== undefined, { message: 'to: required for move.', path: ['to'] }),
+  );
+  const teacher = c.get('teacher');
+  const store = getDeckStore();
+  const [listing, access] = await Promise.all([store.list(liveCoursePredicate()), deckAccessMap(getDb(), teacher.id, teacher.email)]);
+  const need: DeckAccess = body.action === 'move' ? 'edit' : 'owner';
+  const prefix = `${body.folder}/`;
+  const changed: string[] = [];
+  const skipped: FolderActionResponse['skipped'] = [];
+  for (const deck of listing.decks) {
+    const level = access.get(deck.slug);
+    if (!level || !(deck.folder === body.folder || deck.folder.startsWith(prefix))) continue;
+    if (!atLeast(level, need)) {
+      skipped.push({ slug: deck.slug, reason: 'DECK_FORBIDDEN' });
+      continue;
+    }
+    try {
+      if (body.action === 'public' || body.action === 'private') deckOr404(await setDeckPublic(getDb(), deck.slug, body.action === 'public'));
+      else if (body.action === 'delete') await deleteDeck(deck.slug);
+      else {
+        const folder = joinFolder(body.to ?? '', deck.folder.slice(body.folder.length));
+        if (!folderSchema.safeParse(folder).success) throw new AppError(400, 'VALIDATION', 'The new folder is not valid.');
+        if (folder === deck.folder) continue;
+        deckOr404(await store.updateDeckMeta(deck.slug, { folder }, teacher.id, 'teacher'));
+      }
+      changed.push(deck.slug);
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      skipped.push({ slug: deck.slug, reason: err.code });
+    }
+  }
+  return c.json({ changed, skipped } satisfies FolderActionResponse);
 });
 
 teacherDeckRoutes.post('/:slug/duplicate', async (c) => {
