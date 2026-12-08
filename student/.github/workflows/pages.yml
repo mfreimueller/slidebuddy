@@ -3,7 +3,8 @@
 # .github/workflows/publish-student.yml in the monorepo) puts it at the repository root.
 # All paths below are therefore relative to the student app root.
 #
-# Builds the student SPA and publishes it to GitHub Pages.
+# Builds the student SPA and the teacher manual (manual/, served under <base path>/handbuch/) and publishes
+# both to GitHub Pages.
 # Needs: Settings -> Pages -> Source "GitHub Actions" and, under Settings -> Secrets and variables ->
 # Actions -> Variables:
 #   VITE_API_URL     required, e.g. https://slidebuddy.example.org/api
@@ -35,7 +36,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            manual/package-lock.json
       - name: Check configuration
         env:
           API_URL: ${{ vars.VITE_API_URL }}
@@ -62,6 +65,20 @@ jobs:
       # The SPA fallback is 404.html (deep links like /live); the entry URL (QR code) needs index.html,
       # otherwise Pages answers it with HTTP 404 even though the app loads.
       - run: cp build/404.html build/index.html && touch build/.nojekyll
+      - name: Build the manual into build/handbuch
+        working-directory: manual
+        run: |
+          case "$PAGES_BASE_PATH" in
+            "")   BASE_PATH="/$REPO_NAME" ;;
+            none) BASE_PATH="" ;;
+            *)    BASE_PATH="$PAGES_BASE_PATH" ;;
+          esac
+          npm ci
+          MANUAL_BASE="$BASE_PATH/handbuch/" npm run build
+          cp -R .vitepress/dist ../build/handbuch
+        env:
+          PAGES_BASE_PATH: ${{ vars.PAGES_BASE_PATH }}
+          REPO_NAME: ${{ github.event.repository.name }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build

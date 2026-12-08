@@ -1,0 +1,12 @@
+{
+  "id": "b3e1f6a8-52c9-4d17-8e0a-6f4c2d9b1a73",
+  "schoolYear": { "id": "2026/27", "startsOn": "2026-09-07", "endsOn": "2027-07-02" },
+  "class": "1BHIF",
+  "subject": "Programmieren 1xHIF",
+  "name": "Programmieren 1BHIF",
+  "teachers": ["lehrkraft@schule.example"],
+  "students": [
+    { "email": "greta.maier@schule.example", "name": "Greta Maier", "lastName": "Maier" },
+    { "email": "hannes.koller@schule.example", "name": "Hannes Koller", "lastName": "Koller" }
+  ]
+}

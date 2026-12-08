@@ -6,6 +6,9 @@ exercises, and review slides afterwards or through their course. It is a static 
 
 The SlideBuddy server and the teacher app are **not** public; this app needs a running SlideBuddy backend.
 
+The German teacher manual lives in [`manual/`](manual/) (VitePress). The Pages workflow publishes it next to the app,
+under `<base path>/handbuch/`.
+
 ## Licence
 
 [PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use, including use by schools and teachers, is

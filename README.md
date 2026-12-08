@@ -46,6 +46,7 @@ students are pulled in.
 | `backend/` | Hono API + MySQL | Uberspace or similar (`<your domain>/api`) |
 | `teacher/` | Teacher SPA (decks, control panel, presenter view, review codes) | Uberspace or similar (`<your domain>`) |
 | `student/` | Student SPA (join, gated slide viewer, exercises, review + PDF) | GitHub Pages (`<owner>.github.io/slidebuddy`) |
+| `student/manual/` | Teacher manual (German, VitePress); screenshots from `scripts/manual-screenshots/` | GitHub Pages, same site (`/handbuch/`) |
 
 ## CLI for agents (`cli/`)
 

@@ -412,7 +412,8 @@ One-time setup:
 7. Private repo -> Actions -> "Publish student app" -> **Run workflow** (first run; later pushes to `main` that
    touch `student/` do it automatically). Then the public repo's "Student app to GitHub Pages" workflow runs;
    re-run it if it started before steps 5/6 were done.
-8. Open `https://<owner>.github.io/<student-repo>/` -> code entry page.
+8. Open `https://<owner>.github.io/<student-repo>/` -> code entry page. The same workflow publishes the teacher
+   manual (`student/manual/`) at `https://<owner>.github.io/<student-repo>/handbuch/`.
 9. If the Pages URL differs from the old one: update `PUBLIC_STUDENT_URL` (full URL incl. path) and
    `ALLOWED_ORIGINS` (origin only) in the backend `.env`, restart the service, and rebuild the teacher app with
    the new `VITE_STUDENT_URL`.

@@ -1,0 +1,16 @@
+{
+  "id": "7d9a3c52-1f4e-4b8a-9c3d-2e6f8a1b5c47",
+  "schoolYear": { "id": "2026/27", "startsOn": "2026-09-07", "endsOn": "2027-07-02" },
+  "class": "1AHIF",
+  "subject": "Programmieren 1xHIF",
+  "name": "Programmieren 1AHIF",
+  "teachers": ["lehrkraft@schule.example"],
+  "students": [
+    { "email": "anna.huber@schule.example", "name": "Anna Huber", "lastName": "Huber" },
+    { "email": "ben.bauer@schule.example", "name": "Ben Bauer", "lastName": "Bauer" },
+    { "email": "clara.novak@schule.example", "name": "Clara Novak", "lastName": "Novak" },
+    { "email": "david.gruber@schule.example", "name": "David Gruber", "lastName": "Gruber" },
+    { "email": "emma.steiner@schule.example", "name": "Emma Steiner", "lastName": "Steiner" },
+    { "email": "felix.wagner@schule.example", "name": "Felix Wagner", "lastName": "Wagner" }
+  ]
+}

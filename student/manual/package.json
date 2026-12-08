@@ -1,0 +1,16 @@
+{
+  "name": "slidebuddy-manual",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "SlideBuddy Handbuch für Lehrkräfte (VitePress)",
+  "scripts": {
+    "skill-zip": "test -d ../../.claude/skills && rm -f public/create-deck-exercises.zip && cd ../../.claude/skills && zip -qrX ../../student/manual/public/create-deck-exercises.zip create-deck-exercises",
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}

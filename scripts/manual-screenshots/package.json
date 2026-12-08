@@ -1,0 +1,12 @@
+{
+  "name": "slidebuddy-manual-screenshots",
+  "private": true,
+  "type": "module",
+  "description": "Takes the screenshots of the teacher manual (student/manual) against a local stack with invented data.",
+  "scripts": {
+    "screenshots": "node screenshots.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}
