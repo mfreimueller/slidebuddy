@@ -269,6 +269,30 @@ export const de = {
 		titleRequired: 'Bitte gib einen Titel ein.',
 		inCourses: (n: number) => (n === 1 ? 'In 1 Kurs' : `In ${n} Kursen`),
 		notAssigned: 'Nicht zugewiesen',
+		folderActions: {
+			menu: 'Ordneraktionen',
+			menuLabel: (folder: string) => `Ordneraktionen für ${folder}`,
+			makePublic: 'Öffentlich machen',
+			makePrivate: 'Privat machen',
+			move: 'Ordner umbenennen/verschieben',
+			remove: 'Ordner löschen',
+			publicTitle: 'Alle Foliensätze im Ordner öffentlich machen?',
+			privateTitle: 'Alle Foliensätze im Ordner privat machen?',
+			moveTitle: 'Ordner umbenennen oder verschieben',
+			deleteTitle: 'Ordner löschen?',
+			publicConfirm: 'Öffentlich machen',
+			privateConfirm: 'Privat machen',
+			moveConfirm: 'Verschieben',
+			deleteConfirm: 'Löschen',
+			moveLabel: 'Neuer Ordnerpfad',
+			moveHint: 'Zum Beispiel POS/4xHIF. Leer lassen für die oberste Ebene.',
+			summary: (n: number, folder: string, change: number, skipped: number) =>
+				`${n1(n, 'Foliensatz', 'Foliensätze')} in ${folder} (inkl. Unterordner). ${change} ${change === 1 ? 'wird' : 'werden'} geändert${skipped > 0 ? `, ${skipped} übersprungen (keine Berechtigung)` : ''}.`,
+			nothingToDo: 'Hier gibt es nichts zu ändern.',
+			deleteNote: 'Foliensätze, die in einem Kurs des aktuellen Schuljahrs verwendet werden, werden übersprungen.',
+			result: (changed: number, skipped: number) => `${changed} geändert, ${skipped} übersprungen.`,
+			resultInUse: 'Mindestens ein Foliensatz wird in einem Kurs verwendet und wurde übersprungen.'
+		},
 	},
 	editor: {
 		readOnly: {

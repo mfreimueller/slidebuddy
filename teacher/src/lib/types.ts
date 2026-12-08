@@ -395,3 +395,16 @@ export interface CourseTeacher {
 	/** `roster` teachers come from the master data and cannot be removed here. */
 	source: 'roster' | 'invited';
 }
+
+/** POST /api/teacher/decks/folder-actions body: acts on every deck in `folder` and below. */
+export interface FolderActionRequest {
+	folder: string;
+	action: 'public' | 'private' | 'delete' | 'move';
+	/** Required for `move`; may be '' (top level). */
+	to?: string;
+}
+/** Response: `reason` is the error code the single-deck route would answer. */
+export interface FolderActionResponse {
+	changed: string[];
+	skipped: { slug: string; reason: string }[];
+}

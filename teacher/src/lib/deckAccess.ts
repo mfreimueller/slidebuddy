@@ -1,5 +1,6 @@
 // Pure helpers for deck access (docs/spec-ownership-public-auth.md §3.2, §3.5): which decks the list shows under a
 // filter chip, which actions an access level allows, and how the editor derives its own access from the member list.
+import { inFolder } from './decks.js';
 import type { DeckMember, DeckSummary } from './types.js';
 
 export type DeckAccess = DeckSummary['access'];
@@ -80,3 +81,36 @@ export function deckActions(access: DeckAccess, isPublic = false): DeckActions {
 
 /** Teachers who may become the new owner: every editor (the owner cannot transfer to themselves). */
 export const transferCandidates = <T extends Pick<DeckMember, 'role'>>(members: T[]): T[] => members.filter((m) => m.role === 'editor');
+
+export type FolderAction = 'public' | 'private' | 'delete' | 'move';
+export interface FolderActionPreview {
+	/** Decks in the folder and below. */
+	total: number;
+	/** Decks the action would change. */
+	willChange: number;
+	/** Decks that would change but lack the permission. */
+	skipped: number;
+}
+
+/**
+ * Client-side estimate of a folder action (docs/spec-folder-filter-actions.md): public/private/delete need owner,
+ * move needs owner or editor. Decks already in the target state (public/private) are neither changed nor skipped.
+ * The server may skip more (e.g. a deck used in a course: `DECK_IN_USE`).
+ */
+export function folderActionPreview(
+	decks: Pick<DeckSummary, 'access' | 'public' | 'folder'>[],
+	path: string[],
+	action: FolderAction
+): FolderActionPreview {
+	const inside = decks.filter((d) => inFolder(d, path));
+	let willChange = 0;
+	let skipped = 0;
+	for (const d of inside) {
+		if (action === 'public' && d.public) continue;
+		if (action === 'private' && !d.public) continue;
+		const allowed = action === 'move' ? deckActions(d.access).changeFolder : d.access === 'owner';
+		if (allowed) willChange++;
+		else skipped++;
+	}
+	return { total: inside.length, willChange, skipped };
+}

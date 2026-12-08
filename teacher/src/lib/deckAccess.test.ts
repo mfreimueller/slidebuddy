@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accessCounts, deckActions, filterByAccess, transferCandidates } from './deckAccess.js';
+import { accessCounts, deckActions, filterByAccess, folderActionPreview, transferCandidates } from './deckAccess.js';
 
 const decks = [
 	{ access: 'owner' as const, public: false },
@@ -66,5 +66,29 @@ describe('transferCandidates', () => {
 			{ teacherId: 2, role: 'editor' as const }
 		];
 		expect(transferCandidates(list)).toEqual([{ teacherId: 2, role: 'editor' }]);
+	});
+});
+
+describe('folderActionPreview', () => {
+	const fd = [
+		{ access: 'owner' as const, public: false, folder: 'A/B' },
+		{ access: 'owner' as const, public: true, folder: 'A' },
+		{ access: 'edit' as const, public: false, folder: 'A/C' },
+		{ access: 'use' as const, public: true, folder: 'A/C' },
+		{ access: 'owner' as const, public: false, folder: 'X' }
+	];
+	it('counts decks in the folder and below', () => {
+		expect(folderActionPreview(fd, ['A'], 'delete')).toEqual({ total: 4, willChange: 2, skipped: 2 });
+	});
+	it('public ignores decks already public, private ignores private ones', () => {
+		expect(folderActionPreview(fd, ['A'], 'public')).toEqual({ total: 4, willChange: 1, skipped: 1 });
+		expect(folderActionPreview(fd, ['A'], 'private')).toEqual({ total: 4, willChange: 1, skipped: 1 });
+	});
+	it('move also allows editors', () => {
+		expect(folderActionPreview(fd, ['A'], 'move')).toEqual({ total: 4, willChange: 3, skipped: 1 });
+	});
+	it('handles subfolders and the empty folder', () => {
+		expect(folderActionPreview(fd, ['A', 'C'], 'move')).toEqual({ total: 2, willChange: 1, skipped: 1 });
+		expect(folderActionPreview(fd, ['Z'], 'move')).toEqual({ total: 0, willChange: 0, skipped: 0 });
 	});
 });

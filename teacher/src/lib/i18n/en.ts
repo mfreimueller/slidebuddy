@@ -270,6 +270,30 @@ export const en: Messages = {
 		titleRequired: 'Please enter a title.',
 		inCourses: (n: number) => (n === 1 ? 'In 1 course' : `In ${n} courses`),
 		notAssigned: 'Not assigned',
+		folderActions: {
+			menu: 'Folder actions',
+			menuLabel: (folder: string) => `Folder actions for ${folder}`,
+			makePublic: 'Make public',
+			makePrivate: 'Make private',
+			move: 'Rename/move folder',
+			remove: 'Delete folder',
+			publicTitle: 'Make all decks in this folder public?',
+			privateTitle: 'Make all decks in this folder private?',
+			moveTitle: 'Rename or move folder',
+			deleteTitle: 'Delete folder?',
+			publicConfirm: 'Make public',
+			privateConfirm: 'Make private',
+			moveConfirm: 'Move',
+			deleteConfirm: 'Delete',
+			moveLabel: 'New folder path',
+			moveHint: 'For example POS/4xHIF. Leave empty for the top level.',
+			summary: (n: number, folder: string, change: number, skipped: number) =>
+				`${n1(n, 'deck', 'decks')} in ${folder} (including subfolders). ${change} will be changed${skipped > 0 ? `, ${skipped} skipped (no permission)` : ''}.`,
+			nothingToDo: 'There is nothing to change here.',
+			deleteNote: 'Decks used in a course of the current school year are skipped.',
+			result: (changed: number, skipped: number) => `${changed} changed, ${skipped} skipped.`,
+			resultInUse: 'At least one deck is used in a course and was skipped.'
+		},
 	},
 	editor: {
 		readOnly: {

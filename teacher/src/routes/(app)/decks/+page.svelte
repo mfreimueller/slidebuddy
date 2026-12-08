@@ -8,19 +8,23 @@
 	import DeckMembersDialog from '#lib/components/decks/DeckMembersDialog.svelte';
 	import DeckHistoryDialog from '#lib/components/decks/DeckHistoryDialog.svelte';
 	import DeckRow from '#lib/components/decks/DeckRow.svelte';
+	import Dialog from '#lib/components/Dialog.svelte';
+	import Menu, { type MenuItem } from '#lib/components/Menu.svelte';
+	import TextField from '#lib/components/TextField.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { accessCounts, DECK_FILTERS, filterByAccess, type DeckFilter } from '#lib/deckAccess.js';
-	import { childFolders, groupDecks, inFolder } from '#lib/decks.js';
+	import { accessCounts, DECK_FILTERS, filterByAccess, folderActionPreview, type DeckFilter, type FolderAction } from '#lib/deckAccess.js';
+	import { childFolders, folderSegments, groupDecks, inFolder } from '#lib/decks.js';
 	import { downloadAllDecks, downloadDeck } from '#lib/deckDownload.js';
 	import { presentDeck } from '#lib/presentDeck.js';
-	import type { DeckListing, DeckSummary, PresentationListItem } from '#lib/types.js';
+	import type { DeckListing, DeckSummary, FolderActionRequest, FolderActionResponse, PresentationListItem } from '#lib/types.js';
 
 	let listing = $state<DeckListing | null>(null);
 	let running = $state<PresentationListItem[]>([]);
 	let loadError = $state<string | null>(null);
 	let starting = $state<string | null>(null);
 	let actionError = $state<string | null>(null);
+	let notice = $state<string | null>(null);
 	let query = $state('');
 	let folderPath = $state<string[]>([]);
 	let access = $state<DeckFilter>('all');
@@ -36,6 +40,71 @@
 	let deleteDeck = $state<DeckSummary | null>(null);
 	let deleting = $state(false);
 	let deleteError = $state<string | null>(null);
+
+	// Folder actions (docs/spec-folder-filter-actions.md §3.1): the folder is the active filter, subfolders included.
+	const folderActive = $derived(folderPath.length > 0 && !(folderPath.length === 1 && folderPath[0] === ''));
+	const folderLabel = $derived(folderPath.join(' › '));
+	let faMenuOpen = $state(false);
+	let faMenuPos = $state({ x: 0, y: 0 });
+	let faOpen = $state(false);
+	let faAction = $state<FolderAction>('public');
+	let faTarget = $state('');
+	let faBusy = $state(false);
+	let faError = $state<string | null>(null);
+	const faPreview = $derived(folderActionPreview(listing?.decks ?? [], folderPath, faAction));
+	const faMoveUnchanged = $derived(faAction === 'move' && folderSegments(faTarget).join('/') === folderPath.join('/'));
+	const faItems = $derived<MenuItem[]>([
+		{ label: t.decks.folderActions.makePublic, onselect: () => openFolderAction('public') },
+		{ label: t.decks.folderActions.makePrivate, onselect: () => openFolderAction('private') },
+		{ label: t.decks.folderActions.move, onselect: () => openFolderAction('move') },
+		{ label: t.decks.folderActions.remove, danger: true, onselect: () => openFolderAction('delete') }
+	]);
+	const faTexts = $derived({
+		public: { title: t.decks.folderActions.publicTitle, confirm: t.decks.folderActions.publicConfirm },
+		private: { title: t.decks.folderActions.privateTitle, confirm: t.decks.folderActions.privateConfirm },
+		move: { title: t.decks.folderActions.moveTitle, confirm: t.decks.folderActions.moveConfirm },
+		delete: { title: t.decks.folderActions.deleteTitle, confirm: t.decks.folderActions.deleteConfirm }
+	}[faAction]);
+	const faSummary = $derived(
+		faPreview.willChange + faPreview.skipped === 0
+			? t.decks.folderActions.nothingToDo
+			: t.decks.folderActions.summary(faPreview.total, folderLabel, faPreview.willChange, faPreview.skipped)
+	);
+
+	function toggleFolderMenu(e: MouseEvent) {
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		faMenuPos = { x: r.left, y: r.bottom + 4 };
+		faMenuOpen = !faMenuOpen;
+	}
+
+	function openFolderAction(action: FolderAction) {
+		faAction = action;
+		notice = null;
+		faTarget = folderPath.join('/');
+		faError = null;
+		faOpen = true;
+	}
+
+	async function runFolderAction() {
+		faBusy = true;
+		faError = null;
+		try {
+			const body: FolderActionRequest = { folder: folderPath.join('/'), action: faAction };
+			const to = folderSegments(faTarget).join('/');
+			if (faAction === 'move') body.to = to;
+			const res = await api<FolderActionResponse>('/teacher/decks/folder-actions', { method: 'POST', body });
+			faOpen = false;
+			if (faAction === 'move') folderPath = to === '' ? [''] : to.split('/');
+			else if (faAction === 'delete') folderPath = [];
+			const fa = t.decks.folderActions;
+			notice = fa.result(res.changed.length, res.skipped.length) + (res.skipped.some((s) => s.reason === 'DECK_IN_USE') ? ` ${fa.resultInUse}` : '');
+			await load();
+		} catch (e) {
+			faError = errorText(e, t.decks.actionFailed);
+		} finally {
+			faBusy = false;
+		}
+	}
 
 	/** One chip row per level: level 0 = first segments, level i = children of folderPath[0..i]. */
 	const folderRows = $derived.by(() => {
@@ -75,6 +144,7 @@
 
 	async function present(slug: string) {
 		starting = slug;
+		notice = null;
 		actionError = null;
 		try {
 			await presentDeck(slug);
@@ -137,6 +207,7 @@
 	{/snippet}
 </PageHeader>
 
+{#if notice}<p class="t-body-m notice" role="status">{notice}</p>{/if}
 {#if actionError}<p class="t-body-m notice error" role="alert">{actionError}</p>{/if}
 {#if loadError}<p class="t-body-m notice error" role="alert">{loadError}</p>{/if}
 
@@ -173,6 +244,10 @@
 					{/each}
 				</div>
 			{/each}
+			{#if folderActive}
+				<Button variant="secondary" onclick={toggleFolderMenu}>{t.decks.folderActions.menu}</Button>
+				<Menu open={faMenuOpen} items={faItems} label={t.decks.folderActions.menuLabel(folderLabel)} pos={faMenuPos} onclose={() => (faMenuOpen = false)} />
+			{/if}
 		</div>
 
 		{#each groups as group (group.label)}
@@ -231,7 +306,52 @@
 	onconfirm={remove}
 />
 
+{#if faAction === 'move'}
+	<Dialog bind:open={faOpen} title={faTexts.title} width={480}>
+		<form
+			onsubmit={(e) => {
+				e.preventDefault();
+				if (faPreview.willChange > 0 && !faMoveUnchanged) void runFolderAction();
+			}}
+		>
+			<p class="t-body-m">{faSummary}</p>
+			<TextField label={t.decks.folderActions.moveLabel} hint={t.decks.folderActions.moveHint} bind:value={faTarget} />
+			{#if faError}<p class="t-body-s fa-error" role="alert">{faError}</p>{/if}
+			<div class="fa-actions">
+				<Button variant="secondary" onclick={() => (faOpen = false)}>{t.common.cancel}</Button>
+				<Button type="submit" loading={faBusy} disabled={faPreview.willChange === 0 || faMoveUnchanged}>{faTexts.confirm}</Button>
+			</div>
+		</form>
+	</Dialog>
+{:else}
+	<ConfirmDialog
+		bind:open={faOpen}
+		title={faTexts.title}
+		text={faSummary}
+		note={faAction === 'delete' ? t.decks.folderActions.deleteNote : undefined}
+		confirm={faTexts.confirm}
+		danger={faAction === 'delete'}
+		disabled={faPreview.willChange === 0}
+		busy={faBusy}
+		error={faError}
+		onconfirm={runFolderAction}
+	/>
+{/if}
+
 <style>
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+	}
+	.fa-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-3);
+	}
+	.fa-error {
+		color: var(--color-text-danger);
+	}
 	.muted,
 	.footnote {
 		color: var(--color-text-muted);
