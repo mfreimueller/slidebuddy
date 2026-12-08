@@ -1039,6 +1039,9 @@ export interface SniffedImage {
   ext: string;
 }
 
+/** An SVG prolog: comments and an svg DOCTYPE (internal subset allowed), in any order (Graphviz puts comments after it). */
+const SVG_PROLOG = /^(<\?xml[^>]*\?>\s*)?(?:(?:<!--[\s\S]*?-->|<!DOCTYPE\s+svg(?:[^>[]|\[[\s\S]*?\])*>)\s*)*<svg[\s>/]/i;
+
 /** The image type by magic bytes; null for anything else. SVG must be text with an `<svg` root. */
 export function sniffImage(b: Buffer): SniffedImage | null {
   const starts = (...bytes: number[]) => bytes.every((v, i) => b[i] === v);
@@ -1047,7 +1050,7 @@ export function sniffImage(b: Buffer): SniffedImage | null {
   if (b.subarray(0, 6).toString('latin1') === 'GIF87a' || b.subarray(0, 6).toString('latin1') === 'GIF89a') return { contentType: 'image/gif', ext: '.gif' };
   if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return { contentType: 'image/webp', ext: '.webp' };
   const head = b.subarray(0, 4096).toString('utf8').replace(/^\uFEFF/, '').trimStart();
-  if (/^(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>/]/i.test(head)) return { contentType: 'image/svg+xml', ext: '.svg' };
+  if (SVG_PROLOG.test(head)) return { contentType: 'image/svg+xml', ext: '.svg' };
   return null;
 }
 
