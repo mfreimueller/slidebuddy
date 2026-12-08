@@ -1,6 +1,6 @@
 # Student API contract
 
-The student app (`student/`, published as a separate public repo) talks to the backend only through the
+The student app (`student/`, deployed on its own to GitHub Pages) talks to the backend only through the
 endpoints below. Base URL = `VITE_API_URL` (e.g. `https://<domain>/api`). Auth:
 
 - **none**: public (the code or token in the body is the credential)
@@ -209,4 +209,4 @@ the two differ (it never blocks the app).
 ## Type sync
 
 `student/src/lib/types.ts` must stay in sync with `backend/src/lib/api_types.ts` (types only). Change both in the
-same commit; the student repo is a mirror and has no access to the backend sources.
+same commit.

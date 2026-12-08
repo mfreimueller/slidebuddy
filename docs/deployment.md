@@ -6,7 +6,7 @@ SlideBuddy has three parts:
 |---|---|---|
 | `backend/` | Node API (Hono) + MariaDB, serves slides only as far as they are unlocked | Uberspace, under `https://<domain>/api` |
 | `teacher/` | Teacher app (static files) | Uberspace, `https://<domain>/` |
-| `student/` | Student app (static files), mirrored to a public repo | GitHub Pages, `https://<owner>.github.io/<student-repo>/` |
+| `student/` | Student app (static files) and teacher manual (`student/manual/`) | GitHub Pages, `https://<owner>.github.io/<repo>/` (manual under `/handbuch/`) |
 | deck repo | Your private repo: any folder with a `deck.md` is a deck, plus a theme folder | imported into the database with `decks:import`; afterwards the database is the source of truth |
 
 The guide targets **Uberspace 7** (`uberspace web backend`, supervisord services). Placeholders:
@@ -38,7 +38,7 @@ machine with two scripts. One-time: `cp .deploy.env.example .deploy.env` (gitign
 |---|---|
 | `DEPLOY_TARGET` | SSH login, `<user>@<server>` (can also be the first argument of a script) |
 | `DEPLOY_DOMAIN` | `<domain>` of the API and the teacher app |
-| `DEPLOY_STUDENT_URL` | public URL of the student app, `https://<owner>.github.io/<student-repo>` (teacher script only; baked into join links and QR codes) |
+| `DEPLOY_STUDENT_URL` | public URL of the student app, `https://<owner>.github.io/<repo>` (teacher script only; baked into join links and QR codes) |
 
 Values in the environment override `.deploy.env`. Then, on every update:
 
@@ -56,8 +56,7 @@ scripts/deploy-teacher.sh      # npm ci, check, tests, build -> rsync to the doc
 - The teacher script syncs `build/` (including `.htaccess`) with `--delete` into `/var/www/virtual/<user>/<domain>/`
   if that folder exists (own domain added with `uberspace web domain add`), otherwise into `~/html`, and prints
   which one it used.
-- The student app is **not** deployed by a script: GitHub Actions mirrors it to the public repo and publishes
-  GitHub Pages (step 5).
+- The student app is **not** deployed by a script: GitHub Actions publishes it to GitHub Pages (step 5).
 
 ---
 
@@ -386,45 +385,31 @@ Open `https://<domain>`, request a sign-in link, click it in the mail → "Decks
   --help`) before relying on it, and do not set the header twice. GitHub Pages (student app) cannot send headers, so the
   student app can be framed; it holds no secrets beyond a student's own session, which is why only the teacher app is covered.
 
-## 5. Student app on GitHub Pages (public mirror)
+## 5. Student app and manual on GitHub Pages
 
-The student app is public (licence: PolyForm Noncommercial 1.0.0); the private monorepo stays the single source
-of truth. On every push to `main` that touches `student/`, `.github/workflows/publish-student.yml` runs
-`git subtree split --prefix=student` and pushes the result (fast-forward only, full history) to the public repo.
-The public repo's own workflow (`student/.github/workflows/pages.yml`, at the repo root there) builds and
-deploys GitHub Pages. Pages for a public repo is free. The app contains no secrets; slides stay in the private
-deck repo. The API contract between app and backend is in [`api-contract.md`](api-contract.md).
+The repository is public (licence: PolyForm Noncommercial 1.0.0, see [`LICENSE`](../LICENSE)). On every push to `main`
+that touches `student/`, `.github/workflows/pages.yml` builds the student app and the teacher manual
+(`student/manual/`) and deploys both to GitHub Pages. The app contains no secrets; slides and their solutions stay
+in the database and the private deck repo. The API contract between app and backend is in
+[`api-contract.md`](api-contract.md).
 
 One-time setup:
 
-1. Create an **empty** public repository `<owner>/<student-repo>` (e.g. `slidebuddy-student`), no README/licence.
-2. Generate a key pair (no passphrase): `ssh-keygen -t ed25519 -f student_deploy -N "" -C "slidebuddy student publish"`.
-3. Public repo -> Settings -> Deploy keys -> **Add deploy key**: paste `student_deploy.pub`, tick
-   **Allow write access**.
-4. Private repo (`<owner>/slidebuddy`) -> Settings -> Secrets and variables -> Actions:
-   secret `STUDENT_PUBLIC_DEPLOY_KEY` = contents of the private key file `student_deploy`;
-   variable `STUDENT_PUBLIC_REPO` = `<owner>/<student-repo>`. Then delete the local key files.
-5. Public repo -> Settings -> Secrets and variables -> Actions -> **Variables**:
+1. Repo -> Settings -> Secrets and variables -> Actions -> **Variables**:
    `VITE_API_URL` = `https://<domain>/api` (required);
-   `PAGES_BASE_PATH` (optional): default is `/<student-repo>` (project site
-   `https://<owner>.github.io/<student-repo>/`); set `none` for a custom domain / root site, or a path like `/app`.
-6. Public repo -> Settings -> **Pages** -> Source: **GitHub Actions**.
-7. Private repo -> Actions -> "Publish student app" -> **Run workflow** (first run; later pushes to `main` that
-   touch `student/` do it automatically). Then the public repo's "Student app to GitHub Pages" workflow runs;
-   re-run it if it started before steps 5/6 were done.
-8. Open `https://<owner>.github.io/<student-repo>/` -> code entry page. The same workflow publishes the teacher
-   manual (`student/manual/`) at `https://<owner>.github.io/<student-repo>/handbuch/`.
-9. If the Pages URL differs from the old one: update `PUBLIC_STUDENT_URL` (full URL incl. path) and
-   `ALLOWED_ORIGINS` (origin only) in the backend `.env`, restart the service, and rebuild the teacher app with
-   the new `VITE_STUDENT_URL`.
+   `PAGES_BASE_PATH` (optional): default is `/<repo>` (project site `https://<owner>.github.io/<repo>/`); set `none`
+   for a custom domain / root site, or a path like `/app`.
+2. Repo -> Settings -> **Pages** -> Source: **GitHub Actions**.
+3. Repo -> Actions -> "Student app to GitHub Pages" -> **Run workflow** (first run; later pushes to `main` that
+   touch `student/` do it automatically).
+4. Open `https://<owner>.github.io/<repo>/` -> code entry page. The teacher manual is at
+   `https://<owner>.github.io/<repo>/handbuch/`.
+5. The backend `.env` must match the Pages URL: `PUBLIC_STUDENT_URL` (full URL incl. path) and `ALLOWED_ORIGINS`
+   (origin only); restart the service after a change. The teacher app is built with the same URL as
+   `VITE_STUDENT_URL` (rebuild and deploy it after a change).
 
-Never commit to the public repo directly: the next publish would be rejected (not a fast-forward) and the
-workflow fails on purpose. Contributions arrive as PRs there and are re-applied in the private repo.
-The old private workflow `student-pages.yml` and the variable `SLIDEBUDDY_API_URL` are gone; remove that
-variable and disable Pages in the private repo to avoid a stale deployment.
-
-If you rename the public repository, the path changes (default `PAGES_BASE_PATH` is the repo name): rebuild the
-teacher app with the new `VITE_STUDENT_URL` and update `PUBLIC_STUDENT_URL` on the server.
+If you rename the repository, the path changes (default `PAGES_BASE_PATH` is the repo name): update the URLs of
+step 5.
 
 ## 6. Smoke test (10 minutes, before the first lesson)
 
@@ -453,7 +438,7 @@ scripts/deploy-backend.sh
 scripts/deploy-teacher.sh
 ```
 
-The student app is mirrored and deployed by GitHub Actions when you push to `main` (step 5).
+The student app and the manual are deployed by GitHub Actions when you push to `main` (step 5).
 
 Do not deploy during a running presentation. The update adds a secret to every running presentation, which changes
 the exercise ids, the line order of Parsons exercises and the deck version students see: students with the page open
@@ -493,5 +478,5 @@ with an invalid exercise block shows its error in the deck list and keeps its la
 | Import finds no themes | the theme folder is not `themes/`: pass `--themes resources/slidebuddy-themes` or set `DECKS_THEMES_DIR` |
 | Deck missing in the list | run the import (`--dry-run` shows what it finds): the file must be named `deck.md` and not sit below a hidden folder or `node_modules`; a front-matter `slug:` may only use `a-z 0-9 -`; a duplicate slug is reported as an error instead |
 | Reload of `/decks` gives 404 | `.htaccess` missing in `~/html` (rsync of `build/` incl. dotfiles) |
-| QR link opens a blank page | Pages built with the wrong base path / `VITE_API_URL` — check the public repo's variables and workflow run |
+| QR link opens a blank page | Pages built with the wrong base path / `VITE_API_URL` — check the repository variables and the Pages workflow run |
 | Images on slides missing | relative paths in `deck.md` (`![](images/x.png)`), file inside the deck's folder (or below it); allowed: png jpg jpeg gif svg webp |

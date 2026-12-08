@@ -1,10 +1,5 @@
-# NOTE: inside the private monorepo this file is inert - GitHub only reads <repo root>/.github/workflows.
-# It becomes active in the public student repo, where `git subtree split --prefix=student` (see
-# .github/workflows/publish-student.yml in the monorepo) puts it at the repository root.
-# All paths below are therefore relative to the student app root.
-#
-# Builds the student SPA and the teacher manual (manual/, served under <base path>/handbuch/) and publishes
-# both to GitHub Pages.
+# Builds the student SPA (student/) and the teacher manual (student/manual/, served under <base path>/handbuch/)
+# and publishes both to GitHub Pages.
 # Needs: Settings -> Pages -> Source "GitHub Actions" and, under Settings -> Secrets and variables ->
 # Actions -> Variables:
 #   VITE_API_URL     required, e.g. https://slidebuddy.example.org/api
@@ -16,6 +11,10 @@ name: Student app to GitHub Pages
 on:
   push:
     branches: [main]
+    paths:
+      - 'student/**'
+      - '.claude/skills/create-deck-exercises/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -37,8 +36,8 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            package-lock.json
-            manual/package-lock.json
+            student/package-lock.json
+            student/manual/package-lock.json
       - name: Check configuration
         env:
           API_URL: ${{ vars.VITE_API_URL }}
@@ -48,7 +47,9 @@ jobs:
             exit 1
           fi
       - run: npm ci
+        working-directory: student
       - name: Build
+        working-directory: student
         run: |
           case "$PAGES_BASE_PATH" in
             "")   BASE_PATH="/$REPO_NAME" ;;
@@ -65,8 +66,9 @@ jobs:
       # The SPA fallback is 404.html (deep links like /live); the entry URL (QR code) needs index.html,
       # otherwise Pages answers it with HTTP 404 even though the app loads.
       - run: cp build/404.html build/index.html && touch build/.nojekyll
+        working-directory: student
       - name: Build the manual into build/handbuch
-        working-directory: manual
+        working-directory: student/manual
         run: |
           case "$PAGES_BASE_PATH" in
             "")   BASE_PATH="/$REPO_NAME" ;;
@@ -81,7 +83,7 @@ jobs:
           REPO_NAME: ${{ github.event.repository.name }}
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: build
+          path: student/build
 
   deploy:
     needs: build

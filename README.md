@@ -6,6 +6,8 @@ slide unlocks once the teacher reaches it). Exercise
 slides (Parsons puzzles, multiple choice, short text) are part of the deck; the teacher starts them and
 students are pulled in.
 
+**Teacher manual (German): [Handbuch](https://mfreimueller.github.io/slidebuddy/handbuch/)**: how to use SlideBuddy in class and how to set it up, with screenshots.
+
 - **Courses**: each course (subject × class × school year) has **one long-lived code** (e.g. posted in Moodle).
   Students sign in once with their school email (link or PIN by mail) and then see their courses: join a
   running presentation without a code, or **review** the unlocked slides of each deck (no exercises, PDF export).
@@ -37,7 +39,7 @@ students are pulled in.
 - Deployment (Uberspace + GitHub Pages): [`docs/deployment.md`](docs/deployment.md)
 - Original plan (exercise sets era): `.scratch/plans/slidebuddy-plan.md`
 - `.claude/skills/create-deck-exercises/` – skill (format, rules, validator) for agents that write `exercise` blocks into Marp decks
-- Sibling project / pattern source: [ParsonXam](../parsonxam)
+- Sibling project / pattern source: [ParsonXam](https://github.com/mfreimueller/ParsonXam)
 
 ## Packages
 
@@ -103,3 +105,7 @@ See [`docs/roster.md`](docs/roster.md) for the fixture format.
 Trunk-based: one short-lived branch per task from `.scratch/tasks/`, atomic
 commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`), merged into `main` when
 tests and lint pass.
+
+## Licence
+
+[PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use, including use by schools and teachers, is allowed. Commercial use requires permission: contact the repository owner via their GitHub profile.

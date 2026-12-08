@@ -1,5 +1,6 @@
 {
   "name": "slidebuddy-manual-screenshots",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "private": true,
   "type": "module",
   "description": "Takes the screenshots of the teacher manual (student/manual) against a local stack with invented data.",

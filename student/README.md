@@ -4,14 +4,14 @@ The student app of SlideBuddy: students join a live presentation with a code, fo
 exercises, and review slides afterwards or through their course. It is a static single-page app
 (SvelteKit + Svelte 5) for GitHub Pages.
 
-The SlideBuddy server and the teacher app are **not** public; this app needs a running SlideBuddy backend.
+This app needs a running SlideBuddy backend (`../backend`); the teacher app is in `../teacher`.
 
 The German teacher manual lives in [`manual/`](manual/) (VitePress). The Pages workflow publishes it next to the app,
 under `<base path>/handbuch/`.
 
 ## Licence
 
-[PolyForm Noncommercial License 1.0.0](LICENSE). Noncommercial use, including use by schools and teachers, is
+[PolyForm Noncommercial License 1.0.0](../LICENSE). Noncommercial use, including use by schools and teachers, is
 allowed. Commercial use requires permission: contact the repository owner via their GitHub profile.
 
 ## Run locally
@@ -33,10 +33,9 @@ VITE_API_URL=https://your-backend.example.org/api BASE_PATH=/your-repo-name npm 
 ```
 
 `BASE_PATH` is the URL path the site is served under (empty at a domain root). Pages deployment:
-`.github/workflows/pages.yml` (repository variable `VITE_API_URL`, optional `PAGES_BASE_PATH`).
+`../.github/workflows/pages.yml` (repository variable `VITE_API_URL`, optional `PAGES_BASE_PATH`).
 
 ## Contributing
 
-Issues are welcome. Development happens in a private upstream repository and this repository is a mirror: new
-upstream commits are pushed here, so pull requests may be re-applied upstream by hand (you stay
-credited as author where possible) rather than merged here.
+Issues and pull requests are welcome in the SlideBuddy repository, which holds backend, teacher app and this
+student app.

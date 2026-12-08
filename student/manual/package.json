@@ -2,11 +2,14 @@
   "name": "slidebuddy-manual",
   "private": true,
   "version": "0.1.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "description": "SlideBuddy Handbuch für Lehrkräfte (VitePress)",
   "scripts": {
-    "skill-zip": "test -d ../../.claude/skills && rm -f public/create-deck-exercises.zip && cd ../../.claude/skills && zip -qrX ../../student/manual/public/create-deck-exercises.zip create-deck-exercises",
+    "skill-zip": "rm -f public/create-deck-exercises.zip && cd ../../.claude/skills && zip -qrX ../../student/manual/public/create-deck-exercises.zip create-deck-exercises",
+    "predev": "npm run skill-zip",
     "dev": "vitepress dev",
+    "prebuild": "npm run skill-zip",
     "build": "vitepress build",
     "preview": "vitepress preview"
   },

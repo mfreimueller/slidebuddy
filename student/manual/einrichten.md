@@ -1,6 +1,6 @@
 # Einrichten und betreiben
 
-Dieses Kapitel ist für die Person, die SlideBuddy für die Schule betreibt. Es gibt einen Überblick. Die genauen Befehle stehen in `docs/deployment.md` im Haupt-Repository von SlideBuddy und werden hier nicht wiederholt.
+Dieses Kapitel ist für die Person, die SlideBuddy für die Schule betreibt. Es gibt einen Überblick. Die genauen Befehle stehen in [docs/deployment.md](https://github.com/mfreimueller/slidebuddy/blob/main/docs/deployment.md) und werden hier nicht wiederholt.
 
 ## Was Sie brauchen
 
@@ -9,7 +9,7 @@ Dieses Kapitel ist für die Person, die SlideBuddy für die Schule betreibt. Es 
 | Server (`backend/`) | Node.js 22 mit Hono | ein Webhosting mit Node, beschrieben für Uberspace, unter `https://<domain>/api` |
 | Datenbank | MariaDB oder MySQL | beim Server |
 | Lehrer-Web (`teacher/`) | statische Webseite (SvelteKit) | auf derselben Domain, `https://<domain>/` |
-| Schüler-App (`student/`) | statische Webseite (SvelteKit) | GitHub Pages eines öffentlichen Spiegel-Repositorys, `https://<owner>.github.io/<student-repo>/` |
+| Schüler-App (`student/`) | statische Webseite (SvelteKit) | GitHub Pages, `https://<owner>.github.io/<repository>/` |
 | Handbuch (`student/manual/`) | VitePress | dieselbe GitHub-Pages-Seite, unter `/handbuch/` |
 | E-Mail (SMTP) | ein Postfach | verschickt die Anmelde-Links an Lehrkräfte und Schüler:innen |
 | Kurslisten | JSON-Dateien | auf dem Server, außerhalb des Webverzeichnisses |
@@ -23,16 +23,16 @@ Domain, Absenderadresse und Server sind Einstellungen und nirgends fest eingetra
 3. **Foliensätze importieren:** Die ersten Foliensätze kommen aus einem privaten Repository mit Marp-Dateien (`decks:import`). Danach ist die Datenbank maßgeblich, und die Lehrkräfte arbeiten im Editor.
 4. **Schüler-App und Handbuch veröffentlichen**, siehe unten.
 5. **Kurslisten hochladen** und **Lehrkräfte-Konten anlegen**, siehe unten.
-6. **Probelauf:** `docs/deployment.md`, Abschnitt „Smoke test“, dauert etwa zehn Minuten.
+6. **Probelauf:** [docs/deployment.md, „Smoke test“](https://github.com/mfreimueller/slidebuddy/blob/main/docs/deployment.md#6-smoke-test-10-minutes-before-the-first-lesson), dauert etwa zehn Minuten.
 
 ## Schüler-App und Handbuch auf GitHub Pages
 
-Das Haupt-Repository ist privat. Der Ordner `student/` wird bei jeder Änderung auf `main` in ein **öffentliches** Repository gespiegelt (`publish-student.yml`). Dort baut der Arbeitsablauf `.github/workflows/pages.yml` die Schüler-App und dieses Handbuch und veröffentlicht beides auf GitHub Pages:
+Der Arbeitsablauf `.github/workflows/pages.yml` baut bei jeder Änderung an `student/` auf `main` die Schüler-App und dieses Handbuch und veröffentlicht beides auf GitHub Pages:
 
-- Schüler-App: `https://<owner>.github.io/<student-repo>/`
-- Handbuch: `https://<owner>.github.io/<student-repo>/handbuch/`
+- Schüler-App: `https://<owner>.github.io/<repository>/`
+- Handbuch: `https://<owner>.github.io/<repository>/handbuch/`
 
-Einmalig einzurichten sind das öffentliche Repository, ein Deploy-Key und die Variablen `VITE_API_URL` (und optional `PAGES_BASE_PATH`) im öffentlichen Repository, siehe `docs/deployment.md`, Abschnitt 5. Committen Sie nie direkt in das öffentliche Repository. Die nächste Spiegelung würde sonst abgelehnt.
+Einmalig einzurichten sind unter „Settings“ → „Pages“ die Quelle „GitHub Actions“ und unter „Settings“ → „Secrets and variables“ → „Actions“ → „Variables“ die Variable `VITE_API_URL` = `https://<domain>/api`, siehe [docs/deployment.md, Abschnitt 5](https://github.com/mfreimueller/slidebuddy/blob/main/docs/deployment.md#5-student-app-and-manual-on-github-pages).
 
 ::: warning CORS
 Damit die Schüler-App den Server erreicht, muss `ALLOWED_ORIGINS` in der `.env` des Servers genau `https://<owner>.github.io` enthalten, ohne Pfad und ohne Schrägstrich am Ende.
@@ -61,7 +61,7 @@ SlideBuddy liest Kurse aus JSON-Dateien, eine Datei pro Kurs (Fach × Klasse × 
 - Geänderte Dateien liest SlideBuddy beim nächsten Laden der Kursseite von selbst ein. Ein Neustart ist nicht nötig.
 - Die Dateien enthalten personenbezogene Daten: nur für Ihren Benutzer lesbar, nicht im Webverzeichnis, nie in git.
 
-Die Felder im Detail stehen in `docs/roster.md`.
+Die Felder im Detail stehen in [docs/roster.md](https://github.com/mfreimueller/slidebuddy/blob/main/docs/roster.md).
 
 ## Lehrkräfte-Konten anlegen {#lehrkrafte-konten-anlegen}
 
@@ -74,7 +74,7 @@ node --env-file=.env dist/scripts/add_teacher.js kollegin@schule.example "Vornam
 
 Danach kann sich die Person mit dieser Adresse [anmelden](/anmelden). Geben Sie ihr die Adressen von Lehrer-Web, Schüler-App und diesem Handbuch.
 
-Wer mit Claude Code und dem Kommandozeilenwerkzeug `slidebuddy` arbeiten will, braucht zusätzlich einen Agent-Token (`agent_token.js create`, siehe `docs/deployment.md`, „Agent tokens“).
+Wer mit Claude Code und dem Kommandozeilenwerkzeug `slidebuddy` arbeiten will, braucht zusätzlich einen Agent-Token (`agent_token.js create`, siehe [docs/deployment.md, „Agent tokens“](https://github.com/mfreimueller/slidebuddy/blob/main/docs/deployment.md#agent-tokens-optional)).
 
 ## Daten und Datenschutz
 
@@ -93,11 +93,11 @@ npm install
 npm run dev
 ```
 
-`npm run skill-zip` erneuert den Download [create-deck-exercises.zip](./create-deck-exercises.zip) aus `.claude/skills/`. Das geht nur im Haupt-Repository. Die Datei ist darum eingecheckt.
+Beim Bauen packt `npm run skill-zip` den Download [create-deck-exercises.zip](./create-deck-exercises.zip) aus `.claude/skills/create-deck-exercises/`.
 
 ### Screenshots neu aufnehmen
 
-Die Bilder entstehen mit einem Skript, das Lehrer-Web und Schüler-App mit erfundenen Daten bedient. Es liegt in `scripts/manual-screenshots/` im Haupt-Repository und wird nicht gespiegelt. Es braucht eine **eigene, leere** Datenbank, damit keine echten Daten auf die Bilder kommen:
+Die Bilder entstehen mit einem Skript, das Lehrer-Web und Schüler-App mit erfundenen Daten bedient. Es liegt in `scripts/manual-screenshots/` und braucht eine **eigene, leere** Datenbank, damit keine echten Daten auf die Bilder kommen:
 
 ```bash
 docker compose up -d
@@ -111,4 +111,4 @@ cd ../scripts/manual-screenshots && npm install && node screenshots.mjs /tmp/sb-
 
 Das Skript schreibt nach `student/manual/public/images/`. Vor jedem weiteren Lauf `reset-db.sh` erneut ausführen und den Server neu starten.
 
-Das öffentliche Repository ist für alle sichtbar. Tragen Sie darum nie echte Serveradressen, Zugangsdaten oder Schülerdaten in Dateien, Issues oder Pull Requests ein.
+Das Repository ist öffentlich. Tragen Sie darum nie echte Serveradressen, Zugangsdaten oder Schülerdaten in Dateien, Issues oder Pull Requests ein.
