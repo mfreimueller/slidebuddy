@@ -7,14 +7,15 @@
 	import DeckFormDialog from '#lib/components/decks/DeckFormDialog.svelte';
 	import DeckMembersDialog from '#lib/components/decks/DeckMembersDialog.svelte';
 	import DeckHistoryDialog from '#lib/components/decks/DeckHistoryDialog.svelte';
+	import DeckFilters from '#lib/components/decks/DeckFilters.svelte';
 	import DeckRow from '#lib/components/decks/DeckRow.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Menu, { type MenuItem } from '#lib/components/Menu.svelte';
 	import TextField from '#lib/components/TextField.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { accessCounts, DECK_FILTERS, filterByAccess, folderActionPreview, type DeckFilter, type FolderAction } from '#lib/deckAccess.js';
-	import { childFolders, folderSegments, groupDecks, inFolder } from '#lib/decks.js';
+	import { filterByAccess, folderActionPreview, type DeckFilter, type FolderAction } from '#lib/deckAccess.js';
+	import { folderSegments, groupDecks, inFolder } from '#lib/decks.js';
 	import { downloadAllDecks, downloadDeck } from '#lib/deckDownload.js';
 	import { presentDeck } from '#lib/presentDeck.js';
 	import type { DeckListing, DeckSummary, FolderActionRequest, FolderActionResponse, PresentationListItem } from '#lib/types.js';
@@ -106,23 +107,6 @@
 		}
 	}
 
-	/** One chip row per level: level 0 = first segments, level i = children of folderPath[0..i]. */
-	const folderRows = $derived.by(() => {
-		const all = listing?.decks ?? [];
-		const rows: { level: number; parent: string[]; options: string[] }[] = [];
-		for (let level = 0; level <= folderPath.length; level++) {
-			const parent = folderPath.slice(0, level);
-			if (parent.length === 1 && parent[0] === '') break;
-			const options = childFolders(all, parent);
-			// Row 1 only when there is something to choose: several first segments, or one that has subfolders
-			// (otherwise the deeper rows could never be reached). Deeper rows with at least one subfolder.
-			const worthShowing = level === 0 ? options.length > 1 || (options.length === 1 && options[0] !== '' && childFolders(all, options).length > 0) : options.length > 0;
-			if (!worthShowing) break;
-			rows.push({ level, parent, options });
-		}
-		return rows;
-	});
-	const counts = $derived(accessCounts(listing?.decks ?? []));
 	const visible = $derived(filterByAccess(listing?.decks ?? [], access).filter((d) => inFolder(d, folderPath)));
 	const groups = $derived(groupDecks(visible, query));
 	const liveByDeck = $derived(new Map(running.map((p) => [p.deckSlug, p])));
@@ -223,31 +207,12 @@
 				<span class="sr">{t.decks.searchLabel}</span>
 				<input type="search" bind:value={query} placeholder={t.decks.searchPlaceholder} />
 			</label>
-			{#if counts.owner < counts.all || counts.public > 0 || access !== 'all'}
-				<div class="chips" role="group" aria-label={t.decks.access.filterLabel}>
-					{#each DECK_FILTERS as f (f)}
-						<button type="button" aria-pressed={access === f} onclick={() => (access = f)}>{t.decks.access[f]}</button>
-					{/each}
-				</div>
-			{/if}
-			{#each folderRows as row (row.level)}
-				<div class="chips" role="group" aria-label={row.level === 0 ? t.decks.folderFilter : t.decks.folderFilterIn(row.parent.join(' › '))}>
-					<button
-						type="button"
-						aria-pressed={folderPath.length === row.level}
-						onclick={() => (folderPath = folderPath.slice(0, row.level))}>{t.decks.allFolders}</button
-					>
-					{#each row.options as f (f)}
-						<button type="button" aria-pressed={folderPath[row.level] === f} onclick={() => (folderPath = [...folderPath.slice(0, row.level), f])}>
-							{f === '' ? t.decks.topLevel : f}
-						</button>
-					{/each}
-				</div>
-			{/each}
-			{#if folderActive}
-				<Button variant="secondary" onclick={toggleFolderMenu}>{t.decks.folderActions.menu}</Button>
-				<Menu open={faMenuOpen} items={faItems} label={t.decks.folderActions.menuLabel(folderLabel)} pos={faMenuPos} onclose={() => (faMenuOpen = false)} />
-			{/if}
+			<DeckFilters decks={listing.decks} bind:access bind:folderPath>
+				{#if folderActive}
+					<Button variant="secondary" onclick={toggleFolderMenu}>{t.decks.folderActions.menu}</Button>
+					<Menu open={faMenuOpen} items={faItems} label={t.decks.folderActions.menuLabel(folderLabel)} pos={faMenuPos} onclose={() => (faMenuOpen = false)} />
+				{/if}
+			</DeckFilters>
 		</div>
 
 		{#each groups as group (group.label)}
@@ -394,24 +359,6 @@
 		height: 1px;
 		overflow: hidden;
 		clip-path: inset(50%);
-	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2);
-	}
-	.chips button {
-		padding: 6px 14px;
-		border: var(--border-width-thin) solid var(--color-border-strong);
-		border-radius: var(--radius-full);
-		background: var(--color-bg-surface);
-		font: 600 14px/18px var(--font-sans);
-		cursor: pointer;
-	}
-	.chips button[aria-pressed='true'] {
-		border-color: var(--color-border-selected);
-		background: var(--color-bg-selected);
-		color: var(--color-text-info);
 	}
 	.group + .group {
 		margin-top: var(--space-6);

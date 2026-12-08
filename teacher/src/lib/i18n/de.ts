@@ -728,6 +728,7 @@ export const de = {
 		unlockedTo: 'Freigeschaltet bis',
 		unlockedAria: (title: string) => `Bis zu welcher Folie freigeschaltet, „${title}“`,
 		ofTotal: (n: number) => `von ${n}`,
+		unlockAll: 'Alles freischalten',
 		copyTo: 'Kopieren nach…',
 		remove: 'Entfernen',
 		loadFailed: 'Die Foliensätze konnten nicht geladen werden.',

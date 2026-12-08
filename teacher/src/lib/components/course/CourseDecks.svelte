@@ -4,11 +4,15 @@
 	import { api, ApiError } from '#lib/api.js';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import { move, parseUnlocked } from '#lib/courses.js';
-	import { groupDecks } from '#lib/decks.js';
+	import { groupDecks, inFolder } from '#lib/decks.js';
+	import { filterByAccess, type DeckFilter } from '#lib/deckAccess.js';
 	import type { CourseDeckItem, CourseDecksResponse, CreatePresentationResponse, DeckListing } from '#lib/types.js';
 	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
 	import Dialog from '../Dialog.svelte';
+	import Icon from '../Icon.svelte';
+	import Menu, { type MenuItem } from '../Menu.svelte';
+	import DeckFilters from '../decks/DeckFilters.svelte';
 	import CopyDecksDialog from './CopyDecksDialog.svelte';
 
 	interface Props {
@@ -37,6 +41,8 @@
 	let repo = $state<DeckListing | null>(null);
 	let addError = $state<string | null>(null);
 	let filter = $state('');
+	let access = $state<DeckFilter>('all');
+	let folderPath = $state<string[]>([]);
 	let selected = $state<string[]>([]);
 	let adding = $state(false);
 
@@ -44,7 +50,24 @@
 
 	const titleOf = (slug: string) => decks?.find((d) => d.slug === slug)?.title ?? slug;
 	const available = $derived((repo?.decks ?? []).filter((d) => !(d.error && d.slideCount === 0) && !decks?.some((x) => x.slug === d.slug)));
-	const addGroups = $derived(groupDecks(available, filter));
+	const visibleAvailable = $derived(filterByAccess(available, access).filter((d) => inFolder(d, folderPath)));
+	const addGroups = $derived(groupDecks(visibleAvailable, filter));
+
+	// One shared "…" menu for the deck rows.
+	let menuDeck = $state<CourseDeckItem | null>(null);
+	let menuOpen = $state(false);
+	let menuPos = $state({ x: 0, y: 0 });
+	const menuItems = (d: CourseDeckItem): MenuItem[] => [
+		...(!archived && !d.missing && d.unlockedTo < d.totalSlides ? [{ label: t.courseDecks.unlockAll, onselect: () => unlockAll(d) }] : []),
+		...(d.missing ? [] : [{ label: t.courseDecks.copyTo, onselect: () => askCopy([d.slug]) }]),
+		...(archived ? [] : [{ label: t.courseDecks.remove, danger: true, onselect: () => askRemove(d) }])
+	];
+	function toggleMenu(e: MouseEvent, d: CourseDeckItem) {
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		menuPos = { x: r.right - 200, y: r.bottom + 4 };
+		menuOpen = menuDeck?.slug === d.slug ? !menuOpen : true;
+		menuDeck = d;
+	}
 	const msg = errorText;
 
 	async function load() {
@@ -84,6 +107,17 @@
 			error = null;
 		} catch (e) {
 			input.value = String(d.unlockedTo);
+			error = msg(e, t.courseDecks.unlockedFailed);
+		}
+	}
+
+	async function unlockAll(d: CourseDeckItem) {
+		if (d.unlockedTo === d.totalSlides) return;
+		try {
+			await api(`${base}/decks/${encodeURIComponent(d.slug)}`, { method: 'PATCH', body: { unlockedTo: d.totalSlides } });
+			d.unlockedTo = d.totalSlides;
+			error = null;
+		} catch (e) {
 			error = msg(e, t.courseDecks.unlockedFailed);
 		}
 	}
@@ -133,6 +167,8 @@
 	async function openAdd() {
 		addOpen = true;
 		filter = '';
+		access = 'all';
+		folderPath = [];
 		selected = [];
 		addError = null;
 		try {
@@ -219,12 +255,13 @@
 							/>
 							{t.courseDecks.ofTotal(d.totalSlides)}
 						</label>
-						{#if !d.missing}<Button variant="ghost" onclick={() => askCopy([d.slug])}>{t.courseDecks.copyTo}</Button>{/if}
-						{#if !archived}
-							{#if !d.missing}
-								<Button variant="secondary" loading={busy === d.slug} onclick={() => present(d)}>{t.common.present}</Button>
-							{/if}
-							<Button variant="ghost" onclick={() => askRemove(d)}>{t.courseDecks.remove}</Button>
+						{#if !archived && !d.missing}
+							<Button variant="secondary" loading={busy === d.slug} onclick={() => present(d)}>{t.common.present}</Button>
+						{/if}
+						{#if menuItems(d).length > 0}
+							<button type="button" class="more" aria-label={t.decks.menuFor(d.title)} aria-haspopup="menu" aria-expanded={menuOpen && menuDeck?.slug === d.slug} onclick={(e) => toggleMenu(e, d)}>
+								<Icon name="more" size={18} />
+							</button>
 						{/if}
 					</div>
 				</li>
@@ -234,6 +271,14 @@
 {:else if !error}
 	<p class="t-body-m muted">{t.common.loading}</p>
 {/if}
+
+<Menu
+	open={menuOpen}
+	items={menuDeck ? menuItems(menuDeck) : []}
+	label={t.decks.menuFor(menuDeck?.title ?? '')}
+	pos={menuPos}
+	onclose={() => (menuOpen = false)}
+/>
 
 <CopyDecksDialog bind:open={copyOpen} {courseId} slugs={copySlugs} {titleOf} />
 
@@ -254,6 +299,9 @@
 			<p class="t-body-m muted">{t.courseDecks.allAdded}</p>
 		{:else}
 			<input class="filter t-body-m" type="search" placeholder={t.courseDecks.filterPlaceholder} aria-label={t.courseDecks.filterLabel} bind:value={filter} />
+			<div class="pick-filters">
+				<DeckFilters decks={available} bind:access bind:folderPath />
+			</div>
 			<div class="picker">
 				{#each addGroups as group (group.label)}
 					<h4 class="t-label-s group-title">{group.label}</h4>
@@ -271,7 +319,7 @@
 						{/each}
 					</ul>
 				{:else}
-					<p class="t-body-m muted">{t.courseDecks.noMatch(filter)}</p>
+					<p class="t-body-m muted">{filter.trim() === '' ? t.decks.access.emptyFilter : t.courseDecks.noMatch(filter)}</p>
 				{/each}
 			</div>
 		{/if}
@@ -420,6 +468,31 @@
 		border-radius: var(--radius-sm);
 		background: var(--color-bg-surface);
 		color: var(--color-text-primary);
+	}
+	.pick-filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3);
+		margin-bottom: var(--space-3);
+	}
+	.pick-filters:empty {
+		display: none;
+	}
+	.more {
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--color-text-muted);
+		cursor: pointer;
+	}
+	.more:hover {
+		background: var(--color-bg-subtle);
 	}
 	.picker {
 		max-height: 360px;

@@ -725,6 +725,7 @@ export const en: Messages = {
 		unlockedTo: 'Unlocked to',
 		unlockedAria: (title) => `Unlocked to slide, “${title}”`,
 		ofTotal: (n) => `of ${n}`,
+		unlockAll: 'Unlock all',
 		copyTo: 'Copy to…',
 		remove: 'Remove',
 		loadFailed: 'Could not load the decks.',

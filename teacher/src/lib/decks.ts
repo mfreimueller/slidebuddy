@@ -71,6 +71,31 @@ export function childFolders(decks: Pick<DeckSummary, "folder">[], path: string[
   return [...names].sort((a, b) => Number(a === "") - Number(b === "") || byText(a, b));
 }
 
+export interface FolderRow {
+  level: number;
+  parent: string[];
+  options: string[];
+}
+
+/** One chip row per level: level 0 = first segments, level i = children of folderPath[0..i]. */
+export function folderRows(decks: Pick<DeckSummary, "folder">[], folderPath: string[]): FolderRow[] {
+  const rows: FolderRow[] = [];
+  for (let level = 0; level <= folderPath.length; level++) {
+    const parent = folderPath.slice(0, level);
+    if (parent.length === 1 && parent[0] === "") break;
+    const options = childFolders(decks, parent);
+    // Row 1 only when there is something to choose: several first segments, or one that has subfolders
+    // (otherwise the deeper rows could never be reached). Deeper rows with at least one subfolder.
+    const worthShowing =
+      level === 0
+        ? options.length > 1 || (options.length === 1 && options[0] !== "" && childFolders(decks, options).length > 0)
+        : options.length > 0;
+    if (!worthShowing) break;
+    rows.push({ level, parent, options });
+  }
+  return rows;
+}
+
 /** First folder segment, '' for decks at the top level. */
 export const topFolder = (deck: Pick<DeckSummary, "folder">): string => folderSegments(deck.folder)[0] ?? "";
 

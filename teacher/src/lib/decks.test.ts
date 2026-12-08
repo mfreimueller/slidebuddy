@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { childFolders, folderSegments, groupDecks, inFolder, groupLabel, matchesFilter, relativeTime, topFolder, topFolders } from "./decks.js";
+import { childFolders, folderRows, folderSegments, groupDecks, inFolder, groupLabel, matchesFilter, relativeTime, topFolder, topFolders } from "./decks.js";
 import type { DeckSummary } from "./types.js";
 
 const deck = (
@@ -148,5 +148,33 @@ describe("relativeTime", () => {
     expect(relativeTime("2026-11-29T11:55:00Z", now)).toBe("vor 5 Min.");
     expect(relativeTime("2026-11-29T09:00:00Z", now)).toBe("vor 3 Std.");
     expect(relativeTime("2026-11-27T12:00:00Z", now)).toBe("vor 2 Tg.");
+  });
+});
+
+describe("folderRows", () => {
+  it("shows nothing for a single top-level folder without subfolders", () => {
+    expect(folderRows([deck("POS")], [])).toEqual([]);
+    expect(folderRows([], [])).toEqual([]);
+  });
+
+  it("shows the first row for several first segments", () => {
+    expect(folderRows([deck("POS"), deck("DBI")], [])).toEqual([{ level: 0, parent: [], options: ["DBI", "POS"] }]);
+  });
+
+  it("shows the first row for one folder that has subfolders", () => {
+    expect(folderRows([deck("POS/3xHIF")], [])).toEqual([{ level: 0, parent: [], options: ["POS"] }]);
+  });
+
+  it("adds a row per level while subfolders exist", () => {
+    const decks = [deck("POS/3xHIF"), deck("POS/4xHIF"), deck("DBI")];
+    expect(folderRows(decks, ["POS"])).toEqual([
+      { level: 0, parent: [], options: ["DBI", "POS"] },
+      { level: 1, parent: ["POS"], options: ["3xHIF", "4xHIF"] }
+    ]);
+    expect(folderRows(decks, ["POS", "3xHIF"])).toHaveLength(2);
+  });
+
+  it("stops at the top-level folder", () => {
+    expect(folderRows([deck(""), deck("POS")], [""])).toEqual([{ level: 0, parent: [], options: ["POS", ""] }]);
   });
 });
