@@ -62,7 +62,8 @@ The comparison lives in a small pure module in the student app (`lib/selfcheck.t
   the live client ignores it). After Check, show the first accepted answer ("Correct answer: …").
 - **parsons**: same semantics as `grade`: slot k is right when the placed line's `code` and `indent` equal those of
   the line `solution.order[k]` (look both up in `lines`), so identical lines are interchangeable and herrings fail
-  their slot. Correct iff every slot is right and nothing extra is placed. After Check, use the existing Parsons
+  their slot. Correct iff every slot is right; lines after the last slot are not graded (the board holds
+  all lines, unused herrings end up there), exactly as live grading. After Check, use the existing Parsons
   reveal display.
 - **open**: no Check. A "Done" button only, no verdict, no sample answer.
 - **Show solution** without answering: available, one tap, same display as after a wrong Check.

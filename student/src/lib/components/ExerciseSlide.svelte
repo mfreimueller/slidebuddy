@@ -20,10 +20,10 @@
 		onsubmit?: (answers: { exerciseId: string; payload: AnswerPayload }[]) => Promise<SubmitAnswersResponse | void>;
 		/** Public deck view: statement and options only, no answer fields, plus a note that exercises are answered in class. */
 		readOnly?: boolean;
-	/**
-	 * Review self-study: answer, Check, see the verdict and the solution from `slide.solutions`. Everything stays in this
-	 * component's state, nothing is sent. Open tasks only have their Done toggle / text field.
-	 */
+		/**
+		 * Review self-study: answer, Check, see the verdict and the solution from `slide.solutions`. Everything stays in this
+		 * component's state, nothing is sent. Open tasks only have their Done toggle / text field.
+		 */
 		selfCheck?: boolean;
 	}
 	let { slide, onsubmit, readOnly = false, selfCheck = false }: Props = $props();
