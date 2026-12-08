@@ -105,7 +105,7 @@ sees and what they may do is set by deck access (below; spec `docs/spec-ownershi
 | Method | Path | Body | Response |
 |---|---|---|---|
 | GET | `/` | | `{ decks: DeckSummary[], syncedAt }`; each deck has `slug, path, folder, title, slideCount, exerciseSlideCount, version, revision, error?, updatedAt, updatedBy (name or null), updatedVia ('teacher'\|'agent'), source ('import'\|'app'), courses (number of courses of non-archived school years that have the deck assigned), owner (display name of the owner or null), access ('owner'\|'edit'\|'use': what the caller may do)`; only decks the caller has access to |
-| GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, updatedVia, error?: {message, slide} }` (`error` = the stored markdown does not render) |
+| GET | `/:slug/source` | | `DeckSourceResponse`: `{ slug, folder, title, markdown, revision, assets: [{path, contentType, size}], updatedAt, updatedBy, updatedVia, access ('owner'\|'edit'\|'use': what the caller may do), error?: {message, slide} }` (`error` = the stored markdown does not render) |
 | PUT | `/:slug/source` | `{ markdown, revision }` | `{ revision, title, slideCount, exerciseSlideCount, error?: { message, slide } }` |
 | POST | `/` | `{ title, folder? }` | 201 `DeckSummary` |
 | PATCH | `/:slug` | `{ title?, folder? }` | `DeckSummary` |

@@ -9,6 +9,8 @@
 		disabled?: boolean;
 		loading?: boolean;
 		block?: boolean;
+		/** Accessible name when the visible text alone is ambiguous (e.g. "Remove" in a list). */
+		ariaLabel?: string;
 		onclick?: (e: MouseEvent) => void;
 		/** Optional leading icon, e.g. `{#snippet icon()}<Icon name="plus" />{/snippet}`. */
 		icon?: Snippet;
@@ -22,6 +24,7 @@
 		disabled = false,
 		loading = false,
 		block = false,
+		ariaLabel,
 		onclick,
 		icon,
 		children
@@ -29,11 +32,11 @@
 </script>
 
 {#if href}
-	<a class="btn {variant} {size}" class:block {href}>
+	<a class="btn {variant} {size}" class:block {href} aria-label={ariaLabel}>
 		{#if icon}{@render icon()}{/if}{@render children()}
 	</a>
 {:else}
-	<button class="btn {variant} {size}" class:block {type} disabled={disabled || loading} aria-busy={loading} {onclick}>
+	<button class="btn {variant} {size}" class:block {type} disabled={disabled || loading} aria-busy={loading} aria-label={ariaLabel} {onclick}>
 		{#if icon}{@render icon()}{/if}{@render children()}
 	</button>
 {/if}

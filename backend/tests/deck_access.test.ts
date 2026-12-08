@@ -132,6 +132,8 @@ describe('a teacher without access', () => {
 describe('owner and editor', () => {
   it('the owner may do everything, including delete', async () => {
     await privateDeck('own-a');
+    const read = await owner.call('GET', `${BASE}/own-a/source`);
+    expect(((await read.json()) as { access: string }).access).toBe('owner');
     expect((await owner.call('PUT', `${BASE}/own-a/source`, { markdown: md('Own'), revision: 1 })).status).toBe(200);
     expect((await owner.call('PATCH', `${BASE}/own-a`, { folder: 'G' })).status).toBe(200);
     expect((await upload(owner, 'own-a')).status).toBe(201);
@@ -140,7 +142,9 @@ describe('owner and editor', () => {
 
   it('an editor can read, save, restore, patch and manage assets, but not delete or change members', async () => {
     await privateDeck('ed-a');
-    expect((await editor.call('GET', `${BASE}/ed-a/source`)).status).toBe(200);
+    const read = await editor.call('GET', `${BASE}/ed-a/source`);
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { access: string }).access).toBe('edit');
     expect((await editor.call('PUT', `${BASE}/ed-a/source`, { markdown: md('Edited'), revision: 1 })).status).toBe(200);
     expect((await editor.call('PATCH', `${BASE}/ed-a`, { folder: 'G' })).status).toBe(200);
     expect((await upload(editor, 'ed-a')).status).toBe(201);
@@ -166,6 +170,7 @@ describe.each([
   it('may read, render, print, download, present and duplicate, but not change the deck', async () => {
     await privateDeck('uc-a', { assignedTo: COURSE_A });
     const tc = who();
+    expect(((await (await tc.call('GET', `${BASE}/uc-a/source`)).json()) as { access: string }).access).toBe('use');
     for (const [method, path, body] of [
       ['GET', `${BASE}/uc-a/source`],
       ['GET', `${BASE}/uc-a/print`],

@@ -80,3 +80,18 @@ export function countdown(untilIso: string, now: number = Date.now()): string {
 export function clockTime(iso: string): string {
 	return formatTime(iso);
 }
+
+/** Roster teachers first (fixed), then the invited ones; each group by name or email. */
+export function sortTeachers<T extends { email: string; name: string | null; source: 'roster' | 'invited' }>(teachers: T[]): T[] {
+	const label = (x: T) => x.name ?? x.email;
+	return [...teachers].sort(
+		(a, b) => Number(a.source === 'invited') - Number(b.source === 'invited') || label(a).localeCompare(label(b), undefined, { sensitivity: 'base' })
+	);
+}
+
+/** Only invited teachers can be removed, and never in an archived course. */
+export const canRemoveTeacher = (teacher: { source: 'roster' | 'invited' }, archived: boolean): boolean => !archived && teacher.source === 'invited';
+
+/** Whether the row is the signed-in teacher (emails compare case-insensitively). */
+export const isSelf = (teacher: { email: string }, myEmail: string | null | undefined): boolean =>
+	!!myEmail && teacher.email.toLowerCase() === myEmail.toLowerCase();

@@ -7,6 +7,7 @@
 	import CourseCodeCard from '#lib/components/course/CourseCodeCard.svelte';
 	import CourseDecks from '#lib/components/course/CourseDecks.svelte';
 	import CourseParticipation from '#lib/components/course/CourseParticipation.svelte';
+	import CourseTeachers from '#lib/components/course/CourseTeachers.svelte';
 	import CourseStudents from '#lib/components/course/CourseStudents.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import type { CourseDetailResponse } from '#lib/types.js';
@@ -15,7 +16,7 @@
 
 	let course = $state<CourseDetailResponse | null>(null);
 	let error = $state<string | null>(null);
-	let tab = $state<'decks' | 'students' | 'participation'>('decks');
+	let tab = $state<'decks' | 'students' | 'teachers' | 'participation'>('decks');
 
 	async function load() {
 		try {
@@ -35,6 +36,7 @@
 	const tabs = $derived([
 		{ key: 'decks', label: t.courses.tabDecks },
 		{ key: 'students', label: course ? `${t.courses.tabStudents} · ${course.students.length}` : t.courses.tabStudents },
+		{ key: 'teachers', label: t.courses.teachers.tab },
 		{ key: 'participation', label: t.courses.tabParticipation }
 	] as const);
 </script>
@@ -83,6 +85,8 @@
 				{/key}
 			{:else if tab === 'students'}
 				<CourseStudents courseId={course.id} students={course.students} lessonCount={course.lessonCount} onchange={load} />
+			{:else if tab === 'teachers'}
+				<CourseTeachers courseId={course.id} courseName={course.name} {archived} />
 			{:else}
 				<CourseParticipation courseId={course.id} />
 			{/if}

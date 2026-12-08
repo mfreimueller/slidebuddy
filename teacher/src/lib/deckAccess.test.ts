@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { accessCounts, deckActions, filterByAccess, transferCandidates } from './deckAccess.js';
+
+const decks = [{ access: 'owner' as const }, { access: 'edit' as const }, { access: 'use' as const }, { access: 'owner' as const }];
+
+describe('filterByAccess', () => {
+	it('shows everything for "all"', () => {
+		expect(filterByAccess(decks, 'all')).toHaveLength(4);
+	});
+	it('maps the chips to the access levels', () => {
+		expect(filterByAccess(decks, 'owner')).toHaveLength(2);
+		expect(filterByAccess(decks, 'edit')).toEqual([{ access: 'edit' }]);
+		expect(filterByAccess(decks, 'use')).toEqual([{ access: 'use' }]);
+	});
+});
+
+describe('accessCounts', () => {
+	it('counts per level and in total', () => {
+		expect(accessCounts(decks)).toEqual({ all: 4, owner: 2, edit: 1, use: 1 });
+		expect(accessCounts([])).toEqual({ all: 0, owner: 0, edit: 0, use: 0 });
+	});
+});
+
+describe('deckActions', () => {
+	it('lets the owner do everything', () => {
+		const a = deckActions('owner');
+		expect(a).toMatchObject({ edit: true, rename: true, changeFolder: true, delete: true, manageMembers: true, viewMembers: true, leave: false });
+	});
+	it('lets an editor change the deck and leave it, but not delete or manage members', () => {
+		const a = deckActions('edit');
+		expect(a).toMatchObject({ edit: true, rename: true, changeFolder: true, restore: true, delete: false, manageMembers: false, viewMembers: true, leave: true });
+	});
+	it('lets a course-only user read, present, print and duplicate', () => {
+		const a = deckActions('use');
+		expect(a).toMatchObject({ edit: false, rename: false, changeFolder: false, restore: false, delete: false, manageMembers: false, viewMembers: false, leave: false });
+		expect(a).toMatchObject({ duplicate: true, present: true, print: true, download: true });
+	});
+});
+
+describe('transferCandidates', () => {
+	it('offers the editors only', () => {
+		const list = [
+			{ teacherId: 1, role: 'owner' as const },
+			{ teacherId: 2, role: 'editor' as const }
+		];
+		expect(transferCandidates(list)).toEqual([{ teacherId: 2, role: 'editor' }]);
+	});
+});

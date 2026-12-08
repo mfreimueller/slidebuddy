@@ -1,6 +1,7 @@
 // State of one open deck in the editor: the Markdown (single source of truth), undo/redo, autosave,
 // conflict handling and the debounced preview. Components talk to this class only.
 import { ApiError, api } from '../api.js';
+import { deckActions, type DeckAccess } from '../deckAccess.js';
 import { errorText } from '../i18n/index.svelte.js';
 import type {
 	DeckAssetInfo,
@@ -48,6 +49,11 @@ export class EditorSession {
 	slideCount = $state(0);
 	exerciseSlideCount = $state(0);
 	assets = $state<DeckAssetInfo[]>([]);
+
+	/** What the signed-in teacher may do with this deck (from the source response). */
+	access = $state<DeckAccess>('edit');
+	/** `use` access: the deck is shown but never changed or saved. */
+	readonly readOnly = $derived(!deckActions(this.access).edit);
 
 	mode = $state<EditorMode>('form');
 	selected = $state(0);
@@ -143,6 +149,7 @@ export class EditorSession {
 	}
 
 	private adopt(src: DeckSourceResponse): void {
+		this.access = src.access;
 		this.markdown = src.markdown;
 		this.savedMarkdown = src.markdown;
 		this.revision = src.revision;
@@ -158,13 +165,14 @@ export class EditorSession {
 	// ----------------------------------------------------------------------------- editing
 
 	private commit(next: string, key: string | null): void {
-		if (next === this.markdown) return;
+		if (this.readOnly || next === this.markdown) return;
 		this.history.record(this.markdown, key);
 		this.historyTick++;
 		this.apply(next);
 	}
 
 	private apply(next: string): void {
+		if (this.readOnly) return;
 		this.markdown = next;
 		if (this.selected >= this.slideCountNow) this.selected = Math.max(0, this.slideCountNow - 1);
 		if (this.saveState !== 'conflict' && this.saveState !== 'saving') this.saveState = 'dirty';
@@ -258,7 +266,7 @@ export class EditorSession {
 	}
 
 	setMode(mode: EditorMode): void {
-		if (mode === this.mode) return;
+		if (this.readOnly || mode === this.mode) return;
 		this.mode = mode;
 		if (mode === 'markdown') this.scrollRequest = { offset: slideOffsets(this.parts)[this.selected] ?? 0, nonce: ++this.scrollNonce };
 		void this.flush();
@@ -267,6 +275,7 @@ export class EditorSession {
 	// -------------------------------------------------------------------------------- assets
 
 	async uploadImage(file: File): Promise<DeckAssetInfo> {
+		if (this.readOnly) throw new ApiError(403, 'DECK_FORBIDDEN', 'Read only.');
 		const body = new FormData();
 		body.append('file', file);
 		const info = await api<DeckAssetInfo>(`${this.base}/assets`, { method: 'POST', body });
@@ -277,6 +286,7 @@ export class EditorSession {
 	// ---------------------------------------------------------------------------------- save
 
 	private scheduleSave(delay: number): void {
+		if (this.readOnly) return;
 		clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => void this.flush(), delay);
 	}
@@ -284,6 +294,7 @@ export class EditorSession {
 	/** Saves now (if there is anything to save). Resolves when the server answered. */
 	async flush(): Promise<void> {
 		clearTimeout(this.saveTimer);
+		if (this.readOnly) return;
 		if (this.saving) {
 			await this.saving;
 			if (this.markdown === this.savedMarkdown || this.saveState === 'conflict') return;

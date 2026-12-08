@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { courseMoodleLine, formatCode } from './codes.js';
-import { accessOf, copyTargets, countdown, groupByYear, move, parseUnlocked, relativeTime, studentSummary } from './courses.js';
+import { accessOf, canRemoveTeacher, copyTargets, countdown, isSelf, sortTeachers, groupByYear, move, parseUnlocked, relativeTime, studentSummary } from './courses.js';
 import type { CourseListItem, CourseStudentState, CourseYearInfo } from './types.js';
 
 const year = (id: string, startsOn: string, archived: boolean): CourseYearInfo => ({ id, startsOn, endsOn: startsOn, archived });
@@ -90,5 +90,25 @@ describe('countdown', () => {
 	it('rounds a started second up and never goes negative', () => {
 		expect(countdown('2026-11-29T09:00:00.400Z', now)).toBe('0:01');
 		expect(countdown('2026-11-29T08:59:00Z', now)).toBe('0:00');
+	});
+});
+
+describe('course teachers', () => {
+	const roster = (email: string, name: string | null = null) => ({ email, name, source: 'roster' as const });
+	const invited = (email: string, name: string | null = null) => ({ email, name, source: 'invited' as const });
+
+	it('lists roster teachers first, then invited ones, each by name or email', () => {
+		const sorted = sortTeachers([invited('a@x.at', 'Anna'), roster('z@x.at', 'Zoe'), roster('m@x.at', 'Max'), invited('b@x.at')]);
+		expect(sorted.map((x) => x.email)).toEqual(['m@x.at', 'z@x.at', 'a@x.at', 'b@x.at']);
+	});
+	it('only lets invited teachers be removed, never in an archived course', () => {
+		expect(canRemoveTeacher(invited('a@x.at'), false)).toBe(true);
+		expect(canRemoveTeacher(roster('a@x.at'), false)).toBe(false);
+		expect(canRemoveTeacher(invited('a@x.at'), true)).toBe(false);
+	});
+	it('recognises the signed-in teacher regardless of case', () => {
+		expect(isSelf({ email: 'Anna@X.at' }, 'anna@x.at')).toBe(true);
+		expect(isSelf({ email: 'b@x.at' }, 'anna@x.at')).toBe(false);
+		expect(isSelf({ email: 'b@x.at' }, undefined)).toBe(false);
 	});
 });

@@ -12,9 +12,11 @@
 	import PreviewPanel from '#lib/components/editor/PreviewPanel.svelte';
 	import SlideRail from '#lib/components/editor/SlideRail.svelte';
 	import { EditorSession } from '#lib/editor/session.svelte.js';
+	import { api } from '#lib/api.js';
 	import { downloadDeck } from '#lib/deckDownload.js';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import { presentDeck } from '#lib/presentDeck.js';
+	import type { DeckSummary } from '#lib/types.js';
 
 	const session = new EditorSession(page.params.slug ?? '');
 
@@ -23,6 +25,7 @@
 	let presentError = $state<string | null>(null);
 	let addOpen = $state(false);
 	let addAt = $state(0);
+	let duplicating = $state(false);
 
 	const form = $derived(session.form);
 	const markdownSlide = $derived(session.form.type === 'markdown' || session.slideAsMarkdown);
@@ -84,6 +87,20 @@
 		}
 	}
 
+	/** Read-only deck: make the caller's own copy and open it in the editor. */
+	async function duplicateAndOpen() {
+		duplicating = true;
+		presentError = null;
+		try {
+			const copy = await api<DeckSummary>(`/teacher/decks/${encodeURIComponent(session.slug)}/duplicate`, { method: 'POST', body: {} });
+			// A full navigation: this page builds its session for one slug only.
+			window.location.assign(`/decks/${encodeURIComponent(copy.slug)}/edit`);
+		} catch (e) {
+			presentError = errorText(e, t.editor.readOnly.duplicateFailed);
+			duplicating = false;
+		}
+	}
+
 	async function present() {
 		presenting = true;
 		presentError = null;
@@ -107,20 +124,30 @@
 
 {#if session.loaded}
 	<div class="editor">
-		<EditorTopBar {session} {presenting} onpresent={present} ondownload={saveDownload} />
-		{#if presentError}<p class="banner t-body-s" role="alert">{presentError}</p>{/if}
-		<div class="body" class:wide={session.mode === 'markdown'}>
+		<div class="chrome">
+			<EditorTopBar {session} {presenting} onpresent={present} ondownload={saveDownload} />
+			{#if session.readOnly}
+				<div class="readonly t-body-m" role="status">
+					<span>{t.editor.readOnly.bar}</span>
+					<Button size="m" loading={duplicating} onclick={duplicateAndOpen}>{t.editor.readOnly.duplicate}</Button>
+				</div>
+			{/if}
+			{#if presentError}<p class="banner t-body-s" role="alert">{presentError}</p>{/if}
+		</div>
+		<div class="body" class:wide={session.mode === 'markdown'} class:readonly={session.readOnly}>
 			<SlideRail {session} onadd={openAdd} onenter={focusPanel} />
-			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-			<section class="panel" bind:this={panel} aria-label={t.editor.panel.label} onfocusout={() => session.unsaved && void session.flush()}>
-				{#if session.mode === 'markdown'}
-					<DeckMarkdownPanel {session} />
-				{:else if markdownSlide || form.type === 'markdown'}
-					<MarkdownSlidePanel {session} />
-				{:else}
-					<FormPanel {session} {form} />
-				{/if}
-			</section>
+			{#if !session.readOnly}
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<section class="panel" bind:this={panel} aria-label={t.editor.panel.label} onfocusout={() => session.unsaved && void session.flush()}>
+					{#if session.mode === 'markdown'}
+						<DeckMarkdownPanel {session} />
+					{:else if markdownSlide || form.type === 'markdown'}
+						<MarkdownSlidePanel {session} />
+					{:else}
+						<FormPanel {session} {form} />
+					{/if}
+				</section>
+			{/if}
 			<PreviewPanel {session} />
 		</div>
 	</div>
@@ -138,9 +165,19 @@
 <style>
 	.editor {
 		display: grid;
-		grid-template-rows: auto auto minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
 		height: 100vh;
 		overflow: hidden;
+	}
+	.readonly {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		padding: var(--space-2) var(--space-5);
+		background: var(--color-bg-selected);
+		color: var(--color-text-info);
+		font-weight: 600;
 	}
 	.banner {
 		margin: 0;
@@ -155,6 +192,9 @@
 	}
 	.body.wide {
 		grid-template-columns: 232px minmax(0, 1fr) minmax(320px, 36%);
+	}
+	.body.readonly {
+		grid-template-columns: 232px minmax(0, 1fr);
 	}
 	.panel {
 		min-height: 0;
@@ -176,6 +216,9 @@
 		}
 		.body > :global(aside) {
 			display: none;
+		}
+		.body.readonly > :global(aside) {
+			display: block;
 		}
 	}
 </style>

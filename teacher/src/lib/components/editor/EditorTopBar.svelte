@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { EditorSession } from '#lib/editor/session.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import Badge from '../Badge.svelte';
 	import Button from '../Button.svelte';
 	import Icon from '../Icon.svelte';
 	import Menu, { type MenuItem } from '../Menu.svelte';
@@ -46,6 +47,9 @@
 	</div>
 	<div class="grow"></div>
 
+	{#if session.readOnly}
+		<Badge>{t.editor.readOnly.badge}</Badge>
+	{:else}
 	<div class="history" role="group" aria-label="{t.editor.undo} / {t.editor.redo}">
 		<button type="button" disabled={!session.canUndo} aria-label={t.editor.undo} title={t.editor.undoTitle} onclick={() => session.undo()}>
 			<Icon name="undo" size={18} />
@@ -61,6 +65,8 @@
 		<button type="button" aria-pressed={session.mode === 'form'} onclick={() => session.setMode('form')}>{t.editor.mode.form}</button>
 		<button type="button" aria-pressed={session.mode === 'markdown'} onclick={() => session.setMode('markdown')}>{t.editor.mode.markdown}</button>
 	</div>
+
+	{/if}
 
 	<Button loading={presenting} onclick={onpresent}>
 		{t.common.present}

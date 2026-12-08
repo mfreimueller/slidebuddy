@@ -5,10 +5,12 @@
 	import Button from '#lib/components/Button.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import DeckFormDialog from '#lib/components/decks/DeckFormDialog.svelte';
+	import DeckMembersDialog from '#lib/components/decks/DeckMembersDialog.svelte';
 	import DeckHistoryDialog from '#lib/components/decks/DeckHistoryDialog.svelte';
 	import DeckRow from '#lib/components/decks/DeckRow.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { accessCounts, DECK_FILTERS, filterByAccess, type DeckFilter } from '#lib/deckAccess.js';
 	import { groupDecks, topFolder, topFolders } from '#lib/decks.js';
 	import { downloadAllDecks, downloadDeck } from '#lib/deckDownload.js';
 	import { presentDeck } from '#lib/presentDeck.js';
@@ -21,19 +23,23 @@
 	let actionError = $state<string | null>(null);
 	let query = $state('');
 	let folder = $state<string | null>(null);
+	let access = $state<DeckFilter>('all');
 
 	let formOpen = $state(false);
 	let formMode = $state<'new' | 'rename' | 'folder'>('new');
 	let formDeck = $state<DeckSummary | null>(null);
 	let historyOpen = $state(false);
 	let historyDeck = $state<DeckSummary | null>(null);
+	let membersOpen = $state(false);
+	let membersDeck = $state<DeckSummary | null>(null);
 	let deleteOpen = $state(false);
 	let deleteDeck = $state<DeckSummary | null>(null);
 	let deleting = $state(false);
 	let deleteError = $state<string | null>(null);
 
 	const folders = $derived(topFolders(listing?.decks ?? []));
-	const visible = $derived((listing?.decks ?? []).filter((d) => folder === null || topFolder(d) === folder));
+	const counts = $derived(accessCounts(listing?.decks ?? []));
+	const visible = $derived(filterByAccess(listing?.decks ?? [], access).filter((d) => folder === null || topFolder(d) === folder));
 	const groups = $derived(groupDecks(visible, query));
 	const liveByDeck = $derived(new Map(running.map((p) => [p.deckSlug, p])));
 
@@ -131,6 +137,13 @@
 				<span class="sr">{t.decks.searchLabel}</span>
 				<input type="search" bind:value={query} placeholder={t.decks.searchPlaceholder} />
 			</label>
+			{#if counts.owner < counts.all || access !== 'all'}
+				<div class="chips" role="group" aria-label={t.decks.access.filterLabel}>
+					{#each DECK_FILTERS as f (f)}
+						<button type="button" aria-pressed={access === f} onclick={() => (access = f)}>{t.decks.access[f]}</button>
+					{/each}
+				</div>
+			{/if}
 			{#if folders.length > 1}
 				<div class="chips" role="group" aria-label={t.decks.folderFilter}>
 					<button type="button" aria-pressed={folder === null} onclick={() => (folder = null)}>{t.decks.allFolders}</button>
@@ -158,6 +171,10 @@
 								historyDeck = deck;
 								historyOpen = true;
 							}}
+							onmembers={() => {
+								membersDeck = deck;
+								membersOpen = true;
+							}}
 							ondownload={(kind) => save(downloadDeck(deck.slug, kind))}
 							ondelete={() => {
 								deleteDeck = deck;
@@ -169,7 +186,7 @@
 				</ul>
 			</section>
 		{:else}
-			<p class="t-body-m muted">{t.decks.noMatch}</p>
+			<p class="t-body-m muted">{query.trim() === '' && access !== 'all' ? t.decks.access.emptyFilter : t.decks.noMatch}</p>
 		{/each}
 	{/if}
 	<p class="t-body-s footnote">{t.decks.footnote}</p>
@@ -179,6 +196,7 @@
 
 <DeckFormDialog bind:open={formOpen} mode={formMode} deck={formDeck} defaultFolder={formMode === 'new' && folder ? folder : ''} ondone={load} />
 <DeckHistoryDialog bind:open={historyOpen} deck={historyDeck ? (listing?.decks.find((d) => d.slug === historyDeck?.slug) ?? historyDeck) : null} ondone={load} />
+<DeckMembersDialog bind:open={membersOpen} deck={membersDeck} ondone={load} />
 <ConfirmDialog
 	bind:open={deleteOpen}
 	title={t.decks.deleteTitle}

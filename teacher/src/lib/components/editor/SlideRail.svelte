@@ -59,6 +59,7 @@
 	}
 
 	function openMenuFor(i: number) {
+		if (session.readOnly) return;
 		const r = buttons[i]?.getBoundingClientRect();
 		session.selectSlide(i, { scroll: session.mode === 'markdown' });
 		menu = { index: i, pos: { x: (r?.right ?? 0) - 8, y: (r?.top ?? 0) + 8 } };
@@ -100,7 +101,7 @@
 				class:dragging={dragFrom === i}
 				class:before={dragFrom !== null && dropAt === i}
 				class:after={dragFrom !== null && dropAt === i + 1 && i === session.slideCountNow - 1}
-				draggable="true"
+				draggable={!session.readOnly}
 				ondragstart={(e) => {
 					dragFrom = i;
 					e.dataTransfer?.setData('text/plain', String(i));
@@ -109,6 +110,7 @@
 				ondragend={() => (dragFrom = dropAt = null)}
 				ondragover={(e) => onDragOver(e, i)}
 				oncontextmenu={(e) => {
+					if (session.readOnly) return;
 					e.preventDefault();
 					session.selectSlide(i, { scroll: session.mode === 'markdown' });
 					menu = { index: i, pos: { x: e.clientX, y: e.clientY } };
@@ -133,7 +135,7 @@
 				{#if session.errorSlides.has(i + 1)}
 					<span class="err" role="img" aria-label={t.editor.rail.hasError} title={t.editor.rail.hasError}>!</span>
 				{/if}
-				{#if selected}
+				{#if selected && !session.readOnly}
 					<button type="button" class="more" aria-label={t.editor.rail.menu} aria-haspopup="menu" onclick={() => openMenuFor(i)}>
 						<Icon name="more" size={16} />
 					</button>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { deckActions } from '#lib/deckAccess.js';
 	import { DeckVersions } from '#lib/deckVersions.svelte.js';
 	import { formatDateTime, t } from '#lib/i18n/index.svelte.js';
 	import type { DeckSummary } from '#lib/types.js';
@@ -20,6 +21,8 @@
 	const uid = $props.id();
 
 	const slug = $derived(deck?.slug ?? null);
+	/** Restoring changes the deck, so it needs edit access; with `use` the history is view-only. */
+	const canRestore = $derived(deck ? deckActions(deck.access).restore : false);
 
 	// One model per opening. It reads the deck's revision when restoring, so a reloaded deck list is picked up
 	// without resetting the selection (the effect depends on `open` and the slug only).
@@ -101,7 +104,9 @@
 					<!-- Plain text only: the Markdown is never rendered as HTML. -->
 					<label class="t-label-s" for="{uid}-md">{t.decks.versions.markdownLabel}</label>
 					<textarea id="{uid}-md" readonly rows="14" value={model.detail.markdown}></textarea>
-					{#if confirming && selected}
+					{#if !canRestore}
+						<!-- view only -->
+					{:else if confirming && selected}
 						<p class="t-body-m"><strong>{t.decks.versions.restoreConfirm(formatDateTime(selected.savedAt))}</strong></p>
 						<div class="actions" use:focusFirst>
 							<Button variant="secondary" onclick={() => setConfirming(false)}>{t.common.cancel}</Button>

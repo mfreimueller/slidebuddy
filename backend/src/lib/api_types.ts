@@ -5,6 +5,7 @@ import type { Exercise } from './exercises.js';
 import type { SlideKind } from './decks/parse.js';
 import type { ParticipantView } from './participants.js';
 import type { RunPhase } from './answers.js';
+import type { DeckAccess } from './deck_access.js';
 import type { DeckAssetInfo, DeckSourceInfo, DeckSummary, DeckVersionInfo, DeckVia, SaveSourceResult } from './decks/store.js';
 import type { SlideError, SlidePreview } from './decks/preview.js';
 
@@ -399,7 +400,7 @@ export interface NameSigninResponse {
 // ---- Deck editing (teacher, docs/spec-deck-editor.md §4) ----
 
 /** GET /api/teacher/decks/:slug/source */
-export type DeckSourceResponse = DeckSourceInfo;
+export type DeckSourceResponse = DeckSourceInfo & { access: DeckAccess };
 /** PUT /api/teacher/decks/:slug/source body. */
 export interface SaveDeckSourceRequest {
   markdown: string;

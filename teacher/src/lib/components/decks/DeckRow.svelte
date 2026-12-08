@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { deckActions } from '#lib/deckAccess.js';
 	import { relativeTime } from '#lib/decks.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { DeckSummary, PresentationListItem } from '#lib/types.js';
@@ -16,21 +17,26 @@
 		onrename: () => void;
 		onfolder: () => void;
 		onhistory: () => void;
+		onmembers: () => void;
 		ondownload: (kind: 'md' | 'zip') => void;
 		ondelete: () => void;
 	}
-	let { deck, live, starting, onpresent, onduplicate, onrename, onfolder, onhistory, ondownload, ondelete }: Props = $props();
+	let { deck, live, starting, onpresent, onduplicate, onrename, onfolder, onhistory, onmembers, ondownload, ondelete }: Props = $props();
 
 	let menuOpen = $state(false);
 	let menuPos = $state({ x: 0, y: 0 });
+	const can = $derived(deckActions(deck.access));
 	const items = $derived<MenuItem[]>([
 		{ label: t.decks.duplicate, onselect: onduplicate },
-		{ label: t.decks.rename, onselect: onrename },
-		{ label: t.decks.changeFolder, onselect: onfolder },
+		...(can.rename ? [{ label: t.decks.rename, onselect: onrename }] : []),
+		...(can.changeFolder ? [{ label: t.decks.changeFolder, onselect: onfolder }] : []),
 		{ label: t.decks.versions.menu, onselect: onhistory },
+		...(can.viewMembers
+			? [{ label: can.manageMembers ? t.decks.members.menuOwner : t.decks.members.menuEditor, onselect: onmembers }]
+			: []),
 		{ label: t.decks.downloadMd, onselect: () => ondownload('md') },
 		{ label: t.decks.downloadZip, onselect: () => ondownload('zip') },
-		{ label: t.decks.delete, danger: true, onselect: ondelete }
+		...(can.delete ? [{ label: t.decks.delete, danger: true, onselect: ondelete }] : [])
 	]);
 
 	function toggle(e: MouseEvent) {
@@ -52,9 +58,13 @@
 
 <li class="deck" class:broken={!!deck.error}>
 	<div class="info">
-		<h3 class="t-label-l"><a href="/decks/{deck.slug}/edit">{deck.title}</a></h3>
+		<div class="heading">
+			<h3 class="t-label-l"><a href="/decks/{deck.slug}/edit">{deck.title}</a></h3>
+			<Badge tone={deck.access === 'use' ? 'neutral' : 'info'}>{t.decks.access.badge[deck.access]}</Badge>
+		</div>
 		<p class="t-body-s meta">
 			{folderName}
+			{#if deck.access !== 'owner' && deck.owner}· {t.decks.access.ownedBy(deck.owner)}{/if}
 			{#if deck.slideCount === 0}· {t.decks.notLoaded}
 			{:else}· {t.common.slides(deck.slideCount)}{#if deck.exerciseSlideCount > 0} · {t.common.exerciseSlides(deck.exerciseSlideCount)}{/if}{/if}
 			· {edited}
@@ -70,7 +80,7 @@
 		{:else}
 			<Button variant="ghost" href="/decks/{deck.slug}/print">{t.decks.pdf}</Button>
 		{/if}
-		<Button variant="secondary" href="/decks/{deck.slug}/edit">{t.decks.edit}</Button>
+		<Button variant="secondary" href="/decks/{deck.slug}/edit">{can.edit ? t.decks.edit : t.decks.access.view}</Button>
 		{#if !unloadable}
 			{#if live}
 				<Badge tone="live" dot>{t.common.presentingNow}</Badge>
@@ -105,6 +115,12 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
+	}
+	.heading {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
 	}
 	h3 a {
 		color: inherit;

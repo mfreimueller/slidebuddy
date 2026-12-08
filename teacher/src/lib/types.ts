@@ -69,6 +69,8 @@ export interface DeckSourceResponse {
 	updatedAt: string;
 	updatedBy: string | null;
 	updatedVia: DeckVia;
+	/** What the signed-in teacher may do with the deck. */
+	access: DeckSummary['access'];
 	error?: DeckParseError;
 }
 
@@ -364,4 +366,20 @@ export interface NameSigninRequest {
 export interface NameSigninRequestsResponse {
 	until: string | null;
 	requests: NameSigninRequest[];
+}
+
+/** GET /teacher/decks/:slug/members */
+export interface DeckMember {
+	teacherId: number;
+	email: string;
+	name: string;
+	role: 'owner' | 'editor';
+}
+
+/** GET /courses/:id/teachers */
+export interface CourseTeacher {
+	email: string;
+	name: string | null;
+	/** `roster` teachers come from the master data and cannot be removed here. */
+	source: 'roster' | 'invited';
 }

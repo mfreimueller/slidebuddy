@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { AppError } from '../errors.js';
-import type { DeckPrintResponse, RenderSlideResponse } from '../lib/api_types.js';
+import type { DeckPrintResponse, DeckSourceResponse, RenderSlideResponse } from '../lib/api_types.js';
 import { getDb } from '../db/connection.js';
 import { isArchived } from '../lib/courses.js';
 import { atLeast, deckAccessMap, requireDeckAccess, type DeckAccess } from '../lib/deck_access.js';
@@ -68,8 +68,8 @@ const markdownLimit = limitBody(2 * MAX_MARKDOWN_BYTES);
 const assetLimit = limitBody(MAX_ASSET_BYTES + 1024 * 1024);
 
 teacherDeckRoutes.get('/:slug/source', async (c) => {
-  await requireAccess(c, c.req.param('slug'), 'use');
-  return c.json(deckOr404(await getDeckStore().getSource(c.req.param('slug'))));
+  const info = await requireAccess(c, c.req.param('slug'), 'use');
+  return c.json({ ...deckOr404(await getDeckStore().getSource(c.req.param('slug'))), access: info.access } satisfies DeckSourceResponse);
 });
 
 teacherDeckRoutes.put('/:slug/source', markdownLimit, async (c) => {

@@ -34,7 +34,7 @@ function setup(overrides: Partial<Record<string, unknown>> = {}) {
 	calls.length = 0;
 	handler = (path, method, body) => {
 		if (path.endsWith('/source') && method === 'GET')
-			return { slug: 'd', folder: 'F', title: 'T', markdown: DECK, revision: 3, assets: [], updatedAt: '', updatedBy: null, ...overrides };
+			return { slug: 'd', folder: 'F', title: 'T', markdown: DECK, revision: 3, assets: [], updatedAt: '', updatedBy: null, access: 'edit', ...overrides };
 		if (path.endsWith('/source') && method === 'PUT')
 			return { revision: (body as { revision: number }).revision + 1, title: 'T', slideCount: 3, exerciseSlideCount: 0 };
 		if (path.endsWith('/render'))
@@ -213,5 +213,38 @@ describe('EditorSession', () => {
 		expect(s.saveState).toBe('error');
 		expect(s.saveProblem?.kind).toBe('network');
 		expect(s.unsaved).toBe(true);
+	});
+
+	describe('access', () => {
+		it('is read-only for `use` and takes the access from the source', async () => {
+			const s = setup({ access: 'use' });
+			await s.load();
+			expect(s.access).toBe('use');
+			expect(s.readOnly).toBe(true);
+		});
+
+		it('never changes or saves the deck', async () => {
+			const s = setup({ access: 'use' });
+			await s.load();
+			s.selectSlide(0);
+			const form = s.form;
+			if (form.type !== 'title') throw new Error('title expected');
+			s.setForm({ ...form, title: 'Neu' });
+			s.setMarkdown('# x');
+			s.undo();
+			await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS * 3);
+			await s.flush();
+			expect(s.markdown).toBe(DECK);
+			expect(s.unsaved).toBe(false);
+			expect(puts()).toHaveLength(0);
+		});
+
+		it('is editable for an editor and the owner', async () => {
+			for (const access of ['edit', 'owner']) {
+				const s = setup({ access });
+				await s.load();
+				expect(s.readOnly).toBe(false);
+			}
+		});
 	});
 });
