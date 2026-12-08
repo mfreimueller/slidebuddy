@@ -333,6 +333,8 @@ export interface CourseDetailResponse {
 	nameSigninUntil: string | null;
 	/** Must the teacher approve each sign-in by name? Off by default. */
 	nameSigninApproval: boolean;
+	/** Do students see the slide the teacher is on in the live view? Off by default. */
+	liveShowCurrent: boolean;
 	teachers: string[];
 	students: CourseStudentState[];
 	livePresentationId: number | null;

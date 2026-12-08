@@ -4,6 +4,7 @@
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import Button from '../Button.svelte';
 	import Dialog from '../Dialog.svelte';
+	import LiveCurrentToggle from './LiveCurrentToggle.svelte';
 	import NameSigninToggle from './NameSigninToggle.svelte';
 	import type { CourseCodeResponse } from '#lib/types.js';
 
@@ -13,11 +14,12 @@
 		code: string;
 		nameSigninUntil: string | null;
 		nameSigninApproval: boolean;
+		liveShowCurrent: boolean;
 		archived: boolean;
 		/** Called after a sign-in request was approved. */
 		onapproved?: () => void;
 	}
-	let { courseId, courseName, code = $bindable(), nameSigninUntil = $bindable(), nameSigninApproval = $bindable(), archived, onapproved }: Props = $props();
+	let { courseId, courseName, code = $bindable(), nameSigninUntil = $bindable(), nameSigninApproval = $bindable(), liveShowCurrent = $bindable(), archived, onapproved }: Props = $props();
 
 	let copied = $state(false);
 	let confirmOpen = $state(false);
@@ -61,6 +63,7 @@
 	{#if error}<p class="t-body-s err" role="alert">{error}</p>{/if}
 	<p class="t-body-s muted">{t.courseCode.rotateNote}</p>
 	<NameSigninToggle {courseId} bind:until={nameSigninUntil} bind:approval={nameSigninApproval} {archived} {onapproved} />
+	<LiveCurrentToggle {courseId} bind:enabled={liveShowCurrent} {archived} />
 </aside>
 
 <Dialog bind:open={confirmOpen} title={t.courseCode.confirmTitle} width={440}>

@@ -266,6 +266,15 @@ session valid **and** email in `roster.course(id).students` **and** no `course_b
 deleted. Failures: 401 (no/expired session → sign in again), 403 `REVOKED`, 404 (course unknown or not
 the student's — indistinguishable).
 
+### Live: students see the current slide (per course)
+
+`PUT /api/courses/:id/live/show-current { enabled: boolean }` → 204 (course teachers only, archived courses 409,
+non-boolean 400), stored as `course_codes.live_show_current`, **off by default**; the course detail carries
+`liveShowCurrent`. Off: students see slide n only once the teacher moves on. On: in the live view they also see
+the slide the teacher is on (plain slides; an exercise still only while its run is open, dashboards never). Read
+at request time, so a change applies on the students' next poll. Review and the unlock after the session are
+unchanged. Spec: `docs/spec-self-study-and-live-current.md` §2.
+
 ## 6. What students see
 
 `GET /api/student/me` → `{ email, name, courses: [{ id, name, schoolYearId, archived, live: boolean }] }`

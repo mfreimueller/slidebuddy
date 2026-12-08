@@ -45,6 +45,7 @@ import {
   type Presentation,
 } from '../lib/presentations.js';
 import { createReviewCode } from '../lib/review_codes.js';
+import { liveShowCurrent } from '../lib/name_signin.js';
 import { visibleSlides } from '../lib/visibility.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
@@ -137,6 +138,7 @@ async function presentationState(db: SQLInstance, p: Presentation, deck: Rendere
       mode: 'live',
       maxReached: p.maxReached,
       runningSlide: runningSlideOf(p, runs),
+      showCurrent: await liveShowCurrent(db, p.courseId),
     }),
     participants: await listParticipants(db, p.id),
     joinLocked: p.joinLocked,

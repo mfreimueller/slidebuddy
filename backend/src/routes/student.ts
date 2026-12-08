@@ -23,7 +23,7 @@ import { getDeckStore, presentationDeck } from '../lib/decks/store.js';
 import type { Exercise } from '../lib/exercises.js';
 import { answerSchema, grade, parsonsLines, publicView } from '../lib/grading.js';
 import { clientIp, parseJson } from '../lib/http.js';
-import { listNameSignin, nameSigninStatus, nameSigninUntil, requestNameSignin } from '../lib/name_signin.js';
+import { listNameSignin, liveShowCurrent, nameSigninStatus, nameSigninUntil, requestNameSignin } from '../lib/name_signin.js';
 import { hit } from '../lib/rate_limit.js';
 import { cleanName, heartbeat, initials, joinPresentation } from '../lib/participants.js';
 import { findByLiveCode, type Presentation } from '../lib/presentations.js';
@@ -214,7 +214,7 @@ studentRoutes.get('/p/:code/state', async (c) => {
     title: deck.title,
     slideCount: deck.slides.length,
     kinds,
-    visible: visibleSlides(kinds, { mode: 'live', maxReached: p.maxReached, runningSlide: runningSlideOf(p, runs) }),
+    visible: visibleSlides(kinds, { mode: 'live', maxReached: p.maxReached, runningSlide: runningSlideOf(p, runs), showCurrent: await liveShowCurrent(db, p.courseId) }),
     projectorSlide: p.currentSlide,
     running: open ? { slide: open.slide, phase: 'open' } : null,
     status: 'live',
@@ -264,7 +264,7 @@ studentRoutes.get('/p/:code/slides/:i', async (c) => {
 
   const runs = await runsForPresentation(db, p.id);
   const kinds = deck.slides.map((s) => s.kind);
-  const ctx = { mode: 'live', maxReached: p.maxReached, runningSlide: runningSlideOf(p, runs) } as const;
+  const ctx = { mode: 'live', maxReached: p.maxReached, runningSlide: runningSlideOf(p, runs), showCurrent: await liveShowCurrent(db, p.courseId) } as const;
   if (!isSlideVisible(kinds, ctx, i)) throw new AppError(403, 'SLIDE_LOCKED', 'This slide is not unlocked yet.');
 
   const body: StudentSlideResponse = { index: slide.index, kind: slide.kind, html: slide.html };

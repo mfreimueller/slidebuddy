@@ -5,10 +5,11 @@ import { isSlideVisible, visibleSlides, type VisibilityContext } from '../src/li
 // 1 slide, 2 slide, 3 slide, 4 exercise, 5 dashboard, 6 slide, 7 exercise, 8 dashboard, 9 slide
 const kinds: SlideKind[] = ['slide', 'slide', 'slide', 'exercise', 'dashboard', 'slide', 'exercise', 'dashboard', 'slide'];
 
-const live = (maxReached: number, runningSlide: number | null = null): VisibilityContext => ({
+const live = (maxReached: number, runningSlide: number | null = null, showCurrent = false): VisibilityContext => ({
   mode: 'live',
   maxReached,
   runningSlide,
+  showCurrent,
 });
 const review = (maxSlide: number): VisibilityContext => ({ mode: 'review', maxSlide });
 
@@ -26,6 +27,13 @@ describe('visibleSlides', () => {
     ['live: running exercise on the later slide', live(7, 7), [1, 2, 3, 4, 6, 7]],
     ['live: maxReached stays after going back (caller keeps max)', live(7), [1, 2, 3, 4, 6]],
     ['live: nothing reached yet still shows slide 1', live(0), [1]],
+    ['live+showCurrent: teacher on slide 1 -> slide 1', live(1, null, true), [1]],
+    ['live+showCurrent: teacher on slide 3 -> 1-3', live(3, null, true), [1, 2, 3]],
+    ['live+showCurrent: exercise at maxReached stays hidden until it runs', live(4, null, true), [1, 2, 3]],
+    ['live+showCurrent: running exercise at maxReached is visible', live(4, 4, true), [1, 2, 3, 4]],
+    ['live+showCurrent: dashboard at maxReached never', live(5, null, true), [1, 2, 3, 4]],
+    ['live+showCurrent: plain slide after exercise and dashboard', live(6, null, true), [1, 2, 3, 4, 6]],
+    ['live+showCurrent off: slide at maxReached stays hidden', live(3, null, false), [1, 2]],
     ['review: range up to 3', review(3), [1, 2, 3]],
     ['review: exercises and dashboards stay hidden', review(9), [1, 2, 3, 6, 9]],
     ['review: range ending on an exercise slide', review(4), [1, 2, 3]],
@@ -37,7 +45,7 @@ describe('visibleSlides', () => {
   });
 
   it('never shows a dashboard slide, whatever the context', () => {
-    for (const ctx of [live(9, 5), live(9, 8), live(99), review(99)]) {
+    for (const ctx of [live(9, 5), live(9, 8), live(99), live(99, 5, true), live(8, 8, true), review(99)]) {
       const v = visibleSlides(kinds, ctx);
       expect(v).not.toContain(5);
       expect(v).not.toContain(8);

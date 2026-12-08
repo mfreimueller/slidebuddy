@@ -34,6 +34,8 @@ import {
   declineNameRequest,
   listNameRequests,
   nameSigninApproval,
+  liveShowCurrent,
+  setLiveShowCurrent,
   nameSigninUntil,
   openNameSignin,
   setNameSigninApproval,
@@ -180,6 +182,7 @@ courseRoutes.get('/:id', async (c) => {
     code,
     nameSigninUntil: (await nameSigninUntil(db, course.id))?.toISOString() ?? null,
     nameSigninApproval: await nameSigninApproval(db, course.id),
+    liveShowCurrent: await liveShowCurrent(db, course.id),
     teachers: await allTeacherEmails(db, course),
     students,
     livePresentationId: (await findLiveForCourse(db, course.id))?.id ?? null,
@@ -233,6 +236,14 @@ courseRoutes.put('/:id/name-signin/approval', async (c) => {
   const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
   const { required } = await parseJson(c, z.object({ required: z.boolean() }));
   await setNameSigninApproval(getDb(), course.id, required);
+  return c.body(null, 204);
+});
+
+// Do students see the slide the teacher is on in the live view? Off by default.
+courseRoutes.put('/:id/live/show-current', async (c) => {
+  const course = await requireWritableCourse(c.get('teacher').email, c.req.param('id'));
+  const { enabled } = await parseJson(c, z.object({ enabled: z.boolean() }));
+  await setLiveShowCurrent(getDb(), course.id, enabled);
   return c.body(null, 204);
 });
 

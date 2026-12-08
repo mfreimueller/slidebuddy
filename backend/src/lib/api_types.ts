@@ -393,6 +393,8 @@ export interface CourseDetailResponse {
   nameSigninUntil: string | null;
   /** Must the teacher approve each sign-in by name? Off by default. */
   nameSigninApproval: boolean;
+  /** Do students see the slide the teacher is on in the live view? Off by default. */
+  liveShowCurrent: boolean;
   /** Archived year whose decks could not be pinned to a commit: they may change under the course. */
   pinWarning: boolean;
 }

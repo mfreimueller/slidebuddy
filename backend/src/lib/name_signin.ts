@@ -49,6 +49,21 @@ export async function setNameSigninApproval(db: SQLInstance, courseId: string, r
   await db`UPDATE course_codes SET name_signin_approval = ${required} WHERE course_id = ${courseId}`;
 }
 
+/** Teacher switch: do students see the slide the teacher is on in the live view? Off by default. */
+export async function setLiveShowCurrent(db: SQLInstance, courseId: string, enabled: boolean): Promise<void> {
+  await getOrCreateCourseCode(db, courseId);
+  await db`UPDATE course_codes SET live_show_current = ${enabled} WHERE course_id = ${courseId}`;
+  // Students and the presenter view poll by rev; a change must reach them on the next poll.
+  await db`UPDATE presentations SET rev = rev + 1 WHERE course_id = ${courseId} AND status = 'live'`;
+}
+
+/** Read at request time; presentations without a course (null) never show the current slide. */
+export async function liveShowCurrent(db: SQLInstance, courseId: string | null): Promise<boolean> {
+  if (!courseId) return false;
+  const rows = await db<{ v: number | boolean }[]>`SELECT live_show_current AS v FROM course_codes WHERE course_id = ${courseId}`;
+  return !!rows[0]?.v;
+}
+
 export async function nameSigninApproval(db: SQLInstance, courseId: string): Promise<boolean> {
   const rows = await db<{ approval: number | boolean }[]>`
     SELECT name_signin_approval AS approval FROM course_codes WHERE course_id = ${courseId}

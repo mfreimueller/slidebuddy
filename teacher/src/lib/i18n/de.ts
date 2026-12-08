@@ -777,6 +777,11 @@ export const de = {
 		confirmAfter: 'wird sofort ungültig. Schüler:innen, die schon angemeldet sind, bleiben angemeldet. Poste den neuen Code in Moodle.',
 		createNew: 'Neuen Code erstellen'
 	},
+	liveCurrent: {
+		label: 'Schüler:innen sehen die aktuelle Folie',
+		hint: 'Aus: Schüler:innen sehen eine Folie, sobald du weitergehst. Ein: Schüler:innen sehen die Folie, auf der du gerade bist.',
+		failed: 'Die Einstellung konnte nicht geändert werden.'
+	},
 	nameSignin: {
 		openUntil: (time: string) => `Anmeldung per Name offen bis ${time}`,
 		stop: 'Beenden',

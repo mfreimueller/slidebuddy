@@ -8,6 +8,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
+	import LiveCurrentToggle from '#lib/components/course/LiveCurrentToggle.svelte';
 	import NameSigninToggle from '#lib/components/course/NameSigninToggle.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -252,6 +253,7 @@
 			{#if ps.course}
 				<section class="card">
 					<NameSigninToggle courseId={ps.course.id} plain />
+					<LiveCurrentToggle courseId={ps.course.id} plain />
 				</section>
 			{/if}
 

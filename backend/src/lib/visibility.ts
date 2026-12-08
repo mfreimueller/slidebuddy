@@ -10,6 +10,8 @@ export type VisibilityContext =
       maxReached: number;
       /** Slide of the exercise that is currently open, if any. */
       runningSlide: number | null;
+      /** Course switch: students also see the slide the teacher is on (plain slides only). */
+      showCurrent: boolean;
     }
   | {
       mode: 'review';
@@ -36,7 +38,9 @@ export function visibleSlides(kinds: readonly SlideKind[], ctx: VisibilityContex
     // Once the teacher has reached the last slide there is nothing left to read ahead to, so
     // that slide opens too (plain slides only; exercises and dashboards keep their own rules).
     const lastReached = kind === 'slide' && i === kinds.length && ctx.maxReached >= kinds.length;
-    if (i === 1 || i < ctx.maxReached || i === ctx.runningSlide || lastReached) out.push(i);
+    // With the course switch `showCurrent`, a plain slide opens at `i <= maxReached`.
+    const current = ctx.showCurrent && kind === 'slide' && i <= ctx.maxReached;
+    if (i === 1 || i < ctx.maxReached || i === ctx.runningSlide || lastReached || current) out.push(i);
   });
   return out;
 }

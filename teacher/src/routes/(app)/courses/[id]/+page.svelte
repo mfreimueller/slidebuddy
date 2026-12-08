@@ -97,6 +97,7 @@
 				bind:code={course.code}
 				bind:nameSigninUntil={course.nameSigninUntil}
 				bind:nameSigninApproval={course.nameSigninApproval}
+				bind:liveShowCurrent={course.liveShowCurrent}
 				{archived}
 				onapproved={load}
 			/>

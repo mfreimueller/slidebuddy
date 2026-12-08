@@ -773,6 +773,11 @@ export const en: Messages = {
 		confirmAfter: 'stops working right away. Students who are already signed in stay signed in. Post the new code in Moodle.',
 		createNew: 'Create new code'
 	},
+	liveCurrent: {
+		label: 'Students see the current slide',
+		hint: 'Off: students see a slide once you move on. On: students see the slide you are on.',
+		failed: 'Could not change the setting.'
+	},
 	nameSignin: {
 		openUntil: (time) => `Sign-in by name open until ${time}`,
 		stop: 'Stop',
