@@ -6,11 +6,12 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { plainSlides } from '#lib/reviewSlides.js';
 	import Button from './Button.svelte';
 
 	interface Props {
 		title: string;
-		decks: { css: string; slides: { index: number; html: string }[] }[];
+		decks: { css: string; slides: { index: number; kind?: 'slide' | 'exercise'; html: string }[] }[];
 		backHref: string;
 	}
 	let { title, decks, backHref }: Props = $props();
@@ -62,7 +63,7 @@
 <div class="pages" data-ready={ready}>
 	<!-- The .page elements stay direct siblings: `.page:last-child` is the end of the whole document. -->
 	{#each decks as d, n (n)}
-		{#each d.slides as s (s.index)}
+		{#each plainSlides(d.slides) as s (s.index)}
 			<div class="page"><div class="marpit deck-{n}">{@html withApiOrigin(s.html)}</div></div>
 		{/each}
 	{/each}

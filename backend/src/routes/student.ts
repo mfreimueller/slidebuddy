@@ -5,7 +5,6 @@ import { AppError } from '../errors.js';
 import { normaliseCode } from '../lib/access_code.js';
 import { findOpenRun, ownAnswerCount, ownAnswers, runsForPresentation, upsertAnswers } from '../lib/answers.js';
 import type {
-  ExerciseSolution,
   JoinResponse,
   LookupResponse,
   NameSigninListResponse,
@@ -20,8 +19,7 @@ import type {
 import { assertNotGuessing, codeNotFound } from '../lib/code_guess.js';
 import type { RenderedDeck } from '../lib/decks/parse.js';
 import { getDeckStore, presentationDeck } from '../lib/decks/store.js';
-import type { Exercise } from '../lib/exercises.js';
-import { answerSchema, grade, parsonsLines, publicView } from '../lib/grading.js';
+import { answerSchema, grade, publicView, solutionOf } from '../lib/grading.js';
 import { clientIp, parseJson } from '../lib/http.js';
 import { listNameSignin, liveShowCurrent, nameSigninStatus, nameSigninUntil, requestNameSignin } from '../lib/name_signin.js';
 import { hit } from '../lib/rate_limit.js';
@@ -230,28 +228,6 @@ studentRoutes.get('/p/:code/deck-css', async (c) => {
   // The client passes ?v=<deckVersion>, so a given URL never changes content. The server never reads it.
   return c.body(deck.css, 200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
 });
-
-/** Public ids of the solution lines, in solution order, for the parsons board. */
-function solutionOf(ex: Exercise, seed: number): ExerciseSolution | null {
-  switch (ex.type) {
-    case 'open':
-      return null;
-    case 'mc':
-      return { type: 'mc', correctIndex: ex.correctIndex };
-    case 'text':
-      return { type: 'text', accepted: ex.accepted };
-    case 'parsons': {
-      const lines = parsonsLines(ex, seed);
-      const used = new Set<string>();
-      const order = ex.solution.map((want) => {
-        const hit = lines.find((l) => !used.has(l.id) && l.code === want.code && l.indent === want.indent)!;
-        used.add(hit.id);
-        return hit.id;
-      });
-      return { type: 'parsons', order };
-    }
-  }
-}
 
 studentRoutes.get('/p/:code/slides/:i', async (c) => {
   const db = getDb();

@@ -20,6 +20,7 @@ import { hit } from '../lib/rate_limit.js';
 import { findLiveForCourse } from '../lib/presentations.js';
 import { getRoster, type Course } from '../lib/roster/index.js';
 import { refreshRoster, requireCourseAccess } from '../lib/student_auth.js';
+import { reviewSlide, reviewSlides } from '../lib/review_slides.js';
 import { isSlideVisible, visibleSlides } from '../lib/visibility.js';
 import { studentSessionAuth, type StudentSessionVariables } from '../middleware/student_session.js';
 
@@ -103,9 +104,9 @@ studentCourseRoutes.get('/courses/:id', async (c) => {
       title: served.deck.title,
       unlockedTo: r.unlockedTo,
       slideCount: kinds.length,
-      // Openable slides only: no exercises, no dashboards (unlockedTo and slideCount keep counting them).
-      openSlides: visibleSlides(kinds, reviewContext(r)).length,
-      totalOpenSlides: visibleSlides(kinds, { mode: 'review', maxSlide: kinds.length }).length,
+      // Plain slides only (what a PDF contains): review also lists exercises, but they are not counted here.
+      openSlides: visibleSlides(kinds, reviewContext(r)).filter((i) => kinds[i - 1] === 'slide').length,
+      totalOpenSlides: visibleSlides(kinds, { mode: 'review', maxSlide: kinds.length }).filter((i) => kinds[i - 1] === 'slide').length,
     });
   }
   const liveDeck = running ? await store.getDeck(running.deckSlug) : null;
@@ -169,16 +170,18 @@ async function reviewable(c: Context<{ Variables: StudentSessionVariables }>): P
   return { row, ...served };
 }
 
+const reviewKey = (c: Context<{ Variables: StudentSessionVariables }>, row: CourseDeckRow): string =>
+  `review:course:${c.req.param('id') ?? ''}:${row.deckSlug}`;
+
 const reviewContext = (row: CourseDeckRow) => ({ mode: 'review', maxSlide: row.unlockedTo }) as const;
 
 studentCourseRoutes.get('/courses/:id/decks/:slug', async (c) => {
   const { row, deck } = await reviewable(c);
-  const allowed = new Set(visibleSlides(deck.slides.map((s) => s.kind), reviewContext(row)));
   const body: ReviewResponse = {
     title: deck.title,
     maxSlide: row.unlockedTo,
     css: deck.css,
-    slides: deck.slides.filter((s) => allowed.has(s.index)).map((s) => ({ index: s.index, html: s.html })),
+    slides: reviewSlides(deck, row.unlockedTo, reviewKey(c, row)),
   };
   return c.json(body);
 });
@@ -191,7 +194,7 @@ studentCourseRoutes.get('/courses/:id/decks/:slug/slides/:i', async (c) => {
   if (!isSlideVisible(deck.slides.map((s) => s.kind), reviewContext(row), i)) {
     throw new AppError(403, 'SLIDE_LOCKED', 'This slide is not unlocked.');
   }
-  return c.json({ index: slide.index, kind: slide.kind, html: slide.html } satisfies StudentSlideResponse);
+  return c.json(reviewSlide(slide, reviewKey(c, row)) satisfies StudentSlideResponse);
 });
 
 studentCourseRoutes.get('/courses/:id/decks/:slug/deck-css', async (c) => {

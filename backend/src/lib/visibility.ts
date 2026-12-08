@@ -29,8 +29,8 @@ export function visibleSlides(kinds: readonly SlideKind[], ctx: VisibilityContex
     const i = idx + 1;
     if (kind === 'dashboard') return;
     if (ctx.mode === 'review') {
-      // Exercises are meaningless without a run, so review hides them as well.
-      if (kind === 'slide' && i <= ctx.maxSlide) out.push(i);
+      // Self-study: unlocked exercises are shown too (the client checks them, spec-self-study).
+      if (i <= ctx.maxSlide) out.push(i);
       return;
     }
     // `i < maxReached` (not <=): the slide the teacher is on stays hidden, except slide 1

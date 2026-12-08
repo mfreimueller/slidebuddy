@@ -713,6 +713,7 @@ export const de = {
 			`${total} · ${signedIn} angemeldet · ${never} nie angemeldet · ${revoked} gesperrt`
 	},
 	courseDecks: {
+		exercisesHint: 'Freigeschaltete Übungen sehen Schüler:innen mit ihren Lösungen.',
 		archivedNote: 'Dieses Schuljahr ist archiviert. Foliensätze sind schreibgeschützt; du kannst sie aber in deine aktuellen Kurse kopieren.',
 		intro: 'Schüler:innen sehen die Foliensätze von oben nach unten. Ein Foliensatz erscheint, sobald mindestens eine Folie freigeschaltet ist. Gezählt wird wie beim Präsentieren, also mit einer Auswertungsfolie nach jeder Übung.',
 		copyAll: 'Alle kopieren nach…',
@@ -1036,6 +1037,7 @@ export const de = {
 		endCourseText: (n: number, title: string, course: string) =>
 			`Schüler:innen sehen „Präsentation beendet“. Die Folien 1–${n} von „${title}“ sind jetzt in ${course} zum Nachlesen freigeschaltet. Übungs- und Ergebnisfolien bleiben verborgen. Anwesenheit und Antworten bleiben in der Teilnahme des Kurses erhalten.`,
 		endPlainText: 'Antworten und die Liste der Verbundenen werden endgültig gelöscht. Schüler:innen sehen „Präsentation beendet“.',
+		reviewExercisesHint: 'Freigeschaltete Übungen sehen Schüler:innen mit ihren Lösungen.',
 		reviewLegend: 'Nachlese-Code für Moodle',
 		optCurrentTitle: 'Bis zur aktuellen Folie',
 		optCurrentText: (n: number) => `Folien 1–${n}. Übungs- und Ergebnisfolien bleiben verborgen.`,

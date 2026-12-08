@@ -35,8 +35,9 @@ describe('visibleSlides', () => {
     ['live+showCurrent: plain slide after exercise and dashboard', live(6, null, true), [1, 2, 3, 4, 6]],
     ['live+showCurrent off: slide at maxReached stays hidden', live(3, null, false), [1, 2]],
     ['review: range up to 3', review(3), [1, 2, 3]],
-    ['review: exercises and dashboards stay hidden', review(9), [1, 2, 3, 6, 9]],
-    ['review: range ending on an exercise slide', review(4), [1, 2, 3]],
+    ['review: exercises are included, dashboards stay hidden', review(9), [1, 2, 3, 4, 6, 7, 9]],
+    ['review: exercise beyond maxSlide is not included', review(6), [1, 2, 3, 4, 6]],
+    ['review: range ending on an exercise slide includes it', review(4), [1, 2, 3, 4]],
     ['review: range 0 shows nothing', review(0), []],
   ];
 

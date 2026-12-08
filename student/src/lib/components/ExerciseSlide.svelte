@@ -2,6 +2,7 @@
 	import { withApiOrigin } from '#lib/assets.js';
 	import { untrack } from 'svelte';
 	import { answeredCount, exerciseStatus, isFilled, normalizePayload, hasUnsavedChanges, timeText } from '#lib/exercise.js';
+	import { selfCheck as checkAnswer } from '#lib/selfcheck.js';
 	import { ApiError } from '#lib/api.js';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import Badge from './Badge.svelte';
@@ -19,8 +20,13 @@
 		onsubmit?: (answers: { exerciseId: string; payload: AnswerPayload }[]) => Promise<SubmitAnswersResponse | void>;
 		/** Public deck view: statement and options only, no answer fields, plus a note that exercises are answered in class. */
 		readOnly?: boolean;
+	/**
+	 * Review self-study: answer, Check, see the verdict and the solution from `slide.solutions`. Everything stays in this
+	 * component's state, nothing is sent. Open tasks only have their Done toggle / text field.
+	 */
+		selfCheck?: boolean;
 	}
-	let { slide, onsubmit, readOnly = false }: Props = $props();
+	let { slide, onsubmit, readOnly = false, selfCheck = false }: Props = $props();
 
 	// The slide html holds the heading and `<div data-exercise="k">` mount points. Split it there:
 	// html parts are rendered as prose, each marker becomes the matching exercise component.
@@ -45,10 +51,11 @@
 	});
 
 	const exercises = $derived(slide.exercises ?? []);
+	// Self-check: 'answering' -> 'checked' (Check) or 'solution' (Show solution) -> back with Try again.
+	let selfPhase = $state<'answering' | 'checked' | 'solution'>('answering');
 	const phase = $derived(slide.run?.phase ?? null);
-	const open = $derived(phase === 'open');
-	const revealed = $derived(phase === 'revealed');
-	const mine = $derived(slide.mine ?? {});
+	const open = $derived(selfCheck ? selfPhase === 'answering' : phase === 'open');
+	const revealed = $derived(selfCheck ? selfPhase !== 'answering' : phase === 'revealed');
 
 	// Drafts live here (the viewer keys this component by slide), so polls never reset them.
 	let drafts = $state<Record<string, AnswerPayload>>(untrack(() => ({ ...Object.fromEntries(Object.entries(slide.mine ?? {}).map(([id, a]) => [id, a.payload])) })));
@@ -56,7 +63,7 @@
 	let error = $state<string | null>(null);
 
 	const ids = $derived(exercises.map((ex) => ex.id));
-	const minePayloads = $derived(Object.fromEntries(Object.entries(mine).map(([id, a]) => [id, a.payload])));
+	const minePayloads = $derived(Object.fromEntries(Object.entries(slide.mine ?? {}).map(([id, a]) => [id, a.payload])));
 	// Filled-in answers, submitted or not: the drafts while open, what the server has afterwards.
 	const answered = $derived(answeredCount(ids, open ? drafts : minePayloads));
 	// What the server last accepted from this student (own submits update it at once).
@@ -67,8 +74,38 @@
 	const status = $derived(exerciseStatus({ open, submitted: hasSubmitted, unsaved }));
 	const submittedTime = $derived(timeText(submittedAt));
 
-	/** Open: what the student is editing. Otherwise: what the server has. */
-	const shown = (id: string): AnswerPayload | undefined => (open ? drafts[id] : mine[id]?.payload);
+	/** Open: what the student is editing. Otherwise: what the server has (self-check: always the drafts). */
+	const shown = (id: string): AnswerPayload | undefined => (open || selfCheck ? drafts[id] : mine[id]?.payload);
+
+	// Self-check verdicts, only once checked; `open` exercises never get one.
+	const gradable = $derived(exercises.filter((ex) => ex.type !== 'open'));
+	const gradableAnswered = $derived(answeredCount(gradable.map((ex) => ex.id), drafts));
+	const selfMine = $derived.by<Record<string, OwnAnswer>>(() => {
+		if (!selfCheck || selfPhase === 'answering') return {};
+		const out: Record<string, OwnAnswer> = {};
+		for (const ex of exercises) {
+			const d = drafts[ex.id];
+			if (!d || !isFilled(d)) continue;
+			const v = checkAnswer(ex, slide.solutions?.[ex.id], normalizePayload(d));
+			if (v) out[ex.id] = { payload: d, score: v.score, correct: v.correct };
+		}
+		return out;
+	});
+
+	const mine = $derived<Record<string, OwnAnswer>>(selfCheck ? selfMine : (slide.mine ?? {}));
+
+	function check() {
+		// A Parsons board nobody touched is answered with the order as shown.
+		for (const ex of exercises) if (ex.type === 'parsons' && !drafts[ex.id]) drafts[ex.id] = { type: 'parsons', order: ex.lines.map((l) => l.id) };
+		selfPhase = 'checked';
+	}
+	function showSolution() {
+		selfPhase = 'solution';
+	}
+	function tryAgain() {
+		drafts = {};
+		selfPhase = 'answering';
+	}
 
 	function set(id: string, payload: AnswerPayload) {
 		drafts[id] = payload;
@@ -106,7 +143,9 @@
 </script>
 
 {#snippet verdict(ex: PublicExercise, own: OwnAnswer | undefined)}
-	{#if ex.type === 'open'}
+	{#if selfCheck}
+		{#if ex.type !== 'open' && own && own.score !== undefined}<Verdict score={own.score} correct={own.correct === true} />{/if}
+	{:else if ex.type === 'open'}
 		{#if revealed && !own}<span class="none">{t.exercise.noAnswer}</span>{/if}
 	{:else if revealed}
 		{#if own && own.score !== undefined}
@@ -153,7 +192,8 @@
 						<TextTask
 							value={d?.type === 'text' ? d.answer : ''}
 							readonly={!open}
-							accepted={sol?.type === 'text' ? sol.accepted : undefined}
+							accepted={sol?.type === 'text' ? (selfCheck ? sol.accepted.slice(0, 1) : sol.accepted) : undefined}
+							acceptedLabel={selfCheck ? t.selfCheck.correctAnswer : undefined}
 							correct={revealed && own ? own.correct === true : undefined}
 							onchange={(answer) => set(ex.id, { type: 'text', answer })}
 						/>
@@ -182,8 +222,18 @@
 		{/if}
 	{/each}
 
-	<div class="footer" class:bar={open}>
-		{#if readOnly}
+	<div class="footer" class:bar={open && !selfCheck}>
+		{#if selfCheck}
+			{#if gradable.length > 0}
+				{#if selfPhase === 'answering'}
+					<Button size="l" block disabled={gradableAnswered === 0} onclick={check}>{t.selfCheck.check}</Button>
+					<Button variant="secondary" size="l" block onclick={showSolution}>{t.selfCheck.showSolution}</Button>
+				{:else}
+					<Button variant="secondary" size="l" block onclick={tryAgain}>{t.selfCheck.tryAgain}</Button>
+				{/if}
+				<p class="count">{t.selfCheck.note}</p>
+			{/if}
+		{:else if readOnly}
 			<p class="wait" role="note">
 				<Icon name="lock" size={18} />
 				<span>{t.exercise.readOnlyNote}</span>

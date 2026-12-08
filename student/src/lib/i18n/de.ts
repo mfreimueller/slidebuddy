@@ -177,6 +177,13 @@ export const de = {
 		noticeView: 'Ansehen',
 		noticeDismiss: 'Hinweis schließen'
 	},
+	selfCheck: {
+		check: 'Prüfen',
+		showSolution: 'Lösung anzeigen',
+		tryAgain: 'Nochmal versuchen',
+		correctAnswer: 'Richtige Antwort',
+		note: 'Nur zum Üben: Deine Antworten werden auf diesem Gerät geprüft und weder gespeichert noch gesendet.'
+	},
 	reviewPage: {
 		pageTitle: 'Nachlesen',
 		deckUnavailable: 'Dieser Foliensatz ist nicht verfügbar',
@@ -187,7 +194,7 @@ export const de = {
 		loadFailed: 'Das Nachlesen konnte nicht geladen werden',
 		backToCourse: 'Zurück zum Kurs',
 		backToStart: 'Zurück zum Start',
-		range: (n: number) => `${n === 1 ? '1 Folie' : `${n} Folien`} · Übungen ausgeblendet`,
+		range: (n: number) => (n === 1 ? '1 Folie' : `${n} Folien`),
 		position: (pos: number, total: number) => `Folie ${pos} von ${total}`,
 		noSlides: 'In diesem Nachlesen gibt es keine Folien.',
 		savePdf: 'Als PDF speichern'

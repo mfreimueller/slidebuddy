@@ -177,6 +177,13 @@ export const en: Messages = {
 		noticeDismiss: 'Dismiss notice',
 		slideLoadFailed: 'Could not load this slide.'
 	},
+	selfCheck: {
+		check: 'Check',
+		showSolution: 'Show solution',
+		tryAgain: 'Try again',
+		correctAnswer: 'Correct answer',
+		note: 'Practice only: your answers are checked on this device and are not saved or sent.'
+	},
 	reviewPage: {
 		pageTitle: 'Review',
 		deckUnavailable: 'This deck isn’t available',
@@ -187,7 +194,7 @@ export const en: Messages = {
 		loadFailed: 'Couldn’t load the review',
 		backToCourse: 'Back to the course',
 		backToStart: 'Back to start',
-		range: (n) => `${n === 1 ? '1 slide' : `${n} slides`} · exercises hidden`,
+		range: (n) => (n === 1 ? '1 slide' : `${n} slides`),
 		position: (pos, total) => `Slide ${pos} of ${total}`,
 		noSlides: 'There are no slides to show in this review.',
 		savePdf: 'Save as PDF'

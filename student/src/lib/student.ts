@@ -2,6 +2,7 @@
 // pure helpers. Live participation keeps using the per-presentation token of session.svelte.ts.
 import { api, ApiError } from './api.js';
 import { t } from './i18n/index.svelte.js';
+import { plainSlides } from './reviewSlides.js';
 import type { ReviewResponse } from './types.js';
 
 const SESSION_KEY = 'slidebuddy.student.session';
@@ -257,5 +258,9 @@ export async function loadReviews(
 		}
 	}
 	await Promise.all(Array.from({ length: Math.min(limit, sources.length) }, worker));
-	return results.filter((r): r is ReviewResponse => r !== null && r.slides.length > 0);
+	// PDFs never contain exercises (self-study is on screen only).
+	return results
+		.filter((r): r is ReviewResponse => r !== null)
+		.map((r) => ({ ...r, slides: plainSlides(r.slides) }))
+		.filter((r) => r.slides.length > 0);
 }

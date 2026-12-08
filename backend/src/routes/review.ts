@@ -7,7 +7,7 @@ import { assertNotGuessing, codeNotFound } from '../lib/code_guess.js';
 import { getDeckStore } from '../lib/decks/store.js';
 import { parseId } from '../lib/http.js';
 import { findActiveReviewCode, listReviewCodes, revokeReviewCode } from '../lib/review_codes.js';
-import { visibleSlides } from '../lib/visibility.js';
+import { reviewSlides } from '../lib/review_slides.js';
 import { teacherAuth, type TeacherVariables } from '../middleware/teacher_auth.js';
 
 export const teacherReviewCodeRoutes = new Hono<{ Variables: TeacherVariables }>();
@@ -51,12 +51,11 @@ reviewRoutes.get('/:code', async (c) => {
   const deck = await getDeckStore().getDeck(review.deckSlug);
   if (!deck) throw new AppError(404, 'DECK_NOT_FOUND', 'This deck is no longer available.');
 
-  const allowed = new Set(visibleSlides(deck.slides.map((s) => s.kind), { mode: 'review', maxSlide: review.maxSlide }));
   const body: ReviewResponse = {
     title: deck.title,
     maxSlide: review.maxSlide,
     css: deck.css,
-    slides: deck.slides.filter((s) => allowed.has(s.index)).map((s) => ({ index: s.index, html: s.html })),
+    slides: reviewSlides(deck, review.maxSlide, `review:code:${review.id}`),
   };
   return c.json(body);
 });

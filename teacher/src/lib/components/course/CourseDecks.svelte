@@ -207,7 +207,7 @@
 
 {#if decks}
 	<div class="toolbar">
-		<p class="t-body-s muted">{t.courseDecks.intro}</p>
+		<p class="t-body-s muted">{t.courseDecks.intro} {t.courseDecks.exercisesHint}</p>
 		<div class="toolbar-actions">
 			{#if decks.length > 0}
 				<Button variant="ghost" onclick={() => askCopy(decks!.map((d) => d.slug))}>{t.courseDecks.copyAll}</Button>

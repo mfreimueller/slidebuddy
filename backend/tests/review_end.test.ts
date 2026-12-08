@@ -36,10 +36,10 @@ async function endAt(slide: number, body: unknown) {
 }
 
 const reviewable = (maxSlide: number) =>
-  deck.slides.filter((s) => s.kind === 'slide' && s.index <= maxSlide).map((s) => s.index);
+  deck.slides.filter((s) => s.kind !== 'dashboard' && s.index <= maxSlide).map((s) => s.index);
 
 describe('end presentation (spec criterion 6)', () => {
-  it("'current' returns a review code up to the slide the teacher is on, without exercise and dashboard slides", async () => {
+  it("'current' returns a review code up to the slide the teacher is on, with exercise slides (self-study), without dashboards", async () => {
     const exercise = deck.slides.find((s) => s.kind === 'exercise')!.index;
     // One slide past the first exercise and its dashboard.
     const at = exercise + 3;
@@ -53,8 +53,8 @@ describe('end presentation (spec criterion 6)', () => {
     const body = (await r.json()) as ReviewResponse;
     expect(body).toMatchObject({ title: deck.title, maxSlide: at, css: deck.css });
     expect(body.slides.map((s) => s.index)).toEqual(reviewable(at));
-    expect(body.slides.map((s) => s.index)).not.toContain(exercise);
-    expect(body.slides.map((s) => s.index)).not.toContain(exercise + 1);
+    expect(body.slides.map((s) => s.index)).toContain(exercise);
+    expect(body.slides.map((s) => s.index)).not.toContain(exercise + 1); // its dashboard
     expect(body.slides.every((s) => s.html !== '')).toBe(true);
     expect(body.slides.map((s) => s.html)).toEqual(reviewable(at).map((i) => deck.slides[i - 1]!.html));
 
@@ -74,16 +74,16 @@ describe('end presentation (spec criterion 6)', () => {
     expect(await join.json()).toMatchObject({ error: 'USE_REVIEW' });
   });
 
-  it("'current' on an exercise slide still hides that slide", async () => {
+  it("'current' on an exercise slide includes that slide", async () => {
     const exercise = deck.slides.find((s) => s.kind === 'exercise')!.index;
     const { res } = await endAt(exercise, { review: 'current' });
     const { reviewCode } = (await res.json()) as EndPresentationResponse;
     expect(reviewCode!.maxSlide).toBe(exercise);
     const body = (await (await review(reviewCode!.code)).json()) as ReviewResponse;
-    expect(body.slides.map((s) => s.index)).toEqual(range(1, exercise - 1));
+    expect(body.slides.map((s) => s.index)).toEqual(range(1, exercise));
   });
 
-  it("'all' covers the whole deck minus exercise and dashboard slides; 'none' makes no code", async () => {
+  it("'all' covers the whole deck minus dashboard slides; 'none' makes no code", async () => {
     const all = await endAt(3, { review: 'all' });
     const { reviewCode } = (await all.res.json()) as EndPresentationResponse;
     expect(reviewCode!.maxSlide).toBe(deck.slides.length);

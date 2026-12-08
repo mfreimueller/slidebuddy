@@ -48,7 +48,8 @@ export interface StudentState {
 
 export type ExerciseSolution =
 	| { type: 'mc'; correctIndex: number }
-	| { type: 'text'; accepted: string[] }
+	/** `caseSensitive` only when the exercise sets it. */
+	| { type: 'text'; accepted: string[]; caseSensitive?: boolean }
 	| { type: 'parsons'; order: string[] };
 
 export interface OwnAnswer {
@@ -71,11 +72,21 @@ export interface SubmitAnswersResponse {
 	submittedAt: string;
 }
 
+/** A review slide. `kind` is missing on older backends: that counts as 'slide'. Exercise slides carry their solutions (self-study). */
+export interface ReviewSlide {
+	index: number;
+	kind?: 'slide' | 'exercise';
+	html: string;
+	exercises?: PublicExercise[];
+	/** Keyed by public exercise id; `open` exercises have no entry. */
+	solutions?: Record<string, ExerciseSolution>;
+}
+
 export interface ReviewResponse {
 	title: string;
 	maxSlide: number;
 	css: string;
-	slides: { index: number; html: string }[];
+	slides: ReviewSlide[];
 }
 
 /** GET /public/decks/:publicId (anonymous). Exercises are read-only: no solutions, no way to answer. */

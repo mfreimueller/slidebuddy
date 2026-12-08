@@ -159,9 +159,9 @@ describe('unlockedTo of a deck with exercises', () => {
     expect(await item()).toMatchObject({ slideCount: 5, exerciseSlideCount: 2, totalSlides: 7 });
     expect((await teacher.call('PATCH', `${base}/withex`, { unlockedTo: 8 })).status).toBe(400);
     expect((await teacher.call('PATCH', `${base}/withex`, { unlockedTo: 7 })).status).toBe(200);
-    // Everything that review shows at all (exercises and dashboards stay hidden).
+    // Everything that review shows at all (dashboards stay hidden).
     const visible = visibleSlides(deck.slides.map((s) => s.kind), { mode: 'review', maxSlide: (await item()).unlockedTo });
-    expect(visible).toEqual([1, 4, 7]);
+    expect(visible).toEqual([1, 2, 4, 5, 7]);
     // Presenting to the end leads to the same number, never to more than the total.
     await raiseUnlockedTo(t.current().db, A, 'withex', deck.slides.length);
     expect((await item()).unlockedTo).toBe((await item()).totalSlides);

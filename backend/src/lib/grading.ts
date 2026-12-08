@@ -5,6 +5,7 @@ import {
   type Exercise,
   type ParsonsExercise,
 } from './exercises.js';
+import type { ExerciseSolution } from './api_types.js';
 import { shuffled } from './shuffle.js';
 
 // The grading registry. Adding an exercise type means: a schema in exercises.ts,
@@ -66,6 +67,28 @@ export function publicView(exercise: Exercise, seed: number, id: string): Public
       const view: PublicExercise = { id, type: 'open', title: exercise.title, prompt: exercise.prompt, input: exercise.input };
       if (exercise.placeholder !== undefined) view.placeholder = exercise.placeholder;
       return view;
+    }
+  }
+}
+
+/** Public ids of the solution lines, in solution order, for the parsons board. */
+export function solutionOf(ex: Exercise, seed: number): ExerciseSolution | null {
+  switch (ex.type) {
+    case 'open':
+      return null;
+    case 'mc':
+      return { type: 'mc', correctIndex: ex.correctIndex };
+    case 'text':
+      return ex.caseSensitive ? { type: 'text', accepted: ex.accepted, caseSensitive: true } : { type: 'text', accepted: ex.accepted };
+    case 'parsons': {
+      const lines = parsonsLines(ex, seed);
+      const used = new Set<string>();
+      const order = ex.solution.map((want) => {
+        const hit = lines.find((l) => !used.has(l.id) && l.code === want.code && l.indent === want.indent)!;
+        used.add(hit.id);
+        return hit.id;
+      });
+      return { type: 'parsons', order };
     }
   }
 }

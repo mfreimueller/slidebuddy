@@ -313,6 +313,7 @@
 			</label>
 		{/each}
 	</fieldset>
+	<p class="t-body-s muted">{t.control.reviewExercisesHint}</p>
 	{/if}
 	{#if endError}<p class="notice" role="alert">{endError}</p>{/if}
 	<div class="dialog-actions">

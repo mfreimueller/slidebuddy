@@ -710,6 +710,7 @@ export const en: Messages = {
 		studentSummary: (total, signedIn, never, revoked) => `${total} · ${signedIn} signed in · ${never} never signed in · ${revoked} revoked`
 	},
 	courseDecks: {
+		exercisesHint: 'Unlocked exercises are shown to students with their solutions.',
 		archivedNote: 'This school year is archived. Decks are read-only; you can still copy them to your current courses.',
 		intro: 'Students see decks from top to bottom. A deck appears once at least one slide is unlocked. Slides are counted as in the presentation, with a dashboard slide after every exercise.',
 		copyAll: 'Copy all to…',
@@ -1029,6 +1030,7 @@ export const en: Messages = {
 		endCourseText: (n, title, course) =>
 			`Students see “Presentation ended”. Slides 1–${n} of “${title}” are now unlocked for review in ${course}. Exercise and results slides stay hidden. Attendance and answers stay in the course participation.`,
 		endPlainText: 'Answers and the list of who was connected are deleted for good. Students see “Presentation ended”.',
+		reviewExercisesHint: 'Unlocked exercises are shown to students with their solutions.',
 		reviewLegend: 'Review code for Moodle',
 		optCurrentTitle: 'Up to the current slide',
 		optCurrentText: (n) => `Slides 1–${n}. Exercise and results slides stay hidden.`,

@@ -9,8 +9,10 @@
 		/** Accepted answers, only once revealed. */
 		accepted?: string[];
 		correct?: boolean;
+		/** Label in front of the answers; default "Accepted". */
+		acceptedLabel?: string;
 	}
-	let { value, onchange, readonly = false, accepted, correct }: Props = $props();
+	let { value, onchange, readonly = false, accepted, correct, acceptedLabel }: Props = $props();
 
 	const uid = $props.id();
 </script>
@@ -30,7 +32,7 @@
 	{#if accepted}
 		<p class="accepted">
 			<Icon name="check" size={16} />
-			<span>{t.exercise.accepted}: <strong>{accepted.join(', ')}</strong></span>
+			<span>{acceptedLabel ?? t.exercise.accepted}: <strong>{accepted.join(', ')}</strong></span>
 		</p>
 	{/if}
 </div>

@@ -12,8 +12,10 @@ On the course page (`/course?id=…`) a student gets
 Both use the existing way to a PDF: a print page that opens the browser's print dialog ("Save as PDF"). There is no
 server-side PDF and no direct file download.
 
-"Available" is what review already serves: unlocked, plain slides only (no exercises, no dashboards), the pinned
-version in an archived course. All access checks stay in the existing endpoints.
+"Available" is what review serves, minus exercises: unlocked, plain slides only (no exercises, no dashboards), the pinned
+version in an archived course. Note: review itself now also lists unlocked exercise slides for self-study
+(`docs/spec-self-study-and-live-current.md` section 1); the PDFs, the print pages and `openSlides` / `totalOpenSlides` still
+count and print plain slides only. All access checks stay in the existing endpoints.
 
 ## 2. Course page
 

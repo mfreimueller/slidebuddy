@@ -11,6 +11,7 @@
 	import { fetchReview, reviewQuery, reviewSourceFromParams } from '#lib/student.js';
 	import Badge from '#lib/components/Badge.svelte';
 	import Button from '#lib/components/Button.svelte';
+	import ExerciseSlide from '#lib/components/ExerciseSlide.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import SlideRail from '#lib/components/SlideRail.svelte';
 	import { rail } from '#lib/rail.svelte.js';
@@ -19,6 +20,7 @@
 	import TopBar from '#lib/components/TopBar.svelte';
 	import { errorText, t } from '#lib/i18n/index.svelte.js';
 	import { slideTitle } from '#lib/live.svelte.js';
+	import { asExerciseSlide, isExerciseSlide } from '#lib/reviewSlides.js';
 	import type { ReviewResponse } from '#lib/types.js';
 	import { loadSession } from '#lib/student.js';
 
@@ -129,13 +131,19 @@
 				</div>
 
 				<SlideStage
+					fit={current && isExerciseSlide(current) ? 'scroll' : 'slide'}
 					hasPrev={pos > 0}
 					hasNext={pos < total - 1}
 					onprev={() => step(-1)}
 					onnext={() => step(1)}
 					position={t.reviewPage.position(total ? pos + 1 : 0, total)}
 				>
-					{#if current}
+					{#if current && isExerciseSlide(current)}
+						<!-- Keyed by slide: leaving a slide resets its self-check, nothing is stored. -->
+						{#key current.index}
+							<ExerciseSlide slide={asExerciseSlide(current)} selfCheck />
+						{/key}
+					{:else if current}
 						<SlideView html={current.html} />
 					{:else}
 						<p class="t-body-m muted">{t.reviewPage.noSlides}</p>
@@ -158,6 +166,7 @@
 				<button class="item" class:active={i === pos} aria-current={i === pos ? 'true' : undefined} onclick={() => (pos = i)}>
 					<span class="num mono">{i + 1}</span>
 					<span class="ttl">{titles[i]}</span>
+					{#if isExerciseSlide(s)}<Badge tone="info">{t.live.exercise}</Badge>{/if}
 				</button>
 			</li>
 		{/each}

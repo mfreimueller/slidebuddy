@@ -245,7 +245,8 @@ export interface StudentState {
 /** The correct answer of one exercise, only sent once the run is revealed. */
 export type ExerciseSolution =
   | { type: 'mc'; correctIndex: number }
-  | { type: 'text'; accepted: string[] }
+  /** `caseSensitive` only when the exercise sets it. */
+  | { type: 'text'; accepted: string[]; caseSensitive?: boolean }
   /** `order` holds the public line ids in solution order. */
   | { type: 'parsons'; order: string[] };
 
@@ -267,11 +268,23 @@ export interface SubmitAnswersResponse {
   submittedAt: string;
 }
 
+/** Review (self-study): exercise slides carry their exercises and solutions; the client checks answers itself. */
+export type ReviewSlide =
+  | { index: number; kind: 'slide'; html: string }
+  | {
+      index: number;
+      kind: 'exercise';
+      html: string;
+      exercises: PublicExercise[];
+      /** Keyed by public exercise id; `open` exercises have no entry. */
+      solutions: Record<string, ExerciseSolution>;
+    };
+
 export interface ReviewResponse {
   title: string;
   maxSlide: number;
   css: string;
-  slides: { index: number; html: string }[];
+  slides: ReviewSlide[];
 }
 
 /**

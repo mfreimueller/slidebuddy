@@ -139,18 +139,19 @@ describe('GET /api/student/courses/:id', () => {
 describe('review of a course deck (criterion 4)', () => {
   const deckUrl = `${A}/decks/${PILOT}`;
 
-  it('serves only plain slides up to unlockedTo: no exercise, no dashboard', async () => {
+  it('serves plain and exercise slides up to unlockedTo, never dashboards', async () => {
     // The fixture deck has two exercise slides (11 and 13, each followed by its dashboard).
     await assignDeck(t.current().db, COURSE_A, PILOT, 1, 15);
     const body = (await (await anna.get(deckUrl)).json()) as ReviewResponse;
     expect(body.maxSlide).toBe(15);
-    expect(body.slides.map((s) => s.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15]);
+    expect(body.slides.map((s) => s.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15]);
     expect(body.css).not.toBe('');
-    expect(JSON.stringify(body)).not.toContain('correctIndex');
+    // The solution travels in `solutions` only, never inside the exercises.
+    for (const sl of body.slides) if (sl.kind === 'exercise') expect(JSON.stringify(sl.exercises)).not.toContain('correctIndex');
 
-    for (const i of [1, 10, 15]) expect((await anna.get(`${deckUrl}/slides/${i}`)).status).toBe(200);
-    // exercises (11, 13), dashboards (12, 14) and beyond the unlock point (16, 18)
-    for (const i of [11, 12, 13, 14, 16, 18]) {
+    for (const i of [1, 10, 11, 13, 15]) expect((await anna.get(`${deckUrl}/slides/${i}`)).status).toBe(200);
+    // dashboards (12, 14) and beyond the unlock point (16, 18)
+    for (const i of [12, 14, 16, 18]) {
       const res = await anna.get(`${deckUrl}/slides/${i}`);
       expect(res.status).toBe(403);
       expect(await res.json()).toMatchObject({ error: 'SLIDE_LOCKED' });
