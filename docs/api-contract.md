@@ -15,7 +15,8 @@ Response types are in `student/src/lib/types.ts` unless noted (`student.ts` = `s
 | POST | `/student/lookup` | none | `LookupResponse` |
 | POST | `/student/join` | none | `JoinResponse` |
 | POST | `/student/login` | none | `{ requestId: string }` |
-| POST | `/student/login/verify` | none | `StudentSessionResponse` (`student.ts`) |
+| POST | `/student/login/email` | none | `{ requestId: string }`; body `{ email }`. Sign-in mail without a course code, only sent if the email completed an email sign-in before for a course it may still use; **202** with the same answer otherwise (docs/spec-email-signin.md) |
+| POST | `/student/login/verify` | none | `StudentSessionResponse` (`student.ts`); `courseId` is `null` when the request came from `/student/login/email` |
 | POST | `/student/name-signin/list` | none (course code) | `NameSigninList` (`student.ts`); 403 `NAME_SIGNIN_CLOSED` when the teacher's window is closed |
 | POST | `/student/name-signin` | none (course code) | `NameSigninRequestResponse` (`api_types.ts`); body `{ code, studentId }`. Course approval off (default): **200** `{ name, session: StudentSessionResponse }`, signed in at once, earlier sessions of the student are deleted. Approval on: **202** `{ requestToken, confirmCode, name }`. 403 `NAME_SIGNIN_CLOSED`, 404, 409 `ALREADY_TAKEN` (approval on, an approval for the name waits to be redeemed), 429 `RATE_LIMITED` (5 pending per name, 100 per course) |
 | POST | `/student/name-signin/status` | none (256-bit `requestToken`) | `NameSigninStatusResponse`: `{ status: 'pending' \| 'declined' \| 'expired' }` or, once, `{ status: 'approved', session: StudentSessionResponse }` (earlier sessions of the student are deleted); 400 for a malformed token; no per-address limit |
@@ -42,7 +43,7 @@ Request bodies are limited to 64 KB on every `/api/*` route (`413 PAYLOAD_TOO_LA
 
 Status 429 always carries one of these codes; the app shows a text per code and keeps what the student typed.
 
-- `POST /student/login`: 60 requests per address in 15 min (`RATE_LIMITED`, checked first), then 3 per email in 15 min
+- `POST /student/login` and `POST /student/login/email` share these limits (together at most 3 mails per email in 15 min): 60 requests per address in 15 min (`RATE_LIMITED`, checked first), then 3 per email in 15 min
   (`MAIL_LIMIT`). `MAIL_LIMIT` says a mail was already sent if the address is registered and that the links in earlier
   mails still work (each mail is valid for 60 minutes on its own); unknown addresses get the same answer. The teacher
   `POST /teacher/auth/request-link` behaves the same (20 per address, 5 per email, `MAIL_LIMIT`).

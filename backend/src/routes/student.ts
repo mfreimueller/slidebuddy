@@ -28,7 +28,7 @@ import { findByLiveCode, type Presentation } from '../lib/presentations.js';
 import { exerciseSeed, publicDeckVersion, publicExerciseId } from '../lib/public_ids.js';
 import { findActiveReviewCode } from '../lib/review_codes.js';
 import { getRoster } from '../lib/roster/index.js';
-import { courseIdByCode, deleteStudentSession, refreshRoster, requestStudentLogin, verifyStudentLogin } from '../lib/student_auth.js';
+import { courseIdByCode, deleteStudentSession, refreshRoster, requestStudentLogin, requestStudentLoginByEmail, verifyStudentLogin } from '../lib/student_auth.js';
 import { isSlideVisible, visibleSlides } from '../lib/visibility.js';
 import { studentAuth, type StudentVariables } from '../middleware/student_auth.js';
 import { studentSessionAuth } from '../middleware/student_session.js';
@@ -39,6 +39,7 @@ export const studentRoutes = new Hono<{ Variables: StudentVariables }>();
 
 const lookupSchema = z.object({ code: z.string().max(40) });
 const joinSchema = z.object({ code: z.string().max(40), name: z.string().max(100) });
+const emailLoginSchema = z.object({ email: z.string().trim().email().max(255) });
 const loginSchema = z.object({ code: z.string().max(40), email: z.string().trim().email().max(255) });
 const verifySchema = z.union([
   z.object({ token: z.string().min(1).max(200) }),
@@ -97,6 +98,14 @@ studentRoutes.post('/login', async (c) => {
   if (courseId) await refreshRoster(db);
   if (!courseId || !getRoster()?.course(courseId)) return codeNotFound(c);
   const result = await requestStudentLogin(db, courseId, body.email, clientIp(c));
+  return c.json(result satisfies StudentLoginResponse, 202);
+});
+
+// Email only, for a student who signed in by email before: same mail, no course code. Always 202.
+// No assertNotGuessing: there is no code to guess.
+studentRoutes.post('/login/email', async (c) => {
+  const body = await parseJson(c, emailLoginSchema);
+  const result = await requestStudentLoginByEmail(getDb(), body.email, clientIp(c));
   return c.json(result satisfies StudentLoginResponse, 202);
 });
 

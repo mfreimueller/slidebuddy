@@ -44,7 +44,8 @@ export interface StudentCourse {
 	}[];
 }
 export interface StudentSessionResponse extends StudentSession {
-	courseId: string;
+	/** Null after an email-only sign-in (no course code). */
+	courseId: string | null;
 }
 
 /** One roster name of the sign-in-by-name list. The id is opaque (never the email). */

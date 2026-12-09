@@ -43,7 +43,7 @@
 	let code = $state((page.url.searchParams.get('code') ?? '').toUpperCase());
 	let name = $state(rememberedName());
 	let remember = $state(true);
-	let step = $state<'code' | 'name' | 'email' | 'pin' | 'link' | 'notmine' | 'names' | 'waiting'>('code');
+	let step = $state<'code' | 'name' | 'email' | 'emailonly' | 'pin' | 'link' | 'notmine' | 'names' | 'waiting'>('code');
 	let email = $state(loadSession()?.email ?? '');
 	let pin = $state('');
 	let requestId = $state('');
@@ -51,6 +51,8 @@
 	let title = $state('');
 	let error = $state<string | null>(null);
 	let busy = $state(false);
+	// Email-only sign-in (no course code): the pin step then names no course and offers no name list.
+	let emailOnly = $state(false);
 
 	// Sign-in by name: the fallback while the teacher keeps the window open.
 	let nameSignin = $state(false);
@@ -66,7 +68,7 @@
 	function friendly(err: unknown): string {
 		if (err instanceof ApiError) {
 			// Two codes read differently depending on the step the student is on.
-			if (err.code === 'VALIDATION') return step === 'email' ? t.start.enterEmail : t.start.nameInvalid;
+			if (err.code === 'VALIDATION') return step === 'email' || step === 'emailonly' ? t.start.enterEmail : t.start.nameInvalid;
 			if (err.code === 'LINK_INVALID' && step === 'pin') return t.start.pinInvalid;
 			if (err.code === 'RATE_LIMITED' && step === 'names') return t.start.nameRateLimited;
 		}
@@ -75,6 +77,7 @@
 
 	async function lookupCode() {
 		error = null;
+		emailOnly = false;
 		const cleaned = code.replace(/[\s-]+/g, '').toUpperCase();
 		if (cleaned.length !== 6) {
 			error = t.start.codeLength;
@@ -106,6 +109,10 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	function toCourses() {
+		return goto(resolve('/courses'), { replaceState: true });
 	}
 
 	function toCourse(courseId: string) {
@@ -191,7 +198,7 @@
 					clearNameRequest();
 					request = null;
 					step = 'link';
-					void toCourse(o.session.courseId);
+					void (o.session.courseId ? toCourse(o.session.courseId) : toCourses());
 				} else {
 					void backToNames(o.kind === 'declined' ? t.start.waitDeclined : t.start.waitExpired);
 				}
@@ -237,7 +244,10 @@
 	}
 
 	async function requestLink() {
-		const res = await api<{ requestId: string }>('/student/login', { method: 'POST', body: { code, email: email.trim() } });
+		const res = await api<{ requestId: string }>(emailOnly ? '/student/login/email' : '/student/login', {
+			method: 'POST',
+			body: emailOnly ? { email: email.trim() } : { code, email: email.trim() }
+		});
 		requestId = res.requestId;
 		pin = '';
 	}
@@ -253,7 +263,7 @@
 		try {
 			await requestLink();
 			step = 'pin';
-			if (nameSignin) void recheckNameSignin();
+			if (nameSignin && !emailOnly) void recheckNameSignin();
 		} catch (err) {
 			error = friendly(err);
 		} finally {
@@ -276,7 +286,7 @@
 
 	async function finishSignin(res: StudentSessionResponse) {
 		saveSession({ sessionToken: res.sessionToken, email: res.email, name: res.name });
-		await toCourse(res.courseId);
+		await (res.courseId ? toCourse(res.courseId) : toCourses());
 	}
 
 	async function submitPin(e: SubmitEvent) {
@@ -316,7 +326,19 @@
 		clearSession();
 		email = '';
 		error = null;
-		step = 'email';
+		step = emailOnly ? 'emailonly' : 'email';
+	}
+
+	function openEmailOnly() {
+		error = null;
+		emailOnly = true;
+		step = 'emailonly';
+	}
+
+	function backToCode() {
+		emailOnly = false;
+		error = null;
+		step = 'code';
 	}
 
 	function lookup(e: SubmitEvent) {
@@ -391,6 +413,7 @@
 			<form onsubmit={lookup} novalidate>
 				<TextField label={t.start.codeLabel} bind:value={code} placeholder="ABC234" mono {error} required />
 				<Button type="submit" size="l" block loading={busy}>{t.start.join}</Button>
+				<Button variant="ghost" block onclick={openEmailOnly}>{t.start.signedInBefore}</Button>
 			</form>
 		{:else if step === 'link'}
 			<div class="head" aria-busy="true">
@@ -421,12 +444,31 @@
 				{/if}
 				<Button variant="ghost" block onclick={() => ((step = 'code'), (error = null))}>{t.start.otherCode}</Button>
 			</form>
+		{:else if step === 'emailonly'}
+			<div class="head">
+				<h1 class="t-h1">{t.start.emailOnlyHeading}</h1>
+				<p class="t-body-l">{t.start.emailOnlyLead}</p>
+			</div>
+			<form onsubmit={submitEmail} novalidate>
+				<TextField
+					label={t.start.emailLabel}
+					type="email"
+					autocomplete="email"
+					bind:value={email}
+					placeholder={t.start.emailPlaceholder}
+					hint={t.start.emailHint}
+					{error}
+					required
+				/>
+				<Button type="submit" size="l" block loading={busy}>{t.start.sendLink}</Button>
+				<Button variant="ghost" block onclick={backToCode}>{t.start.enterCourseCode}</Button>
+			</form>
 		{:else if step === 'pin'}
 			<div class="head">
 				<div class="seal"><Icon name="check" size={56} /></div>
 				<h1 class="t-h1">{t.start.checkMailHeading}</h1>
 				<p class="t-body-l">
-					{t.start.checkMailLead(email.trim(), title)}
+					{emailOnly ? t.start.checkMailLeadEmailOnly(email.trim()) : t.start.checkMailLead(email.trim(), title)}
 				</p>
 			</div>
 			<form onsubmit={submitPin} novalidate>
@@ -436,8 +478,11 @@
 				<p class="t-body-s hint">
 					{t.start.noMailHint}
 				</p>
-				{#if nameSignin}
+				{#if nameSignin && !emailOnly}
 					<Button variant="ghost" block loading={busy} onclick={() => openNames('pin')}>{t.start.pickNameInstead}</Button>
+				{/if}
+				{#if emailOnly}
+					<Button variant="ghost" block onclick={backToCode}>{t.start.enterCourseCode}</Button>
 				{/if}
 				<Button variant="ghost" block onclick={resend}>{t.start.resend}</Button>
 				<Button variant="ghost" block onclick={otherEmail}>{t.start.otherEmail}</Button>

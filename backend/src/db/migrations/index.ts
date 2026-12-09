@@ -18,6 +18,7 @@ import { MIGRATION_0017_OWNERSHIP } from './0017_ownership.js';
 import { MIGRATION_0018_PUBLIC_DECKS } from './0018_public_decks.js';
 import { MIGRATION_0019_COURSE_STUDENTS } from './0019_course_students.js';
 import { MIGRATION_0020_LIVE_SHOW_CURRENT } from './0020_live_show_current.js';
+import { MIGRATION_0021_EMAIL_ONLY_SIGNIN } from './0021_email_only_signin.js';
 import type { SQLInstance } from '../sql.js';
 
 export interface Migration {
@@ -52,4 +53,5 @@ export const MIGRATIONS: Migration[] = [
   MIGRATION_0018_PUBLIC_DECKS,
   MIGRATION_0019_COURSE_STUDENTS,
   MIGRATION_0020_LIVE_SHOW_CURRENT,
+  MIGRATION_0021_EMAIL_ONLY_SIGNIN,
 ];

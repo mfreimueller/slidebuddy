@@ -67,10 +67,16 @@ export const en: Messages = {
 		emailHint: 'The address your school gave you.',
 		sendLink: 'Send sign-in link',
 		pickNameInstead: 'No mail? Pick your name',
+		signedInBefore: 'Signed in before? Use your email',
+		emailOnlyHeading: 'Sign in with your email',
+		emailOnlyLead: 'We’ll send you a sign-in link if you’ve signed in with this address before.',
+		enterCourseCode: 'Enter a course code',
 		otherCode: 'Use a different code',
 		checkMailHeading: 'Check your school mail',
 		checkMailLead: (email, course) =>
 			`If ${email} is on the list for ${course}, a sign-in link is on its way. Open it on this device — or type the 6-digit code from the mail here.`,
+		checkMailLeadEmailOnly: (email) =>
+			`If you’ve signed in with ${email} before, a sign-in link is on its way. Open it on this device — or type the 6-digit code from the mail here.`,
 		pinLabel: 'Code from the mail',
 		signIn: 'Sign in',
 		noMailHint: 'Nothing after a few minutes? Check your spam folder, then ask your teacher whether your address is on the course list.',

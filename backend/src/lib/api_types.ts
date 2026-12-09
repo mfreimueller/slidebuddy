@@ -218,7 +218,8 @@ export interface StudentSessionResponse {
   sessionToken: string;
   email: string;
   name: string;
-  courseId: string;
+  /** Null after an email-only sign-in (no course code). */
+  courseId: string | null;
 }
 
 export interface JoinResponse {

@@ -90,6 +90,59 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 }
 
+/** Rate limits shared by both request flows, so together they cannot send more mails per address. */
+function consumeLoginLimits(email: string, ip: string): void {
+  // The address is checked (and consumed) first. A class asks for its mails from one school address, hence 60.
+  if (!hit(`student-login-ip:${ip}`, 60, LOGIN_RATE_WINDOW_MS)) {
+    throw new AppError(429, 'RATE_LIMITED', 'Too many sign-in requests. Please wait a few minutes.');
+  }
+  // Same answer whether or not the address is on the roster.
+  if (!hit(`student-login-email:${email}`, 3, LOGIN_RATE_WINDOW_MS)) {
+    throw new AppError(429, 'MAIL_LIMIT', MAIL_LIMIT_MESSAGE);
+  }
+}
+
+/**
+ * Stores the request (link token + PIN) and mails it in the background. `course` is null for an
+ * email-only request: the row then has no course and the mail does not name one.
+ */
+async function storeAndMailLogin(
+  db: SQLInstance,
+  requestId: string,
+  email: string,
+  name: string,
+  course: { id: string; name: string } | null
+): Promise<void> {
+  const token = generateToken();
+  const pin = String(randomInt(0, 1_000_000)).padStart(6, '0');
+  const now = new Date();
+  await db`
+    INSERT INTO student_login_requests (request_id, email, course_id, token_hash, pin_hash, expires_at, created_at)
+    VALUES (${requestId}, ${email}, ${course?.id ?? null}, ${hashToken(token)}, ${pinHash(requestId, pin)},
+            ${new Date(now.getTime() + STUDENT_LOGIN_MS)}, ${now})
+  `;
+
+  const link = `${config().publicStudentUrl}/#/signin?t=${token}`;
+  const label = course ? ` (${course.name})` : '';
+  const tag = `course=${course?.id ?? '-'} email=${email}`;
+  void sendMail({
+    to: email,
+    subject: `Anmeldung bei SlideBuddy${label}`,
+    text:
+      `Hallo ${name},\n\nmit diesem Link meldest du dich bei SlideBuddy an${label}:\n${link}\n\n` +
+      `Hast du die E-Mail auf einem anderen Gerät geöffnet? Gib stattdessen diesen Code in SlideBuddy ein:\n\n    ${pin}\n\n` +
+      `Link und Code funktionieren einmal und sind 60 Minuten gültig. Wenn du das nicht angefordert hast, ignoriere diese E-Mail.`,
+    html:
+      `<p>Hallo ${escapeHtml(name)},</p><p><a href="${link}">Bei SlideBuddy anmelden</a>${escapeHtml(label)}</p>` +
+      `<p>Hast du die E-Mail auf einem anderen Gerät geöffnet? Gib stattdessen diesen Code in SlideBuddy ein:</p>` +
+      `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${pin}</p>` +
+      `<p>Link und Code funktionieren einmal und sind 60 Minuten gültig. Wenn du das nicht angefordert hast, ignoriere diese E-Mail.</p>`,
+  }).then(
+    () => console.info(`student sign-in: mail sent ${tag}`),
+    (err) => console.error(`student sign-in mail failed ${tag}`, err)
+  );
+}
+
 /**
  * Always answers with a request id. A mail goes out only for a student who may use the course;
  * the caller answers 202 either way and the mail is sent in the background, so neither the
@@ -102,14 +155,7 @@ export async function requestStudentLogin(
   ip: string
 ): Promise<{ requestId: string }> {
   const email = normalizeEmail(rawEmail);
-  // The address is checked (and consumed) first. A class asks for its mails from one school address, hence 60.
-  if (!hit(`student-login-ip:${ip}`, 60, LOGIN_RATE_WINDOW_MS)) {
-    throw new AppError(429, 'RATE_LIMITED', 'Too many sign-in requests. Please wait a few minutes.');
-  }
-  // Same answer whether or not the address is on the roster.
-  if (!hit(`student-login-email:${email}`, 3, LOGIN_RATE_WINDOW_MS)) {
-    throw new AppError(429, 'MAIL_LIMIT', MAIL_LIMIT_MESSAGE);
-  }
+  consumeLoginLimits(email, ip);
   const requestId = generateToken().slice(0, 32);
 
   const access = await checkAccess(db, email, courseId);
@@ -120,33 +166,54 @@ export async function requestStudentLogin(
 
   const course = access.course;
   const name = course.students.find((s) => s.email === email)?.name ?? '';
-  const token = generateToken();
-  const pin = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  const now = new Date();
-  await db`
-    INSERT INTO student_login_requests (request_id, email, course_id, token_hash, pin_hash, expires_at, created_at)
-    VALUES (${requestId}, ${email}, ${courseId}, ${hashToken(token)}, ${pinHash(requestId, pin)},
-            ${new Date(now.getTime() + STUDENT_LOGIN_MS)}, ${now})
+  await storeAndMailLogin(db, requestId, email, name, { id: course.id, name: course.name });
+  return { requestId };
+}
+
+/**
+ * The first course the student may still use and has signed in to by email before (a used course
+ * request), most recent sign-in first. Otherwise the reason there is none.
+ */
+async function findReturningCourse(
+  db: SQLInstance,
+  email: string
+): Promise<{ ok: true; course: Course; name: string } | { ok: false; why: 'no prior email sign-in' | 'no usable course' }> {
+  const used = await db<{ courseId: string }[]>`
+    SELECT course_id AS courseId FROM student_login_requests
+    WHERE email = ${email} AND course_id IS NOT NULL AND used_at IS NOT NULL
+    GROUP BY course_id ORDER BY MAX(used_at) DESC
   `;
+  if (used.length === 0) return { ok: false, why: 'no prior email sign-in' };
+  for (const { courseId } of used) {
+    const access = await checkAccess(db, email, courseId);
+    if (access.ok) {
+      const name = access.course.students.find((s) => s.email === email)?.name ?? '';
+      return { ok: true, course: access.course, name };
+    }
+  }
+  return { ok: false, why: 'no usable course' };
+}
 
-  const link = `${config().publicStudentUrl}/#/signin?t=${token}`;
-  void sendMail({
-    to: email,
-    subject: `Anmeldung bei SlideBuddy (${course.name})`,
-    text:
-      `Hallo ${name},\n\nmit diesem Link meldest du dich bei SlideBuddy an (${course.name}):\n${link}\n\n` +
-      `Hast du die E-Mail auf einem anderen Gerät geöffnet? Gib stattdessen diesen Code in SlideBuddy ein:\n\n    ${pin}\n\n` +
-      `Link und Code funktionieren einmal und sind 60 Minuten gültig. Wenn du das nicht angefordert hast, ignoriere diese E-Mail.`,
-    html:
-      `<p>Hallo ${escapeHtml(name)},</p><p><a href="${link}">Bei SlideBuddy anmelden</a> (${escapeHtml(course.name)})</p>` +
-      `<p>Hast du die E-Mail auf einem anderen Gerät geöffnet? Gib stattdessen diesen Code in SlideBuddy ein:</p>` +
-      `<p style="font-size:28px;font-weight:bold;letter-spacing:6px">${pin}</p>` +
-      `<p>Link und Code funktionieren einmal und sind 60 Minuten gültig. Wenn du das nicht angefordert hast, ignoriere diese E-Mail.</p>`,
-  }).then(
-    () => console.info(`student sign-in: mail sent course=${courseId} email=${email}`),
-    (err) => console.error(`student sign-in mail failed course=${courseId} email=${email}`, err)
-  );
+/**
+ * Sign-in mail without a course code, for a student who signed in by email before (docs/spec-email-signin.md).
+ * Same neutral answer as requestStudentLogin; no mail and no row when the student is not eligible.
+ */
+export async function requestStudentLoginByEmail(
+  db: SQLInstance,
+  rawEmail: string,
+  ip: string
+): Promise<{ requestId: string }> {
+  const email = normalizeEmail(rawEmail);
+  consumeLoginLimits(email, ip);
+  const requestId = generateToken().slice(0, 32);
 
+  await refreshRoster(db);
+  const found = await findReturningCourse(db, email);
+  if (!found.ok) {
+    console.info(`student sign-in: no mail (${found.why}) email=${email}`);
+    return { requestId };
+  }
+  await storeAndMailLogin(db, requestId, email, found.name, null);
   return { requestId };
 }
 
@@ -154,13 +221,14 @@ export interface StudentSignIn {
   sessionToken: string;
   email: string;
   name: string;
-  courseId: string;
+  /** Null for an email-only sign-in (no course code). */
+  courseId: string | null;
 }
 
 interface RequestRow {
   id: number;
   email: string;
-  courseId: string;
+  courseId: string | null;
   pinHash: string;
   pinAttempts: number;
 }
@@ -241,9 +309,16 @@ export async function verifyStudentLogin(
   if (!row) throw INVALID();
 
   // The roster may have changed since the mail went out.
-  const access = await checkAccess(db, row.email, row.courseId);
-  if (!access.ok) throw INVALID();
-  const name = access.course.students.find((s) => s.email === row!.email)!.name;
+  let name: string;
+  if (row.courseId === null) {
+    const found = await findReturningCourse(db, row.email);
+    if (!found.ok) throw INVALID();
+    name = found.name;
+  } else {
+    const access = await checkAccess(db, row.email, row.courseId);
+    if (!access.ok) throw INVALID();
+    name = access.course.students.find((s) => s.email === row!.email)!.name;
+  }
 
   // A mail proves more than a name the teacher approved: the name sessions and requests of this student end.
   const email = row.email;

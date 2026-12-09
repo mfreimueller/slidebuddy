@@ -67,10 +67,16 @@ export const de = {
 		emailHint: 'Die Adresse, die du von deiner Schule bekommen hast.',
 		sendLink: 'Anmelde-Link senden',
 		pickNameInstead: 'Keine Mail? Wähle deinen Namen',
+		signedInBefore: 'Schon einmal angemeldet? Mit E-Mail anmelden',
+		emailOnlyHeading: 'Mit E-Mail anmelden',
+		emailOnlyLead: 'Wir schicken dir einen Anmelde-Link, wenn du dich mit dieser Adresse schon einmal angemeldet hast.',
+		enterCourseCode: 'Kurscode eingeben',
 		otherCode: 'Anderen Code verwenden',
 		checkMailHeading: 'Schau in dein Schulpostfach',
 		checkMailLead: (email: string, course: string) =>
 			`Wenn ${email} auf der Liste für ${course} steht, ist ein Anmelde-Link unterwegs. Öffne ihn auf diesem Gerät – oder gib hier den 6-stelligen Code aus der Mail ein.`,
+		checkMailLeadEmailOnly: (email: string) =>
+			`Wenn du dich mit ${email} schon einmal angemeldet hast, ist ein Anmelde-Link unterwegs. Öffne ihn auf diesem Gerät – oder gib hier den 6-stelligen Code aus der Mail ein.`,
 		pinLabel: 'Code aus der Mail',
 		signIn: 'Anmelden',
 		noMailHint: 'Nach ein paar Minuten noch nichts? Schau im Spam-Ordner nach und frag deine Lehrkraft, ob deine Adresse auf der Kursliste steht.',
